@@ -9,14 +9,14 @@
 namespace Neleo {
 
 /**
- * @brief Modal selector unificado del Laboratorio Gráfico QA (Suites G1 a G8).
+ * @brief Modal selector unificado del Laboratorio Gráfico QA (Suites G1 a G9).
  *
  * Se abre desde un único botón en SceneMenu sobre ModalStack, manteniendo limpio el menú principal.
- * Permite navegar por las 8 Suites de validación (CGP + RTR4) con D-Pad o pantalla táctil.
+ * Permite navegar por las 9 Suites de validación (CGP + RTR4 + GEA) con D-Pad o pantalla táctil.
  */
 class GraphicsQAModal final : public ISceneOverlay {
 public:
-    static constexpr size_t SUITE_COUNT = 8u;
+    static constexpr size_t SUITE_COUNT = 9u;
 
     GraphicsQAModal();
     ~GraphicsQAModal() override = default;

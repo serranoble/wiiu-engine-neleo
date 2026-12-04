@@ -6,6 +6,8 @@
 #include "Core/ECS/Components/MeshComponent.hpp"
 #include "Core/ECS/Components/CameraComponent.hpp"
 #include "Core/ECS/Components/BoundingVolumeComponent.hpp"
+#include <cstddef>
+#include <cstdint>
 
 namespace Neleo {
 
@@ -34,6 +36,11 @@ public:
     // [Cap. 11.1/11.2] Frustum Culling jerárquico en O(log N) mediante árbol SpatialBVH
     static size_t UpdateWithBVH(ECSWorld& world, const SpatialBVH& bvh, const CameraComponent& camera,
                                 float screenWidth = 1280.0f, float screenHeight = 720.0f);
+
+    // [Cap. 4.7] Evaluación SIMD 4-wide SOA de 4 esferas contra los 6 planos del frustum
+    [[nodiscard]] static uint32_t TestSphereBatchSIMD4(const FrustumPlane planes[6],
+                                                       const Point3D centers[4],
+                                                       const float radii[4]) noexcept;
 };
 
 } // namespace Neleo

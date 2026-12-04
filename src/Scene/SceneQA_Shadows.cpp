@@ -35,7 +35,7 @@ void SceneQA_Shadows::OnQAEnter() {
     m_savedLightBlock = MaterialRegistry::Instance().GetActiveLightBlock();
     m_lightBlockSaved = true;
 
-    (void)ShadowMapRendererGX2::Instance().Initialize(ShadowMapRendererGX2::DEFAULT_RESOLUTION);
+    (void)ShadowMapRendererGX2::Instance().InitializeForActiveTier();
 
     // Escenario arquitectónico de alto contraste para sombras
     (void)Graphics::ProceduralMeshBuilder::CreatePlane(m_floorMesh, 34.0f, 34.0f, 8.0f, 8.0f, 2u, 2u, 0.92f, 0.92f, 0.94f);

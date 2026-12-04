@@ -58,10 +58,13 @@ struct GLRendererState {
     // Uniform locations: SkyProgram
     GLint kSkyVP{-1}, kSkyTex{-1}, kIsCubeAtlas{-1};
 
-    // Uniform location: DepthProgram
-    GLint dMVP{-1};
+    // Uniform locations: DepthProgram (misma secuencia uModel/uViewProj que kMeshVS para invariancia Z)
+    GLint dModel{-1}, dViewProj{-1};
 
     bool inDepthPrePass{false};
+    bool supportsAnisotropy{false};
+    float hardwareMaxAnisotropy{1.0f};
+    uint32_t tierMaxAnisotropy{16u};
 };
 
 GLRendererState g_state{};
@@ -122,6 +125,7 @@ GLuint LinkProgram(const char* vsSrc, const char* fsSrc) noexcept {
 
 constexpr const char* kMeshVS = R"(
 #version 330 core
+invariant gl_Position;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTexCoord;
@@ -156,6 +160,7 @@ void main() {
 
 constexpr const char* kInstVS = R"(
 #version 330 core
+invariant gl_Position;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aTexCoord;
@@ -369,11 +374,13 @@ vec3 ToneMapACES(vec3 x) {
 vec3 EvalPBRLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, vec3 F0, float roughness, float metallic) {
     float NdotL = max(dot(N, L), 0.0);
     if (NdotL <= 0.0) return vec3(0.0);
-    vec3 H = normalize(V + L);
+    vec3 halfVec = V + L;
+    float hLen = length(halfVec);
+    vec3 H = (hLen > 1e-5) ? (halfVec / hLen) : N;
     float NdotV = max(dot(N, V), 0.001);
     float D = DistributionGGX(N, H, roughness);
     float G = GeometrySmith(NdotV, NdotL, roughness);
-    vec3 F = F0 + (vec3(1.0) - F0) * pow(clamp(1.0 - max(dot(H, V), 0.0), 0.0, 1.0), 5.0);
+    vec3 F = FresnelSchlick(max(dot(H, V), 0.0), F0);
     vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 0.001);
     vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
     return (kD * albedo / PI + spec) * radiance * NdotL;
@@ -884,10 +891,13 @@ void main() {
 
 constexpr const char* kDepthVS = R"(
 #version 330 core
+invariant gl_Position;
 layout(location = 0) in vec3 aPos;
-uniform mat4 uMVP;
+uniform mat4 uModel;
+uniform mat4 uViewProj;
 void main() {
-    gl_Position = uMVP * vec4(aPos, 1.0);
+    vec4 worldPos = uModel * vec4(aPos, 1.0);
+    gl_Position = uViewProj * worldPos;
 }
 )";
 
@@ -977,6 +987,20 @@ void BindTexture2DWithSampler(const GX2Texture* tex,
         gl.TexParameteri(GL_TEXTURE_2D_VAL, GL_TEXTURE_MAG_FILTER_VAL, magFilter);
         gl.TexParameteri(GL_TEXTURE_2D_VAL, GL_TEXTURE_WRAP_S_VAL, wrap);
         gl.TexParameteri(GL_TEXTURE_2D_VAL, GL_TEXTURE_WRAP_T_VAL, wrap);
+
+        if (g_state.supportsAnisotropy && gl.TexParameterfv) {
+            float desiredAniso = 1.0f;
+            switch (filterMode) {
+                case TextureFilterMode::Aniso2x:  desiredAniso = 2.0f; break;
+                case TextureFilterMode::Aniso4x:  desiredAniso = 4.0f; break;
+                case TextureFilterMode::Aniso8x:  desiredAniso = 8.0f; break;
+                case TextureFilterMode::Aniso16x: desiredAniso = 16.0f; break;
+                default:                          desiredAniso = 1.0f; break;
+            }
+            const float tierCap = static_cast<float>(std::clamp(g_state.tierMaxAnisotropy, 1u, 16u));
+            const GLfloat effectiveAniso = std::clamp(desiredAniso, 1.0f, std::min(tierCap, g_state.hardwareMaxAnisotropy));
+            gl.TexParameterfv(GL_TEXTURE_2D_VAL, GL_TEXTURE_MAX_ANISOTROPY_EXT_VAL, &effectiveAniso);
+        }
     }
     if (unit != 0u) {
         gl.ActiveTexture(GL_TEXTURE0_VAL);
@@ -1003,11 +1027,13 @@ void BindStaticVertexAttributes(GLuint vboId, GLsizei stride) noexcept {
 void UploadLightUniformsMesh(const LightBlockUBO& lights,
                              GLint dirLoc, GLint dirColLoc,
                              GLint ptCntLoc, GLint ptPosLoc, GLint ptColLoc,
-                             GLint spPosLoc, GLint spDirLoc, GLint spColLoc, GLint spIntLoc) noexcept {
+                             GLint spPosLoc, GLint spDirLoc, GLint spColLoc, GLint spIntLoc,
+                             uint32_t maxPointLights = 8u) noexcept {
     const auto& gl = GetFunctions();
     if (dirLoc >= 0)    gl.Uniform4fv(dirLoc, 1, lights.dirLightDir);
     if (dirColLoc >= 0) gl.Uniform4fv(dirColLoc, 1, lights.dirLightColor);
-    const GLint ptCount = static_cast<GLint>(std::min<uint32_t>(lights.activePointLights, 8u));
+    const uint32_t cap = std::min<uint32_t>(maxPointLights, 8u);
+    const GLint ptCount = static_cast<GLint>(std::min<uint32_t>(lights.activePointLights, cap));
     if (ptCntLoc >= 0)  gl.Uniform1i(ptCntLoc, ptCount);
     if (ptCount > 0) {
         if (ptPosLoc >= 0) gl.Uniform4fv(ptPosLoc, ptCount, &lights.pointLightPosRadius[0][0]);
@@ -1043,7 +1069,8 @@ void DrawMeshInternal(const GX2RBuffer& vbo,
                       TextureMipFilterMode mipMode,
                       uint32_t& drawCalls,
                       uint32_t& triangles,
-                      const LightBlockUBO* overrideLights = nullptr) noexcept {
+                      const LightBlockUBO* overrideLights = nullptr,
+                      uint32_t maxPointLights = 8u) noexcept {
     if (!IsLoaded() || g_state.meshProgram == 0u || vbo.glBufferId == 0u || ibo.glBufferId == 0u ||
         indexCount == 0u || vertexStride < sizeof(MeshVertex)) {
         return;
@@ -1085,7 +1112,8 @@ void DrawMeshInternal(const GX2RBuffer& vbo,
     UploadLightUniformsMesh(activeLights,
                             g_state.mDirLightDir, g_state.mDirLightColor,
                             g_state.mPointCount, g_state.mPointPosRad, g_state.mPointColInt,
-                            g_state.mSpotPosRange, g_state.mSpotDirInner, g_state.mSpotColOuter, g_state.mSpotInt);
+                            g_state.mSpotPosRange, g_state.mSpotDirInner, g_state.mSpotColOuter, g_state.mSpotInt,
+                            maxPointLights);
 
     BindTexture2DWithSampler(hasDiffuse ? diffuseTex : nullptr, 0u, filterMode, wrapMode, mipMode);
     BindTexture2DWithSampler(hasEnv ? envCubeMap : nullptr, 1u,
@@ -1216,7 +1244,8 @@ bool ForwardRendererGX2::Initialize() {
     g_state.kSkyTex        = gl.GetUniformLocation(kp, "uSkyTex");
     g_state.kIsCubeAtlas   = gl.GetUniformLocation(kp, "uIsCubeAtlas");
 
-    g_state.dMVP           = gl.GetUniformLocation(g_state.depthProgram, "uMVP");
+    g_state.dModel         = gl.GetUniformLocation(g_state.depthProgram, "uModel");
+    g_state.dViewProj      = gl.GetUniformLocation(g_state.depthProgram, "uViewProj");
 
     gl.GenVertexArrays(1, &g_state.staticVao);
     gl.GenVertexArrays(1, &g_state.instVao);
@@ -1242,6 +1271,22 @@ bool ForwardRendererGX2::Initialize() {
     gl.TexParameteri(GL_TEXTURE_2D_VAL, GL_TEXTURE_MAG_FILTER_VAL, static_cast<GLint>(GL_NEAREST_VAL));
     gl.BindTexture(GL_TEXTURE_2D_VAL, 0u);
 
+    g_state.supportsAnisotropy = false;
+    g_state.hardwareMaxAnisotropy = 1.0f;
+    if (gl.GetFloatv && gl.TexParameterfv) {
+        if (gl.GetError) {
+            while (gl.GetError() != 0u) {}
+        }
+        GLfloat maxAniso = 1.0f;
+        gl.GetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT_VAL, &maxAniso);
+        const GLenum err = gl.GetError ? gl.GetError() : 0u;
+        if (err == 0u && maxAniso >= 1.0f && maxAniso <= 64.0f) {
+            g_state.supportsAnisotropy = true;
+            g_state.hardwareMaxAnisotropy = maxAniso;
+        }
+    }
+
+    ApplyTierBudget(EngineConfig::Instance().graphics.GetActiveTierProfile());
     ApplyTextureFilterMode(EngineConfig::Instance().graphics.textureFilter);
     m_initialized = true;
     return true;
@@ -1344,6 +1389,7 @@ void ForwardRendererGX2::FlushRenderQueue() {
             ++opaqueCount;
         }
         if (opaqueCount >= 2u) {
+            NELEO_PROFILE_SCOPE(ProfileZone::DepthPrePass);
             BeginDepthPrePass();
             for (uint32_t i = 0u; i < opaqueCount; ++i) {
                 const RenderCommandPBR& cmd = m_renderQueue.GetSortedCommand(i);
@@ -1381,6 +1427,11 @@ void ForwardRendererGX2::FlushRenderQueue() {
         if (i < prePassedOpaques) {
             matBlock.depthWrite = false;
         }
+
+        const ProfileZone itemZone = (cmd.shadingMode >= 4u && cmd.shadingMode <= 6u)
+            ? ProfileZone::SkyboxWater
+            : ProfileZone::OpaquePBR;
+        NELEO_PROFILE_SCOPE(itemZone);
 
         if (canAutoBatch) {
             const uint32_t maxRun = (i < prePassedOpaques)
@@ -1432,6 +1483,7 @@ void ForwardRendererGX2::RenderSkydome(StaticMesh& skydomeMesh, GX2Texture* skyT
         !skydomeMesh.GetVBO() || !skydomeMesh.GetIBO() || skydomeMesh.GetIndexCount() == 0u) {
         return;
     }
+    NELEO_PROFILE_SCOPE(ProfileZone::SkyboxWater);
 
     const GX2RBuffer& vbo = *skydomeMesh.GetVBO();
     const GX2RBuffer& ibo = *skydomeMesh.GetIBO();
@@ -1524,16 +1576,18 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
                                              uint32_t shadingMode) {
     if (!m_initialized || !mesh.IsLoaded() || !mesh.GetVBO() || !mesh.GetIBO()) return;
 
+    const uint32_t maxPts = std::min<uint32_t>(8u, m_tierMaxPointLights);
+
     const LightBlockUBO& activeLights = MaterialRegistry::Instance().GetActiveLightBlock();
     LightBlockUBO culledLights{};
     const LightBlockUBO* lightsPtr = &activeLights;
     if (shadingMode <= 1u && activeLights.activePointLights > 0u) {
         uint32_t culledIdx[8]{};
-        const uint32_t culledCount = CullPointLightsForMesh(mesh, modelMatrix, activeLights, culledIdx, 8u);
-        if (culledCount < activeLights.activePointLights) {
+        const uint32_t culledCount = CullPointLightsForMesh(mesh, modelMatrix, activeLights, culledIdx, maxPts);
+        if (culledCount < activeLights.activePointLights || culledCount > maxPts) {
             culledLights = activeLights;
-            culledLights.activePointLights = culledCount;
-            for (uint32_t i = 0u; i < culledCount; ++i) {
+            culledLights.activePointLights = std::min(culledCount, maxPts);
+            for (uint32_t i = 0u; i < culledLights.activePointLights; ++i) {
                 const uint32_t src = culledIdx[i];
                 std::memcpy(culledLights.pointLightPosRadius[i], activeLights.pointLightPosRadius[src], 4u * sizeof(float));
                 std::memcpy(culledLights.pointLightColorIntensity[i], activeLights.pointLightColorIntensity[src], 4u * sizeof(float));
@@ -1550,7 +1604,7 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
                      static_cast<const GX2Texture*>(material.envCubeMap),
                      material, shadingMode, mesh.GetHeader().indexFormat == 1u, RHI_COMPARE_LEQUAL,
                      m_activeFilterMode, m_activeWrapMode, m_activeMipFilterMode,
-                     m_drawCallsCount, m_trianglesCount, lightsPtr);
+                     m_drawCallsCount, m_trianglesCount, lightsPtr, maxPts);
 }
 
 void ForwardRendererGX2::SetDirectionalShadowState(const Matrix4x4& lightVP,
@@ -1654,7 +1708,8 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
     UploadLightUniformsMesh(lights,
                             g_state.iDirLightDir, g_state.iDirLightColor,
                             g_state.iPointCount, g_state.iPointPosRad, g_state.iPointColInt,
-                            g_state.iSpotPosRange, g_state.iSpotDirInner, g_state.iSpotColOuter, g_state.iSpotInt);
+                            g_state.iSpotPosRange, g_state.iSpotDirInner, g_state.iSpotColOuter, g_state.iSpotInt,
+                            m_tierMaxPointLights);
 
     BindTexture2DWithSampler(hasDiffuse ? diffuseTexture : nullptr, 0u,
                              m_activeFilterMode, m_activeWrapMode, m_activeMipFilterMode);
@@ -1830,9 +1885,9 @@ void ForwardRendererGX2::RenderDepthPrePassBuffers(GX2RBuffer& vbo,
     }
 
     const auto& gl = GetFunctions();
-    const Matrix4x4 mvp = m_vpMatrix * modelMatrix;
     gl.UseProgram(g_state.depthProgram);
-    gl.UniformMatrix4fv(g_state.dMVP, 1, GL_FALSE_VAL, mvp.m);
+    if (g_state.dModel >= 0)    gl.UniformMatrix4fv(g_state.dModel, 1, GL_FALSE_VAL, modelMatrix.m);
+    if (g_state.dViewProj >= 0) gl.UniformMatrix4fv(g_state.dViewProj, 1, GL_FALSE_VAL, m_vpMatrix.m);
 
     gl.BindVertexArray(g_state.depthVao);
     gl.BindBuffer(GL_ARRAY_BUFFER_VAL, vbo.glBufferId);
@@ -1876,6 +1931,13 @@ void ForwardRendererGX2::ResetMeshSamplerDefaults() {
     m_activeMipFilterMode = (m_activeFilterMode == TextureFilterMode::Point)
         ? TextureMipFilterMode::Point
         : TextureMipFilterMode::Linear;
+}
+
+void ForwardRendererGX2::ApplyTierBudget(const TierBudgetProfile& profile) noexcept {
+    m_activeQualityTier = profile.tier;
+    m_tierMaxAnisotropy = std::clamp(profile.maxAnisotropy, 1u, 16u);
+    m_tierMaxPointLights = std::clamp(profile.maxActivePointLights, 1u, LightBlockUBO::MAX_POINT_LIGHTS);
+    g_state.tierMaxAnisotropy = m_tierMaxAnisotropy;
 }
 
 void ForwardRendererGX2::ApplyTextureFilterMode(TextureFilterMode mode) {

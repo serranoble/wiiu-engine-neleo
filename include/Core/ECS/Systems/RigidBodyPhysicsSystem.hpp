@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include "Core/ECS/ECSWorld.hpp"
@@ -35,7 +36,8 @@ struct RigidBodyContact {
 enum class PhysicsConstraintType : uint8_t {
     Distance      = 0, ///< Restricción de distancia XPBD entre dos anclajes (cadenas, barras).
     BallSocketPin = 1, ///< Junta esférica/anclaje puntual (péndulos, pivotes, ragdolls).
-    Spring        = 2  ///< Muelle elástico amortiguado (Ley de Hooke + amortiguamiento viscoso).
+    Spring        = 2, ///< Muelle elástico amortiguado (Ley de Hooke + amortiguamiento viscoso).
+    Hinge         = 3  ///< Articulación de bisagra (pivote 3D + alineación de eje + límites angulares opcionales).
 };
 
 /**
@@ -47,11 +49,55 @@ struct PhysicsConstraint {
     Entity entityB{Entity::Null};           ///< Si es Entity::Null, localAnchorB representa la posición fija en mundo.
     Point3D localAnchorA{0.0f, 0.0f, 0.0f}; ///< Desplazamiento en espacio local de entityA.
     Point3D localAnchorB{0.0f, 0.0f, 0.0f}; ///< Desplazamiento en espacio local de entityB (o mundo si entityB es inválido).
+    Point3D localAxisA{0.0f, 1.0f, 0.0f};   ///< Eje local de bisagra en entityA (normalizado).
+    Point3D localAxisB{0.0f, 1.0f, 0.0f};   ///< Eje local de bisagra en entityB o mundo.
+    Point3D localRefAxisA{1.0f, 0.0f, 0.0f}; ///< Eje de referencia ortogonal a localAxisA para medir ángulo de giro.
+    Point3D localRefAxisB{1.0f, 0.0f, 0.0f}; ///< Eje de referencia ortogonal a localAxisB.
     float restLength{1.0f};
     float compliance{0.0f};                 ///< Inversa de rigidez XPBD (0.0 = unión rígida).
     float stiffness{40.0f};                 ///< Constante elástica k para Spring (N/m).
     float damping{4.0f};                    ///< Amortiguamiento viscoso c para Spring (N*s/m).
+    bool enableLimits{false};               ///< true para restringir el giro de Hinge a [minAngleRad, maxAngleRad].
+    float minAngleRad{-3.14159265f};        ///< Límite angular inferior en radianes.
+    float maxAngleRad{3.14159265f};         ///< Límite angular superior en radianes.
     bool active{true};
+
+    /**
+     * @brief Factoría para construir una restricción Hinge (bisagra) con ejes ortogonales de referencia.
+     */
+    [[nodiscard]] static PhysicsConstraint MakeHinge(Entity bodyA,
+                                                     Entity bodyB,
+                                                     const Point3D& anchorA,
+                                                     const Point3D& anchorB,
+                                                     const Point3D& axisA,
+                                                     const Point3D& axisB,
+                                                     bool useLimits = false,
+                                                     float minRad = -3.14159265f,
+                                                     float maxRad = 3.14159265f,
+                                                     float constraintCompliance = 0.0f) noexcept {
+        auto computeOrtho = [](const Point3D& axis) noexcept -> Point3D {
+            const Point3D n = axis.Normalized();
+            const Point3D candidate = (std::abs(n.x) < 0.9f) ? Point3D{1.0f, 0.0f, 0.0f} : Point3D{0.0f, 0.0f, 1.0f};
+            return Point3D::Cross(n, candidate).Normalized();
+        };
+
+        PhysicsConstraint c{};
+        c.type = PhysicsConstraintType::Hinge;
+        c.entityA = bodyA;
+        c.entityB = bodyB;
+        c.localAnchorA = anchorA;
+        c.localAnchorB = anchorB;
+        c.localAxisA = axisA.Normalized();
+        c.localAxisB = axisB.Normalized();
+        c.localRefAxisA = computeOrtho(c.localAxisA);
+        c.localRefAxisB = computeOrtho(c.localAxisB);
+        c.enableLimits = useLimits;
+        c.minAngleRad = (minRad <= maxRad) ? minRad : maxRad;
+        c.maxAngleRad = (minRad <= maxRad) ? maxRad : minRad;
+        c.compliance = constraintCompliance;
+        c.active = true;
+        return c;
+    }
 };
 
 /**
@@ -146,6 +192,37 @@ public:
                                                   Point3D& outNormalAB,
                                                   Point3D& outContactPoint,
                                                   float& outPenetration) noexcept;
+
+    /**
+     * @brief Prueba estrecha Esfera vs OBB con normal desde la esfera (A) hacia el OBB (B).
+     */
+    [[nodiscard]] static bool IntersectSphereOBB(const Point3D& sphereCenter, float sphereRadius,
+                                                 const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                                 const Quaternion& obbOrientation,
+                                                 Point3D& outNormalAB,
+                                                 Point3D& outContactPoint,
+                                                 float& outPenetration) noexcept;
+
+    /**
+     * @brief Prueba estrecha OBB vs OBB (SAT 15 ejes) con normal desde A hacia B.
+     */
+    [[nodiscard]] static bool IntersectOBBOBB(const Point3D& centerA, const Point3D& halfExtA,
+                                              const Quaternion& orientA,
+                                              const Point3D& centerB, const Point3D& halfExtB,
+                                              const Quaternion& orientB,
+                                              Point3D& outNormalAB,
+                                              Point3D& outContactPoint,
+                                              float& outPenetration) noexcept;
+
+    /**
+     * @brief Prueba estrecha OBB vs AABB con normal desde OBB (A) hacia AABB (B).
+     */
+    [[nodiscard]] static bool IntersectOBBAABB(const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                               const Quaternion& obbOrientation,
+                                               const Point3D& aabbCenter, const Point3D& aabbHalfExtents,
+                                               Point3D& outNormalAB,
+                                               Point3D& outContactPoint,
+                                               float& outPenetration) noexcept;
 
     void SetGravity(const Point3D& gravity) noexcept { m_gravity = gravity; }
     [[nodiscard]] const Point3D& GetGravity() const noexcept { return m_gravity; }

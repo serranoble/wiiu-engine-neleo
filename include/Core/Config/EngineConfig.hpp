@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Config/PlatformTier.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <array>
@@ -34,11 +35,18 @@ enum class ResolutionMode : uint8_t {
 struct GraphicsConfig {
     ResolutionMode resolution{ResolutionMode::Res720p};
     TextureFilterMode textureFilter{TextureFilterMode::Aniso4x};
+    QualityTier qualityTier{PlatformCapabilities::GetNativeDefaultTier()};
     bool vsyncEnabled{true};
     bool showOSDTelemetry{true};
 
     [[nodiscard]] const char* GetFilterName() const noexcept;
     [[nodiscard]] const char* GetResolutionName() const noexcept;
+    [[nodiscard]] TierBudgetProfile GetActiveTierProfile() const noexcept {
+        return PlatformCapabilities::GetProfile(qualityTier);
+    }
+    [[nodiscard]] const char* GetQualityTierName() const noexcept {
+        return GetActiveTierProfile().tierName;
+    }
 };
 
 /**

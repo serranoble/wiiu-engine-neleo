@@ -1,4 +1,5 @@
 #include "Core/ECS/Systems/RigidBodyPhysicsSystem.hpp"
+#include "Core/ECS/Systems/CollisionSystem.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -96,6 +97,64 @@ inline Point3D MakeAxisNormal(int axis, float sign) noexcept {
     if (axis == 0) return Point3D{sign, 0.0f, 0.0f};
     if (axis == 1) return Point3D{0.0f, sign, 0.0f};
     return Point3D{0.0f, 0.0f, sign};
+}
+
+[[nodiscard]] inline Point3D ComputeOrthogonalUnit(const Point3D& axis) noexcept {
+    const Point3D n = axis.Normalized();
+    const Point3D candidate = (std::abs(n.x) < 0.9f) ? Point3D{1.0f, 0.0f, 0.0f} : Point3D{0.0f, 0.0f, 1.0f};
+    return Point3D::Cross(n, candidate).Normalized();
+}
+
+[[nodiscard]] inline Quaternion ResolveProxyOrientation(const ColliderComponent* col,
+                                                        const RigidBodyComponent* rb) noexcept {
+    if (rb != nullptr) {
+        return rb->orientation.Normalized();
+    }
+    if (col != nullptr) {
+        return col->orientation.Normalized();
+    }
+    return Quaternion::Identity();
+}
+
+[[nodiscard]] inline Point3D ComputeOBBWorldHalfExtents(const Point3D& halfExtents,
+                                                        const Quaternion& orientation) noexcept {
+    const Quaternion q = orientation.Normalized();
+    const Point3D u0 = q.Rotate(Point3D{1.0f, 0.0f, 0.0f});
+    const Point3D u1 = q.Rotate(Point3D{0.0f, 1.0f, 0.0f});
+    const Point3D u2 = q.Rotate(Point3D{0.0f, 0.0f, 1.0f});
+    return Point3D{
+        std::abs(u0.x) * halfExtents.x + std::abs(u1.x) * halfExtents.y + std::abs(u2.x) * halfExtents.z,
+        std::abs(u0.y) * halfExtents.x + std::abs(u1.y) * halfExtents.y + std::abs(u2.y) * halfExtents.z,
+        std::abs(u0.z) * halfExtents.x + std::abs(u1.z) * halfExtents.y + std::abs(u2.z) * halfExtents.z
+    };
+}
+
+[[nodiscard]] inline Point3D ComputeOBBSupportPoint(const Point3D& center,
+                                                    const Point3D& halfExt,
+                                                    const Quaternion& orient,
+                                                    const Point3D& dir) noexcept {
+    const Quaternion q = orient.Normalized();
+    const Point3D u0 = q.Rotate(Point3D{1.0f, 0.0f, 0.0f});
+    const Point3D u1 = q.Rotate(Point3D{0.0f, 1.0f, 0.0f});
+    const Point3D u2 = q.Rotate(Point3D{0.0f, 0.0f, 1.0f});
+    Point3D pt = center;
+    pt = pt + u0 * ((Point3D::Dot(u0, dir) >= 0.0f) ? halfExt.x : -halfExt.x);
+    pt = pt + u1 * ((Point3D::Dot(u1, dir) >= 0.0f) ? halfExt.y : -halfExt.y);
+    pt = pt + u2 * ((Point3D::Dot(u2, dir) >= 0.0f) ? halfExt.z : -halfExt.z);
+    return pt;
+}
+
+inline void ApplyAngularCorrection(TransformComponent& tf,
+                                   RigidBodyComponent& rb,
+                                   const Point3D& axis,
+                                   float angleRad) noexcept {
+    if (std::abs(angleRad) < 1e-6f) {
+        return;
+    }
+    const Quaternion deltaQ = Quaternion::FromAxisAngle(axis, angleRad);
+    rb.orientation = (deltaQ * rb.orientation.Normalized()).Normalized();
+    tf.worldMatrix = Matrix4x4::FromTRS(tf.position, rb.orientation, tf.scale);
+    tf.isDirty = false;
 }
 
 } // namespace
@@ -272,6 +331,10 @@ void RigidBodyPhysicsSystem::GenerateContacts() noexcept {
         const Point3D c = p.transform->position + p.collider->localOffset;
         if (p.collider->shape == ColliderShape::Sphere) {
             m_broadphaseGrid.InsertSphere(static_cast<uint32_t>(i), c, p.collider->radius);
+        } else if (p.collider->shape == ColliderShape::OBB) {
+            const Quaternion orient = ResolveProxyOrientation(p.collider, p.rigidBody);
+            const Point3D worldHalf = ComputeOBBWorldHalfExtents(p.collider->halfExtents, orient);
+            m_broadphaseGrid.Insert(static_cast<uint32_t>(i), c - worldHalf, c + worldHalf);
         } else {
             m_broadphaseGrid.Insert(static_cast<uint32_t>(i),
                                     c - p.collider->halfExtents,
@@ -284,10 +347,16 @@ void RigidBodyPhysicsSystem::GenerateContacts() noexcept {
     for (size_t i = 0; i < m_proxyCount; ++i) {
         const BodyProxy& a = m_proxies[i];
         const Point3D centerA = a.transform->position + a.collider->localOffset;
+        const Quaternion orientA = ResolveProxyOrientation(a.collider, a.rigidBody);
 
         size_t candCount = 0;
         if (a.collider->shape == ColliderShape::Sphere) {
             candCount = m_broadphaseGrid.QuerySphere(centerA, a.collider->radius, candidates, MAX_BODY_PROXIES);
+        } else if (a.collider->shape == ColliderShape::OBB) {
+            const Point3D worldHalfA = ComputeOBBWorldHalfExtents(a.collider->halfExtents, orientA);
+            candCount = m_broadphaseGrid.QueryAABB(centerA - worldHalfA,
+                                                   centerA + worldHalfA,
+                                                   candidates, MAX_BODY_PROXIES);
         } else {
             candCount = m_broadphaseGrid.QueryAABB(centerA - a.collider->halfExtents,
                                                    centerA + a.collider->halfExtents,
@@ -323,25 +392,46 @@ void RigidBodyPhysicsSystem::GenerateContacts() noexcept {
             }
 
             const Point3D centerB = b.transform->position + b.collider->localOffset;
+            const Quaternion orientB = ResolveProxyOrientation(b.collider, b.rigidBody);
 
             Point3D normalAB{0.0f, 1.0f, 0.0f};
             Point3D contactPt{0.0f, 0.0f, 0.0f};
             float penetration = 0.0f;
             bool hit = false;
 
-            if (a.collider->shape == ColliderShape::Sphere && b.collider->shape == ColliderShape::Sphere) {
+            const ColliderShape shapeA = a.collider->shape;
+            const ColliderShape shapeB = b.collider->shape;
+
+            if (shapeA == ColliderShape::Sphere && shapeB == ColliderShape::Sphere) {
                 hit = IntersectSphereSphere(centerA, a.collider->radius, centerB, b.collider->radius,
                                             normalAB, contactPt, penetration);
-            } else if (a.collider->shape == ColliderShape::Sphere && b.collider->shape == ColliderShape::AABB) {
+            } else if (shapeA == ColliderShape::Sphere && shapeB == ColliderShape::AABB) {
                 hit = IntersectSphereAABB(centerA, a.collider->radius, centerB, b.collider->halfExtents,
                                           normalAB, contactPt, penetration);
-            } else if (a.collider->shape == ColliderShape::AABB && b.collider->shape == ColliderShape::Sphere) {
+            } else if (shapeA == ColliderShape::AABB && shapeB == ColliderShape::Sphere) {
                 hit = IntersectSphereAABB(centerB, b.collider->radius, centerA, a.collider->halfExtents,
                                           normalAB, contactPt, penetration);
-                if (hit) {
-                    // Invertir normal para mantener convención estricta A -> B
-                    normalAB = normalAB * -1.0f;
-                }
+                if (hit) normalAB = normalAB * -1.0f;
+            } else if (shapeA == ColliderShape::Sphere && shapeB == ColliderShape::OBB) {
+                hit = IntersectSphereOBB(centerA, a.collider->radius, centerB, b.collider->halfExtents, orientB,
+                                         normalAB, contactPt, penetration);
+            } else if (shapeA == ColliderShape::OBB && shapeB == ColliderShape::Sphere) {
+                hit = IntersectSphereOBB(centerB, b.collider->radius, centerA, a.collider->halfExtents, orientA,
+                                         normalAB, contactPt, penetration);
+                if (hit) normalAB = normalAB * -1.0f;
+            } else if (shapeA == ColliderShape::OBB && shapeB == ColliderShape::OBB) {
+                hit = IntersectOBBOBB(centerA, a.collider->halfExtents, orientA,
+                                      centerB, b.collider->halfExtents, orientB,
+                                      normalAB, contactPt, penetration);
+            } else if (shapeA == ColliderShape::OBB && shapeB == ColliderShape::AABB) {
+                hit = IntersectOBBAABB(centerA, a.collider->halfExtents, orientA,
+                                       centerB, b.collider->halfExtents,
+                                       normalAB, contactPt, penetration);
+            } else if (shapeA == ColliderShape::AABB && shapeB == ColliderShape::OBB) {
+                hit = IntersectOBBAABB(centerB, b.collider->halfExtents, orientB,
+                                       centerA, a.collider->halfExtents,
+                                       normalAB, contactPt, penetration);
+                if (hit) normalAB = normalAB * -1.0f;
             } else {
                 hit = IntersectAABBAABB(centerA, a.collider->halfExtents, centerB, b.collider->halfExtents,
                                         normalAB, contactPt, penetration);
@@ -455,6 +545,9 @@ void RigidBodyPhysicsSystem::ResolveKCCInteractions(ECSWorld& world, float /*dt*
                 if (p.collider->shape == ColliderShape::Sphere) {
                     hit = IntersectSphereSphere(kccClosest, kccRadius, bodyCenter, p.collider->radius,
                                                 normalKB, contactPt, penetration);
+                } else if (p.collider->shape == ColliderShape::OBB) {
+                    hit = IntersectSphereOBB(kccClosest, kccRadius, bodyCenter, p.collider->halfExtents,
+                                             p.rigidBody->orientation, normalKB, contactPt, penetration);
                 } else {
                     hit = IntersectSphereAABB(kccClosest, kccRadius, bodyCenter, p.collider->halfExtents,
                                               normalKB, contactPt, penetration);
@@ -584,6 +677,9 @@ void RigidBodyPhysicsSystem::IntegratePositions(float dt) noexcept {
 
         tf.position = tf.position + (rb.linearVelocity * dt);
         rb.orientation = IntegrateQuaternion(rb.orientation, rb.angularVelocity, dt);
+        if (p.collider && p.collider->shape == ColliderShape::OBB) {
+            p.collider->orientation = rb.orientation;
+        }
 
         tf.worldMatrix = Matrix4x4::FromTRS(tf.position, rb.orientation, tf.scale);
         tf.isDirty = false;
@@ -622,57 +718,184 @@ void RigidBodyPhysicsSystem::SolveXPBDConstraints(float dt) noexcept {
 
             const Point3D diff = wB - wA;
             const float dist = diff.Length();
-            const float targetDist = (c.type == PhysicsConstraintType::BallSocketPin) ? 0.0f : c.restLength;
+            const bool isPinOrHinge = (c.type == PhysicsConstraintType::BallSocketPin ||
+                                       c.type == PhysicsConstraintType::Hinge);
+            const float targetDist = isPinOrHinge ? 0.0f : c.restLength;
             const float error = dist - targetDist;
 
-            if (std::abs(error) < 1e-5f) {
+            if (std::abs(error) >= 1e-5f) {
+                WakeProxyIfDynamic(pA.rigidBody);
+                if (pB) WakeProxyIfDynamic(pB->rigidBody);
+
+                const Point3D n = (dist > 1e-5f) ? (diff * (1.0f / dist)) : Point3D{0.0f, 1.0f, 0.0f};
+                const Point3D rA = wA - pA.transform->position;
+                const Point3D rB = pB ? (wB - pB->transform->position) : Point3D{0.0f, 0.0f, 0.0f};
+
+                const float wSum = ComputeDirectionalInvMass(pA.rigidBody, rA, n) +
+                                   (pB ? ComputeDirectionalInvMass(pB->rigidBody, rB, n) : 0.0f) +
+                                   (c.compliance * invDtSq);
+                if (wSum > 1e-6f) {
+                    // A debe moverse en +n y B en -n para reducir error = dist - targetDist
+                    const float posImpulse = error / wSum;
+                    const Point3D deltaP = n * posImpulse;
+
+                    if (pA.isDynamic) {
+                        pA.transform->position = pA.transform->position + (deltaP * pA.rigidBody->invMass);
+                        const Point3D angPos = pA.rigidBody->ComputeWorldInvInertia(Point3D::Cross(rA, deltaP));
+                        pA.rigidBody->orientation = IntegrateQuaternion(pA.rigidBody->orientation, angPos, 1.0f);
+                        if (pA.collider && pA.collider->shape == ColliderShape::OBB) {
+                            pA.collider->orientation = pA.rigidBody->orientation;
+                        }
+                        pA.transform->worldMatrix = Matrix4x4::FromTRS(pA.transform->position, pA.rigidBody->orientation, pA.transform->scale);
+                        pA.transform->isDirty = false;
+                    }
+                    if (pB && pB->isDynamic) {
+                        pB->transform->position = pB->transform->position - (deltaP * pB->rigidBody->invMass);
+                        const Point3D angPosB = pB->rigidBody->ComputeWorldInvInertia(Point3D::Cross(rB, deltaP * -1.0f));
+                        pB->rigidBody->orientation = IntegrateQuaternion(pB->rigidBody->orientation, angPosB, 1.0f);
+                        if (pB->collider && pB->collider->shape == ColliderShape::OBB) {
+                            pB->collider->orientation = pB->rigidBody->orientation;
+                        }
+                        pB->transform->worldMatrix = Matrix4x4::FromTRS(pB->transform->position, pB->rigidBody->orientation, pB->transform->scale);
+                        pB->transform->isDirty = false;
+                    }
+
+                    // Proyección bilateral de velocidad a lo largo de la restricción en la última iteración
+                    if (pass + 1U == xpbdPasses) {
+                        const Point3D vA = GetWorldPointVelocity(pA.rigidBody, rA);
+                        const Point3D vB = pB ? GetWorldPointVelocity(pB->rigidBody, rB) : Point3D{0.0f, 0.0f, 0.0f};
+                        const float relVelN = Point3D::Dot(vB - vA, n);
+                        const float invMassOnly = ComputeDirectionalInvMass(pA.rigidBody, rA, n) +
+                                                  (pB ? ComputeDirectionalInvMass(pB->rigidBody, rB, n) : 0.0f);
+                        if (invMassOnly > 1e-6f) {
+                            const Point3D velCorr = n * ((relVelN * 0.65f) / invMassOnly);
+                            ApplyImpulseSigned(pA.rigidBody, rA, velCorr);
+                            if (pB) ApplyImpulseSigned(pB->rigidBody, rB, velCorr * -1.0f);
+                        }
+                    }
+                }
+            }
+
+            if (c.type != PhysicsConstraintType::Hinge) {
                 continue;
             }
 
-            WakeProxyIfDynamic(pA.rigidBody);
-            if (pB) WakeProxyIfDynamic(pB->rigidBody);
+            // -----------------------------------------------------------------
+            // Restricción Angular Hinge (2 DOF Swing + 1 DOF Límites de Giro)
+            // Ref: Jason Gregory (Cap. 14.5) & XPBD Angular Constraints
+            // -----------------------------------------------------------------
+            const Quaternion qA0 = pA.rigidBody ? pA.rigidBody->orientation.Normalized() : Quaternion::Identity();
+            const Quaternion qB0 = (pB && pB->rigidBody) ? pB->rigidBody->orientation.Normalized() : Quaternion::Identity();
+            const Point3D aWorld = qA0.Rotate(c.localAxisA).Normalized();
+            const Point3D bWorld = (pB ? qB0.Rotate(c.localAxisB) : c.localAxisB).Normalized();
 
-            const Point3D n = (dist > 1e-5f) ? (diff * (1.0f / dist)) : Point3D{0.0f, 1.0f, 0.0f};
-            const Point3D rA = wA - pA.transform->position;
-            const Point3D rB = pB ? (wB - pB->transform->position) : Point3D{0.0f, 0.0f, 0.0f};
+            const Point3D crossAB = Point3D::Cross(aWorld, bWorld);
+            const float sinAlign = crossAB.Length();
+            const float cosAlign = std::clamp(Point3D::Dot(aWorld, bWorld), -1.0f, 1.0f);
 
-            const float wSum = ComputeDirectionalInvMass(pA.rigidBody, rA, n) +
-                               (pB ? ComputeDirectionalInvMass(pB->rigidBody, rB, n) : 0.0f) +
-                               (c.compliance * invDtSq);
-            if (wSum <= 1e-6f) {
-                continue;
+            if (sinAlign > 1e-5f || cosAlign < 0.0f) {
+                const Point3D alignAxis = (sinAlign > 1e-5f)
+                                          ? (crossAB * (1.0f / sinAlign))
+                                          : ComputeOrthogonalUnit(aWorld);
+                const float alignAngle = std::atan2(sinAlign, cosAlign);
+
+                const float wAngA = pA.isDynamic ? std::max(0.0f, Point3D::Dot(alignAxis, pA.rigidBody->ComputeWorldInvInertia(alignAxis))) : 0.0f;
+                const float wAngB = (pB && pB->isDynamic) ? std::max(0.0f, Point3D::Dot(alignAxis, pB->rigidBody->ComputeWorldInvInertia(alignAxis))) : 0.0f;
+                const float wSumAng = wAngA + wAngB + (c.compliance * invDtSq);
+
+                if (wSumAng > 1e-6f && std::abs(alignAngle) > 1e-5f) {
+                    WakeProxyIfDynamic(pA.rigidBody);
+                    if (pB) WakeProxyIfDynamic(pB->rigidBody);
+                    const float deltaLambda = alignAngle / wSumAng;
+                    if (pA.isDynamic) {
+                        ApplyAngularCorrection(*pA.transform, *pA.rigidBody, alignAxis, wAngA * deltaLambda);
+                    }
+                    if (pB && pB->isDynamic) {
+                        ApplyAngularCorrection(*pB->transform, *pB->rigidBody, alignAxis, -wAngB * deltaLambda);
+                    }
+                }
             }
 
-            // A debe moverse en +n y B en -n para reducir error = dist - targetDist
-            const float posImpulse = error / wSum;
-            const Point3D deltaP = n * posImpulse;
+            const Quaternion qA1 = pA.rigidBody ? pA.rigidBody->orientation.Normalized() : Quaternion::Identity();
+            const Quaternion qB1 = (pB && pB->rigidBody) ? pB->rigidBody->orientation.Normalized() : Quaternion::Identity();
+            const Point3D hingeAxis = (pB ? qB1.Rotate(c.localAxisB) : c.localAxisB).Normalized();
 
-            if (pA.isDynamic) {
-                pA.transform->position = pA.transform->position + (deltaP * pA.rigidBody->invMass);
-                const Point3D angPos = pA.rigidBody->ComputeWorldInvInertia(Point3D::Cross(rA, deltaP));
-                pA.rigidBody->orientation = IntegrateQuaternion(pA.rigidBody->orientation, angPos, 1.0f);
-                pA.transform->worldMatrix = Matrix4x4::FromTRS(pA.transform->position, pA.rigidBody->orientation, pA.transform->scale);
-                pA.transform->isDirty = false;
-            }
-            if (pB && pB->isDynamic) {
-                pB->transform->position = pB->transform->position - (deltaP * pB->rigidBody->invMass);
-                const Point3D angPosB = pB->rigidBody->ComputeWorldInvInertia(Point3D::Cross(rB, deltaP * -1.0f));
-                pB->rigidBody->orientation = IntegrateQuaternion(pB->rigidBody->orientation, angPosB, 1.0f);
-                pB->transform->worldMatrix = Matrix4x4::FromTRS(pB->transform->position, pB->rigidBody->orientation, pB->transform->scale);
-                pB->transform->isDirty = false;
+            auto projectOntoHingePlane = [&](const Point3D& v) noexcept -> Point3D {
+                Point3D proj = v - hingeAxis * Point3D::Dot(v, hingeAxis);
+                const float lenSq = Point3D::Dot(proj, proj);
+                if (lenSq < 1e-6f) {
+                    return ComputeOrthogonalUnit(hingeAxis);
+                }
+                return proj * Point3D::FastInvSqrt(lenSq);
+            };
+
+            const Point3D refAWorld = projectOntoHingePlane(qA1.Rotate(c.localRefAxisA));
+            const Point3D refBWorld = projectOntoHingePlane(pB ? qB1.Rotate(c.localRefAxisB) : c.localRefAxisB);
+            const float theta = std::atan2(Point3D::Dot(Point3D::Cross(refBWorld, refAWorld), hingeAxis),
+                                           std::clamp(Point3D::Dot(refBWorld, refAWorld), -1.0f, 1.0f));
+
+            const float minLim = std::min(c.minAngleRad, c.maxAngleRad);
+            const float maxLim = std::max(c.minAngleRad, c.maxAngleRad);
+
+            if (c.enableLimits && (theta < minLim || theta > maxLim)) {
+                const float corrAngle = (theta < minLim) ? (minLim - theta) : (maxLim - theta);
+                const float wTwistA = pA.isDynamic ? std::max(0.0f, Point3D::Dot(hingeAxis, pA.rigidBody->ComputeWorldInvInertia(hingeAxis))) : 0.0f;
+                const float wTwistB = (pB && pB->isDynamic) ? std::max(0.0f, Point3D::Dot(hingeAxis, pB->rigidBody->ComputeWorldInvInertia(hingeAxis))) : 0.0f;
+                const float wSumTwist = wTwistA + wTwistB + (c.compliance * invDtSq);
+                if (wSumTwist > 1e-6f) {
+                    WakeProxyIfDynamic(pA.rigidBody);
+                    if (pB) WakeProxyIfDynamic(pB->rigidBody);
+                    const float deltaLambda = corrAngle / wSumTwist;
+                    if (pA.isDynamic) {
+                        ApplyAngularCorrection(*pA.transform, *pA.rigidBody, hingeAxis, wTwistA * deltaLambda);
+                    }
+                    if (pB && pB->isDynamic) {
+                        ApplyAngularCorrection(*pB->transform, *pB->rigidBody, hingeAxis, -wTwistB * deltaLambda);
+                    }
+                }
             }
 
-            // Proyección bilateral de velocidad a lo largo de la restricción en la última iteración
+            if (pA.isDynamic && pA.collider && pA.collider->shape == ColliderShape::OBB) {
+                pA.collider->orientation = pA.rigidBody->orientation;
+            }
+            if (pB && pB->isDynamic && pB->collider && pB->collider->shape == ColliderShape::OBB) {
+                pB->collider->orientation = pB->rigidBody->orientation;
+            }
+
+            // Proyección de velocidad angular en la última pasada XPBD
             if (pass + 1U == xpbdPasses) {
-                const Point3D vA = GetWorldPointVelocity(pA.rigidBody, rA);
-                const Point3D vB = pB ? GetWorldPointVelocity(pB->rigidBody, rB) : Point3D{0.0f, 0.0f, 0.0f};
-                const float relVelN = Point3D::Dot(vB - vA, n);
-                const float invMassOnly = ComputeDirectionalInvMass(pA.rigidBody, rA, n) +
-                                          (pB ? ComputeDirectionalInvMass(pB->rigidBody, rB, n) : 0.0f);
-                if (invMassOnly > 1e-6f) {
-                    const Point3D velCorr = n * ((relVelN * 0.65f) / invMassOnly);
-                    ApplyImpulseSigned(pA.rigidBody, rA, velCorr);
-                    if (pB) ApplyImpulseSigned(pB->rigidBody, rB, velCorr * -1.0f);
+                const Point3D omegaA = pA.isDynamic ? pA.rigidBody->angularVelocity : Point3D{0.0f, 0.0f, 0.0f};
+                const Point3D omegaB = (pB && pB->isDynamic) ? pB->rigidBody->angularVelocity : Point3D{0.0f, 0.0f, 0.0f};
+                const Point3D omegaRel = omegaB - omegaA;
+
+                // 1) Amortiguar rotación relativa fuera del eje de bisagra (swing)
+                const Point3D swingVel = omegaRel - hingeAxis * Point3D::Dot(omegaRel, hingeAxis);
+                const float swingLenSq = Point3D::Dot(swingVel, swingVel);
+                if (swingLenSq > 1e-8f) {
+                    const Point3D swingDir = swingVel * Point3D::FastInvSqrt(swingLenSq);
+                    const float wSwing = (pA.isDynamic ? Point3D::Dot(swingDir, pA.rigidBody->ComputeWorldInvInertia(swingDir)) : 0.0f) +
+                                         ((pB && pB->isDynamic) ? Point3D::Dot(swingDir, pB->rigidBody->ComputeWorldInvInertia(swingDir)) : 0.0f);
+                    if (wSwing > 1e-6f) {
+                        const Point3D angImp = swingVel * (0.85f / wSwing);
+                        if (pA.isDynamic) pA.rigidBody->ApplyAngularImpulse(angImp);
+                        if (pB && pB->isDynamic) pB->rigidBody->ApplyAngularImpulse(angImp * -1.0f);
+                    }
+                }
+
+                // 2) Cancelar velocidad de giro que siga violando el límite angular activo
+                if (c.enableLimits) {
+                    const float twistVel = Point3D::Dot(omegaA - omegaB, hingeAxis);
+                    const bool hitLowLimit = (theta <= minLim + 1e-3f) && (twistVel < 0.0f);
+                    const bool hitHighLimit = (theta >= maxLim - 1e-3f) && (twistVel > 0.0f);
+                    if (hitLowLimit || hitHighLimit) {
+                        const float wTwist = (pA.isDynamic ? Point3D::Dot(hingeAxis, pA.rigidBody->ComputeWorldInvInertia(hingeAxis)) : 0.0f) +
+                                             ((pB && pB->isDynamic) ? Point3D::Dot(hingeAxis, pB->rigidBody->ComputeWorldInvInertia(hingeAxis)) : 0.0f);
+                        if (wTwist > 1e-6f) {
+                            const Point3D twistImp = hingeAxis * (-twistVel / wTwist);
+                            if (pA.isDynamic) pA.rigidBody->ApplyAngularImpulse(twistImp);
+                            if (pB && pB->isDynamic) pB->rigidBody->ApplyAngularImpulse(twistImp * -1.0f);
+                        }
+                    }
                 }
             }
         }
@@ -914,6 +1137,63 @@ bool RigidBodyPhysicsSystem::IntersectAABBAABB(const Point3D& centerA, const Poi
         0.5f * (std::max(minA.z, minB.z) + std::min(maxA.z, maxB.z))
     };
     return true;
+}
+
+bool RigidBodyPhysicsSystem::IntersectSphereOBB(const Point3D& sphereCenter, float sphereRadius,
+                                                const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                                const Quaternion& obbOrientation,
+                                                Point3D& outNormalAB,
+                                                Point3D& outContactPoint,
+                                                float& outPenetration) noexcept {
+    const Quaternion q = obbOrientation.Normalized();
+    const Quaternion qInv = q.Conjugate();
+    const Point3D localSphere = qInv.Rotate(sphereCenter - obbCenter);
+
+    Point3D localNormalAB{0.0f, 1.0f, 0.0f};
+    Point3D localContact{0.0f, 0.0f, 0.0f};
+    if (!IntersectSphereAABB(localSphere, sphereRadius,
+                             Point3D{0.0f, 0.0f, 0.0f}, obbHalfExtents,
+                             localNormalAB, localContact, outPenetration)) {
+        return false;
+    }
+
+    outNormalAB = q.Rotate(localNormalAB).Normalized();
+    outContactPoint = obbCenter + q.Rotate(localContact);
+    return true;
+}
+
+bool RigidBodyPhysicsSystem::IntersectOBBOBB(const Point3D& centerA, const Point3D& halfExtA,
+                                             const Quaternion& orientA,
+                                             const Point3D& centerB, const Point3D& halfExtB,
+                                             const Quaternion& orientB,
+                                             Point3D& outNormalAB,
+                                             Point3D& outContactPoint,
+                                             float& outPenetration) noexcept {
+    Point3D normalBA{0.0f, 1.0f, 0.0f};
+    if (!CollisionSystem::IntersectOBBOBB(centerA, halfExtA, orientA,
+                                          centerB, halfExtB, orientB,
+                                          normalBA, outPenetration)) {
+        return false;
+    }
+
+    // RigidBodyPhysicsSystem usa convención estricta A -> B
+    outNormalAB = (normalBA * -1.0f).Normalized();
+
+    const Point3D supportA = ComputeOBBSupportPoint(centerA, halfExtA, orientA, outNormalAB);
+    const Point3D supportB = ComputeOBBSupportPoint(centerB, halfExtB, orientB, outNormalAB * -1.0f);
+    outContactPoint = (supportA + supportB) * 0.5f;
+    return true;
+}
+
+bool RigidBodyPhysicsSystem::IntersectOBBAABB(const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                              const Quaternion& obbOrientation,
+                                              const Point3D& aabbCenter, const Point3D& aabbHalfExtents,
+                                              Point3D& outNormalAB,
+                                              Point3D& outContactPoint,
+                                              float& outPenetration) noexcept {
+    return IntersectOBBOBB(obbCenter, obbHalfExtents, obbOrientation,
+                           aabbCenter, aabbHalfExtents, Quaternion::Identity(),
+                           outNormalAB, outContactPoint, outPenetration);
 }
 
 } // namespace Neleo

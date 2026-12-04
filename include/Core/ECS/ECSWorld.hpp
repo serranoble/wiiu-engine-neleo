@@ -256,6 +256,20 @@ public:
         }
     }
 
+    /**
+     * @brief Itera sobre todas las entidades vivas registradas en el mundo.
+     */
+    template <typename Func>
+    void ForEachLivingEntity(Func&& func) const {
+        uint32_t visited = 0;
+        for (uint32_t i = 0; i < MAX_ENTITIES && visited < m_livingCount; ++i) {
+            if (m_alive[i]) {
+                func(Entity(i, m_generations[i]));
+                ++visited;
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Autodiagnóstico y Verificación Unitaria
     // -------------------------------------------------------------------------

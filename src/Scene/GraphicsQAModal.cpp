@@ -7,6 +7,7 @@
 #include "Scene/SceneQA_StressCulling.hpp"
 #include "Scene/SceneQA_ProceduralNPR.hpp"
 #include "Scene/SceneQA_RaytracingBVH.hpp"
+#include "Scene/SceneQA_GameplaySystems.hpp"
 #include "Scene/SceneManager.hpp"
 #include "Core/Diagnostics/EngineSelfTestSuite.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
@@ -25,10 +26,10 @@ constexpr int kModalY = 56;
 constexpr int kModalW = 1060;
 constexpr int kModalH = 608;
 constexpr int kListX  = 140;
-constexpr int kListY  = 148;
+constexpr int kListY  = 142;
 constexpr int kRowW   = 1000;
-constexpr int kRowH   = 46;
-constexpr int kRowGap = 6;
+constexpr int kRowH   = 42;
+constexpr int kRowGap = 4;
 } // namespace
 
 GraphicsQAModal::GraphicsQAModal()
@@ -41,7 +42,8 @@ GraphicsQAModal::GraphicsQAModal()
         {"G5", "qa.suite.g5", "CGP 14 / RTR4 5,8,12", true},
         {"G6", "qa.suite.g6", "CGP 4.9 / RTR4 18-19", true},
         {"G7", "qa.suite.g7", "CGP 12,14 / RTR4 15",  true},
-        {"G8", "qa.suite.g8", "CGP 16 / RTR4 11,22",  true}
+        {"G8", "qa.suite.g8", "CGP 16 / RTR4 11,22",  true},
+        {"G9", "qa.suite.g9", "GEA 12-16 (OBB/Hinge/Anim/WScene)", true}
     }};
 
     m_closeButton.SetColors(
@@ -98,6 +100,10 @@ void GraphicsQAModal::LaunchSelectedSuite() {
     }
     if (m_selectedIndex == 7u) {
         SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_RaytracingBVH>());
+        return;
+    }
+    if (m_selectedIndex == 8u) {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_GameplaySystems>());
         return;
     }
 }
@@ -202,7 +208,7 @@ void GraphicsQAModal::Render() {
         const ColorRGBA badgeCol = suite.implemented ? ColorRGBA{110, 255, 150, 255} : ColorRGBA{215, 175, 95, 255};
         Render2D::DrawPixelString(badge, kListX + 835, ry + 8, 2, badgeCol);
 
-        Render2D::DrawPixelString(suite.refBooks, kListX + 74, ry + 27, 1, ColorRGBA{165, 205, 240, 255});
+        Render2D::DrawPixelString(suite.refBooks, kListX + 74, ry + 26, 1, ColorRGBA{165, 205, 240, 255});
     }
 
     if (m_noticeTimer > 0.0f) {

@@ -3,6 +3,7 @@
 #include "Graphics/Math3D.hpp"
 #include "Graphics/Animation/Skeleton.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -50,6 +51,70 @@ struct JointTransform {
                 a.scale.z + (b.scale.z - a.scale.z) * w
             }
         };
+    }
+
+    /**
+     * @brief Calcula la pose diferencial aditiva D = sourcePose - refPose en espacio SQT.
+     * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.6).
+     */
+    [[nodiscard]] static JointTransform ComputeAdditiveDelta(const JointTransform& sourcePose,
+                                                               const JointTransform& refPose) noexcept {
+        const Point3D deltaT = sourcePose.translation - refPose.translation;
+
+        Quaternion qSrc = sourcePose.rotation.Normalized();
+        const Quaternion qRef = refPose.rotation.Normalized();
+        if (Quaternion::Dot(qSrc, qRef) < 0.0f) {
+            qSrc = Quaternion{-qSrc.x, -qSrc.y, -qSrc.z, -qSrc.w};
+        }
+        Quaternion qDelta = (qSrc * qRef.Conjugate()).Normalized();
+        if (qDelta.w < 0.0f) {
+            qDelta = Quaternion{-qDelta.x, -qDelta.y, -qDelta.z, -qDelta.w};
+        }
+
+        const Point3D deltaS = sourcePose.scale - refPose.scale;
+        return JointTransform{deltaT, qDelta, deltaS};
+    }
+
+    /**
+     * @brief Aplica un delta aditivo precalculado sobre basePose ponderado por weight in [0, 1].
+     * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.6).
+     */
+    [[nodiscard]] static JointTransform ApplyAdditiveDelta(const JointTransform& basePose,
+                                                             const JointTransform& deltaPose,
+                                                             float weight) noexcept {
+        if (!std::isfinite(weight)) return basePose;
+        const float w = std::clamp(weight, 0.0f, 1.0f);
+        if (w <= 0.0001f) return basePose;
+
+        const Point3D outT = basePose.translation + (deltaPose.translation * w);
+
+        Quaternion qDelta = deltaPose.rotation.Normalized();
+        if (qDelta.w < 0.0f) {
+            qDelta = Quaternion{-qDelta.x, -qDelta.y, -qDelta.z, -qDelta.w};
+        }
+        const Quaternion qScaled = Quaternion::Slerp(Quaternion::Identity(), qDelta, w);
+        const Quaternion qOut = (qScaled * basePose.rotation.Normalized()).Normalized();
+
+        const Point3D outS{
+            std::max(0.001f, basePose.scale.x + deltaPose.scale.x * w),
+            std::max(0.001f, basePose.scale.y + deltaPose.scale.y * w),
+            std::max(0.001f, basePose.scale.z + deltaPose.scale.z * w)
+        };
+
+        return JointTransform{outT, qOut, outS};
+    }
+
+    /**
+     * @brief Calcula y aplica pose aditiva en un paso: basePose + w * (additivePose - refPose).
+     * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.6).
+     */
+    [[nodiscard]] static JointTransform ApplyAdditive(const JointTransform& basePose,
+                                                        const JointTransform& refPose,
+                                                        const JointTransform& additivePose,
+                                                        float weight) noexcept {
+        if (!std::isfinite(weight) || weight <= 0.0001f) return basePose;
+        const JointTransform delta = ComputeAdditiveDelta(additivePose, refPose);
+        return ApplyAdditiveDelta(basePose, delta, weight);
     }
 };
 

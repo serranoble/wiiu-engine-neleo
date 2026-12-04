@@ -66,6 +66,54 @@ bool DeserializeSnapshot(NetBitReader& reader, NetTransformSnapshot& outSnap) no
     return true;
 }
 
+bool SerializeSnapshotCompact(NetBitWriter& writer, const NetTransformSnapshot& snap) noexcept {
+    if (snap.netId > 0xFFFFu) {
+        return false;
+    }
+    return writer.WriteU16(static_cast<uint16_t>(snap.netId)) &&
+           writer.WriteU16(snap.tick) &&
+           writer.WriteFloat(static_cast<float>(snap.timestampSec)) &&
+           writer.WriteQuantizedFloat16(snap.position.x, NetSnapshotQuantization::POSITION_MIN, NetSnapshotQuantization::POSITION_MAX) &&
+           writer.WriteQuantizedFloat16(snap.position.y, NetSnapshotQuantization::POSITION_MIN, NetSnapshotQuantization::POSITION_MAX) &&
+           writer.WriteQuantizedFloat16(snap.position.z, NetSnapshotQuantization::POSITION_MIN, NetSnapshotQuantization::POSITION_MAX) &&
+           writer.WriteQuaternionSmallestThree(snap.rotation) &&
+           writer.WriteQuantizedFloat16(snap.velocity.x, NetSnapshotQuantization::VELOCITY_MIN, NetSnapshotQuantization::VELOCITY_MAX) &&
+           writer.WriteQuantizedFloat16(snap.velocity.y, NetSnapshotQuantization::VELOCITY_MIN, NetSnapshotQuantization::VELOCITY_MAX) &&
+           writer.WriteQuantizedFloat16(snap.velocity.z, NetSnapshotQuantization::VELOCITY_MIN, NetSnapshotQuantization::VELOCITY_MAX);
+}
+
+bool DeserializeSnapshotCompact(NetBitReader& reader, NetTransformSnapshot& outSnap) noexcept {
+    uint16_t netId16 = 0u;
+    float tsFloat = 0.0f;
+    const bool ok = reader.ReadU16(netId16) &&
+                    reader.ReadU16(outSnap.tick) &&
+                    reader.ReadFloat(tsFloat) &&
+                    reader.ReadQuantizedFloat16(NetSnapshotQuantization::POSITION_MIN, NetSnapshotQuantization::POSITION_MAX, outSnap.position.x) &&
+                    reader.ReadQuantizedFloat16(NetSnapshotQuantization::POSITION_MIN, NetSnapshotQuantization::POSITION_MAX, outSnap.position.y) &&
+                    reader.ReadQuantizedFloat16(NetSnapshotQuantization::POSITION_MIN, NetSnapshotQuantization::POSITION_MAX, outSnap.position.z) &&
+                    reader.ReadQuaternionSmallestThree(outSnap.rotation) &&
+                    reader.ReadQuantizedFloat16(NetSnapshotQuantization::VELOCITY_MIN, NetSnapshotQuantization::VELOCITY_MAX, outSnap.velocity.x) &&
+                    reader.ReadQuantizedFloat16(NetSnapshotQuantization::VELOCITY_MIN, NetSnapshotQuantization::VELOCITY_MAX, outSnap.velocity.y) &&
+                    reader.ReadQuantizedFloat16(NetSnapshotQuantization::VELOCITY_MIN, NetSnapshotQuantization::VELOCITY_MAX, outSnap.velocity.z);
+    if (!ok) {
+        return false;
+    }
+
+    const bool allFinite =
+        std::isfinite(tsFloat) &&
+        std::isfinite(outSnap.position.x) && std::isfinite(outSnap.position.y) && std::isfinite(outSnap.position.z) &&
+        std::isfinite(outSnap.rotation.x) && std::isfinite(outSnap.rotation.y) &&
+        std::isfinite(outSnap.rotation.z) && std::isfinite(outSnap.rotation.w) &&
+        std::isfinite(outSnap.velocity.x) && std::isfinite(outSnap.velocity.y) && std::isfinite(outSnap.velocity.z);
+    if (!allFinite) {
+        return false;
+    }
+
+    outSnap.netId = static_cast<uint32_t>(netId16);
+    outSnap.timestampSec = static_cast<double>(tsFloat);
+    return true;
+}
+
 void SnapshotInterpolator::Reset() noexcept {
     m_count = 0;
 }

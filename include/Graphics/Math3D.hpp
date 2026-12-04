@@ -31,10 +31,10 @@ struct Point3D {
      * @brief Reciprocal square root. With -ffast-math on devkitPPC,
      * 1.0f / std::sqrt(x) is lowered directly to PowerPC frsqrte hardware instruction.
      */
-    static inline float FastInvSqrt(float number) {
+    static inline float FastInvSqrt(float number) noexcept {
         return 1.0f / std::sqrt(number);
     }
-    static inline float fastInvSqrt(float number) { return FastInvSqrt(number); }
+    static inline float fastInvSqrt(float number) noexcept { return FastInvSqrt(number); }
 
     Point3D Normalized() const {
         const float lenSq = x * x + y * y + z * z;

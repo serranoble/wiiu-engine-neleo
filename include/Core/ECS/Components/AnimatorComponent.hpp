@@ -2,15 +2,103 @@
 
 #include "Graphics/Animation/AnimationClip.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace Neleo {
 
 /**
+ * @brief Descriptor POD Zero-Alloc de Blend Space 1D (hasta 3 clips ordenados en u in [0, 1]).
+ * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.7).
+ */
+struct BlendSpace1D {
+    static constexpr uint32_t MAX_SAMPLES = 3u;
+
+    const AnimationClip* clips[MAX_SAMPLES]{nullptr, nullptr, nullptr};
+    float thresholds[MAX_SAMPLES]{0.0f, 0.5f, 1.0f};
+    float parameter{0.0f};
+    float normalizedPhase{0.0f};
+    bool enabled{false};
+    bool syncPhase{true};
+
+    void Configure(const AnimationClip* lowClip,
+                   const AnimationClip* midClip,
+                   const AnimationClip* highClip,
+                   float midThreshold = 0.5f,
+                   bool enablePhaseSync = true) noexcept {
+        clips[0] = lowClip;
+        clips[1] = midClip;
+        clips[2] = highClip;
+        thresholds[0] = 0.0f;
+        thresholds[1] = std::clamp(std::isfinite(midThreshold) ? midThreshold : 0.5f, 0.05f, 0.95f);
+        thresholds[2] = 1.0f;
+        normalizedPhase = 0.0f;
+        syncPhase = enablePhaseSync;
+        enabled = (lowClip != nullptr);
+    }
+
+    void SetParameter(float u) noexcept {
+        if (std::isfinite(u)) {
+            parameter = std::clamp(u, 0.0f, 1.0f);
+        }
+    }
+
+    void Clear() noexcept {
+        clips[0] = nullptr;
+        clips[1] = nullptr;
+        clips[2] = nullptr;
+        thresholds[0] = 0.0f;
+        thresholds[1] = 0.5f;
+        thresholds[2] = 1.0f;
+        parameter = 0.0f;
+        normalizedPhase = 0.0f;
+        enabled = false;
+        syncPhase = true;
+    }
+
+    [[nodiscard]] bool IsActive() const noexcept {
+        return enabled && (clips[0] != nullptr);
+    }
+
+    void ResolveSegment(uint32_t& outIdxA, uint32_t& outIdxB, float& outAlpha) const noexcept {
+        outIdxA = 0u;
+        outIdxB = 0u;
+        outAlpha = 0.0f;
+        if (!IsActive()) return;
+
+        const float u = std::clamp(parameter, 0.0f, 1.0f);
+        if (clips[1] != nullptr && clips[2] != nullptr) {
+            if (u <= thresholds[1]) {
+                outIdxA = 0u;
+                outIdxB = 1u;
+                const float span = thresholds[1] - thresholds[0];
+                outAlpha = (span > 1e-5f) ? std::clamp((u - thresholds[0]) / span, 0.0f, 1.0f) : 0.0f;
+            } else {
+                outIdxA = 1u;
+                outIdxB = 2u;
+                const float span = thresholds[2] - thresholds[1];
+                outAlpha = (span > 1e-5f) ? std::clamp((u - thresholds[1]) / span, 0.0f, 1.0f) : 1.0f;
+            }
+        } else if (clips[1] != nullptr) {
+            outIdxA = 0u;
+            outIdxB = 1u;
+            const float span = thresholds[1] - thresholds[0];
+            outAlpha = (span > 1e-5f) ? std::clamp((u - thresholds[0]) / span, 0.0f, 1.0f) : 0.0f;
+        } else if (clips[2] != nullptr) {
+            outIdxA = 0u;
+            outIdxB = 2u;
+            const float span = thresholds[2] - thresholds[0];
+            outAlpha = (span > 1e-5f) ? std::clamp((u - thresholds[0]) / span, 0.0f, 1.0f) : 0.0f;
+        }
+    }
+};
+
+/**
  * @brief [OPT-335] Componente ECS de Controlador y Reproductor de Animación.
  * 
- * Gestiona el clip activo, cross-fade blending SQT (Cap. 12.4) y capas parciales
- * mediante máscara de huesos de 32 bits sin alocaciones dinámicas en tiempo real.
+ * Gestiona el clip activo, cross-fade blending SQT (Cap. 12.4), capas parciales
+ * mediante máscara de huesos de 32 bits, Additive Pose Blending (Cap. 12.6)
+ * y Blend Space 1D (Cap. 12.7) sin alocaciones dinámicas en tiempo real.
  */
 struct AnimatorComponent {
     const AnimationClip* currentClip{nullptr};
@@ -26,12 +114,24 @@ struct AnimatorComponent {
     float crossFadeElapsed{0.0f};
     bool nextIsLooping{true};
 
-    // Capa parcial aditiva/sustitutiva por máscara de huesos (ej. tren superior Walk + Wave)
+    // Capa parcial sustitutiva por máscara de huesos (ej. tren superior Walk + Wave)
     const AnimationClip* overlayClip{nullptr};
     float overlayPlaybackTime{0.0f};
     float overlayWeight{0.0f};
     uint32_t overlayJointMask{0u};
     bool overlayLooping{true};
+
+    // Blend Space 1D continuo parametrizado (Cap. 12.7)
+    BlendSpace1D blendSpace1D{};
+
+    // Capa aditiva diferencial en espacio SQT (Cap. 12.6)
+    const AnimationClip* additiveClip{nullptr};
+    const AnimationClip* additiveRefClip{nullptr};
+    float additivePlaybackTime{0.0f};
+    float additiveRefTime{0.0f};
+    float additiveWeight{0.0f};
+    uint32_t additiveJointMask{0xFFFFFFFFu};
+    bool additiveLooping{true};
 
     constexpr AnimatorComponent() noexcept = default;
 
@@ -48,6 +148,7 @@ struct AnimatorComponent {
         nextPlaybackTime = 0.0f;
         crossFadeDuration = 0.0f;
         crossFadeElapsed = 0.0f;
+        blendSpace1D.enabled = false;
     }
 
     /**
@@ -98,6 +199,58 @@ struct AnimatorComponent {
         overlayJointMask = 0u;
         overlayWeight = 0.0f;
         overlayPlaybackTime = 0.0f;
+    }
+
+    void SetBlendSpace1D(const AnimationClip* lowClip,
+                         const AnimationClip* midClip,
+                         const AnimationClip* highClip,
+                         float midThreshold = 0.5f,
+                         bool enablePhaseSync = true) noexcept {
+        blendSpace1D.Configure(lowClip, midClip, highClip, midThreshold, enablePhaseSync);
+        isPlaying = true;
+        nextClip = nullptr;
+        nextPlaybackTime = 0.0f;
+        crossFadeDuration = 0.0f;
+        crossFadeElapsed = 0.0f;
+    }
+
+    void SetBlendSpaceParameter(float u) noexcept {
+        blendSpace1D.SetParameter(u);
+    }
+
+    void ClearBlendSpace1D() noexcept {
+        blendSpace1D.Clear();
+    }
+
+    void SetAdditiveLayer(const AnimationClip* clip,
+                          const AnimationClip* refClip = nullptr,
+                          float weight = 1.0f,
+                          uint32_t jointMask = 0xFFFFFFFFu,
+                          bool loop = true,
+                          float refTime = 0.0f) noexcept {
+        additiveClip = clip;
+        additiveRefClip = refClip;
+        additiveWeight = std::isfinite(weight) ? std::clamp(weight, 0.0f, 1.0f) : 0.0f;
+        additiveJointMask = jointMask;
+        additiveLooping = loop;
+        additivePlaybackTime = 0.0f;
+        additiveRefTime = std::isfinite(refTime) ? std::max(0.0f, refTime) : 0.0f;
+    }
+
+    void SetAdditiveWeight(float weight) noexcept {
+        if (std::isfinite(weight)) {
+            additiveWeight = std::clamp(weight, 0.0f, 1.0f);
+        }
+    }
+
+    void ClearAdditiveLayer() noexcept {
+        additiveClip = nullptr;
+        additiveRefClip = nullptr;
+        additivePlaybackTime = 0.0f;
+        additiveRefTime = 0.0f;
+        additiveWeight = 0.0f;
+        additiveJointMask = 0xFFFFFFFFu;
+        additiveLooping = true;
     }
 
     void Pause() noexcept {

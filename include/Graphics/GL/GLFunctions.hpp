@@ -75,6 +75,8 @@ inline constexpr GLenum GL_MIRRORED_REPEAT_VAL          = 0x8370u;
 inline constexpr GLenum GL_TEXTURE0_VAL                 = 0x84C0u;
 inline constexpr GLenum GL_TEXTURE1_VAL                 = 0x84C1u;
 inline constexpr GLenum GL_TEXTURE2_VAL                 = 0x84C2u;
+inline constexpr GLenum GL_TEXTURE_MAX_ANISOTROPY_EXT_VAL     = 0x84FEu;
+inline constexpr GLenum GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT_VAL = 0x84FFu;
 inline constexpr GLenum GL_RGBA16F_VAL                  = 0x881Au;
 inline constexpr GLenum GL_ARRAY_BUFFER_VAL             = 0x8892u;
 inline constexpr GLenum GL_ELEMENT_ARRAY_BUFFER_VAL     = 0x8893u;
@@ -117,6 +119,8 @@ struct Functions {
     void (WIIU_GL_APIENTRY* ReadBuffer)(GLenum src){nullptr};
     void (WIIU_GL_APIENTRY* ColorMask)(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha){nullptr};
     void (WIIU_GL_APIENTRY* GetIntegerv)(GLenum pname, GLint* data){nullptr};
+    void (WIIU_GL_APIENTRY* GetFloatv)(GLenum pname, GLfloat* data){nullptr};
+    GLenum (WIIU_GL_APIENTRY* GetError)(){nullptr};
     void (WIIU_GL_APIENTRY* DrawArrays)(GLenum mode, GLint first, GLsizei count){nullptr};
     void (WIIU_GL_APIENTRY* DrawElements)(GLenum mode, GLsizei count, GLenum type, const void* indices){nullptr};
     void (WIIU_GL_APIENTRY* DrawElementsInstanced)(GLenum mode, GLsizei count, GLenum type, const void* indices, GLsizei instancecount){nullptr};

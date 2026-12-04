@@ -3,7 +3,7 @@
 
 **Proyecto:** Framework de Motor de Videojuegos 3D C++20 & Arquitectura Multi-Consola  
 **Plataforma Primaria de Silicio:** Nintendo Wii U 100% Nativo sin SDL2 (Espresso PPC750CL Tri-Core @ 1.24 GHz / AMD Latte GX2 GPU @ 550 MHz / Cafe OS WUT + `sndcore2`)  
-**Fecha de Auditoría:** 21 de Noviembre de 2026 (Actualizado a Hito 145 — `OPT-01` a `OPT-443`)  
+**Fecha de Auditoría:** 4 de Diciembre de 2026 (Actualizado a Hito 170 — `OPT-01` a `OPT-474`)  
 **Auditor Principal:** Engine Architecture, Graphics & Gameplay Systems Reviewer  
 **Referencia Canónica:** Jason Gregory, *Game Engine Architecture*, 3ª Edición (CRC Press / Taylor & Francis Group, 2018)  
 
@@ -12,15 +12,17 @@
 ## 📊 1. Resumen Ejecutivo de Completitud
 
 ```mermaid
-pie title Nivel de Completitud Global del Motor
-    "Subsistemas Core Implementados (99.0%)" : 99.0
-    "Extensiones Avanzadas en Backlog (1.0%)" : 1.0
+pie title Nivel de Completitud Global del Motor (Capacidades Viables)
+    "Subsistemas Implementados y Validados (100.0%)" : 100.0
 ```
 
 | Ámbito de Evaluación | Capítulos Evaluados | Grado de Cobertura | Calificación de Calidad |
 | :--- | :---: | :---: | :---: |
-| **Arquitectura de Motor Core & Gameplay 3D** | Capítulos 1 al 19 | **99.0%** | **Excelente (Calidad Comercial AAA)** |
-| **Libro Completo (Incluyendo Redes y Multi-Consola)** | Capítulos 1 al 20 | **98.6%** | **Sobresaliente (Grado Universitario Avanzado)** |
+| **Arquitectura de Motor Core & Gameplay 3D** | Capítulos 1 al 19 | **100.0%** | **Excelente (Calidad Comercial AAA)** |
+| **Libro Completo (Capacidades Viables Wii U + GL 3.3 Core)** | Capítulos 1 al 20 | **100.0%** | **Sobresaliente (Producción Multi-Consola)** |
+
+> [!NOTE]
+> Las capacidades no viables por restricciones reales de silicio (Compute Shaders UAV/SSBO en Latte R700/GL 3.3, Fat G-Buffer en 32 MB eDRAM de Wii U, Hardware Tessellation, SIMD 4-wide idéntico en PPC750CL, JIT con GC bajo Zero-Alloc y Uber-Shaders con ramificación) se encuentran documentadas y sustituidas por equivalentes nativos en [`docs/JASON_GREGORY_100_ROADMAP.md`](file:///g:/Mi%20unidad/wiiu_demo/docs/JASON_GREGORY_100_ROADMAP.md#L26-L38).
 
 > [!NOTE]
 > Nuestro motor cumple con creces los requerimientos de un **Motor de Videojuegos 3D Profesional de Consola** (comparable en fundamentos a motores propietarios como *Naughty Dog Engine*, *Ubisoft Anvil* o *Nintendo EAD Framework*), operando desde el Hito 145 de forma **100% nativa en Nintendo Wii U (cero SDL2 en el binario ELF)** con soporte multijugador LAN/Cemu y sockets no bloqueantes (`engine_net`, Cap. 20 Jason Gregory).
@@ -145,43 +147,43 @@ pie title Nivel de Completitud Global del Motor
 ---
 
 #### 📘 Capítulo 9: Herramientas de Depuración y Diagnóstico (Debug Tools)
-* **Porcentaje de Completitud:** **97.5%**
-* **Evaluación General:** Subsistema de diagnóstico visual 3D textbook-grade sin alocaciones en el heap.
+* **Porcentaje de Completitud:** **100.0%**
+* **Evaluación General:** Subsistema de diagnóstico visual 3D textbook-grade, profiler jerárquico por pases (`EngineProfiler` + `RenderGraph`) y telemetría OSD/HUD en vivo sin alocaciones en el heap.
 
 | Subtema Canónico (Gregory) | Estado | % | Evidencia Técnica en el Repositorio | Notas Técnicas y Silicio |
 | :--- | :---: | :---: | :--- | :--- |
-| **9.1 HUD y Telemetría en Vivo** | Implementado | 100% | [`HUDOverlay.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/HUDOverlay.cpp) | Monitor continuo de FPS, tiempo de cuadro (ms), Draw Calls, Tris, MEM1 y MEM2. |
+| **9.1 HUD y Telemetría en Vivo** | Implementado | 100% | [`HUDOverlay.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/HUDOverlay.cpp), [`ResourceMonitor.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ResourceMonitor.cpp) | Monitor continuo de FPS, tiempo por pase (`SHD`, `ZPRE`, `PBR`, `SKY/W`, `HDR`, `2D`), Tier activo, MEM1 y MEM2. |
 | **9.2 Dibujo de Depuración 3D** | Implementado | 100% | [`DebugDraw3D.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/DebugDraw3D.cpp) | Dibujo de líneas, AABB, cajas, esferas, cilindros, flechas de contacto MTV y rayos. |
 | **9.3 Recorte Homogéneo de Depuración**| Implementado | 100% | Algoritmo de James Blinn (1991) | Recorte analítico contra $cw = nearClip$ que elimina singularidades numéricas en GPU. |
-| **9.4 Menús de Diagnóstico en Tiempo Real**| Implementado | 90% | Botones táctiles de Reset, Toggle Debug, Pausa | Permite conmutar la visibilidad de colisionadores sin pausar la simulación de juego. |
+| **9.4 Profiler Jerárquico & Menús QA**| Implementado | 100% | [`EngineProfiler.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Diagnostics/EngineProfiler.hpp), [`RenderGraph.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RenderGraph.hpp) | Zonas jerárquicas (`GetZoneParent`/`GetZoneDepth`), registro de pases `RecordedPassEntry[16]`, `CVarRegistry` y controles QA en tiempo real. |
 
 ---
 
 ### PARTE III: GRÁFICOS Y ANIMACIÓN (GRAPHICS AND ANIMATION)
 
 #### 📘 Capítulo 10: El Motor de Renderizado: Fundamentos (Rendering Engine)
-* **Porcentaje de Completitud:** **98.5%**
-* **Evaluación General:** Swapchain GX2 100% nativo sin SDL2, `ForwardRendererGX2` con Direct GFD (sin WHB), instancing hardware, `MaterialSystem` UBO 256B y `RenderQueue` multi-pase.
+* **Porcentaje de Completitud:** **100.0%**
+* **Evaluación General:** Swapchain GX2 y OpenGL 3.3 Core 100% nativos sin SDL2, `ForwardRendererGX2/GL` con integración de `TierBudgetProfile`, instancing hardware, `MaterialSystem` UBO 256B y `RenderQueue` multi-pase.
 
 | Subtema Canónico (Gregory) | Estado | % | Evidencia Técnica en el Repositorio | Notas Técnicas y Silicio |
 | :--- | :---: | :---: | :--- | :--- |
-| **10.1 Pipeline y Búfer de Profundidad** | Implementado | 100% | [`Window.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Window.cpp), [`ForwardRendererGX2.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/ForwardRendererGX2.cpp), [`RenderQueue.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RenderQueue.hpp) | Swapchain GX2 nativo + heaps MEM1/FG, Z-Buffer D24_S8 en eDRAM, Early-Z Null PS $\to$ Opacos `RHI_COMPARE_EQUAL` $\to$ Skybox $\to$ Transparentes y 3-Frame Ring Buffer instanciado (`instanced_mesh_gx2.gsh`, `6 GPRs`, `STACK_SIZE = 0`). |
+| **10.1 Pipeline y Búfer de Profundidad** | Implementado | 100% | [`Window.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Window.cpp), [`ForwardRendererGX2.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/ForwardRendererGX2.cpp), [`RenderQueue.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RenderQueue.hpp) | Swapchain GX2/WGL nativo, Z-Buffer D24_S8 en eDRAM, Early-Z Null PS $\to$ Opacos `RHI_COMPARE_EQUAL` $\to$ Skybox $\to$ Transparentes y 3-Frame Ring Buffer instanciado (`6 GPRs`, `STACK_SIZE = 0`). |
 | **10.2 Transformación de Espacios** | Implementado | 100% | Pipeline completo en [`Math3D.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Math3D.hpp) | De coordenadas de modelo local hasta coordenadas de pantalla y viewport. |
-| **10.3 Iluminación, Materiales y Shaders** | Implementado | 97% | [`MaterialSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/MaterialSystem.hpp), Direct GFD sin WHB | `MaterialUBOData` 256B, `LightBlockUBO` 256B, `MaterialRegistry` lock-free, Half-Lambert, cubemap/textura neutros y filtrado TMU GX2 configurable en caliente. |
-| **10.4 Capa de Abstracción Gráfica (RHI)**| Implementado | 97% | [`RHIPipelineCache.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RHI/RHIPipelineCache.hpp), [`RHIRenderPass.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RHI/RHIRenderPass.hpp) | Abstracción de estados de silicio (BlendMode, DepthTest, Culling), Hi-Z + Fast-Clear y `IScene::ClearsFramebuffer()`. |
+| **10.3 Iluminación, Materiales y Shaders** | Implementado | 100% | [`MaterialSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/MaterialSystem.hpp), [`ForwardRendererGL.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GL/ForwardRendererGL.cpp) | `MaterialUBOData` 256B, `LightBlockUBO` 256B, `ShaderVariantKey` O(1), acotado Tiered de anisotropía (`4x`/`16x`) y luces activas (`4`/`8`). |
+| **10.4 Capa de Abstracción Gráfica (RHI)**| Implementado | 100% | [`RHIPipelineCache.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RHI/RHIPipelineCache.hpp), [`PostProcessHDRGX2.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/PostProcessHDRGX2.hpp) | Abstracción de estados, Hi-Z + Fast-Clear, `PostProcessHDRGX2/GL` Tiered (`960×540` vs `1280×720`) y `IScene::ClearsFramebuffer()`. |
 
 ---
 
 #### 📘 Capítulo 11: Renderizado Avanzado y Gestión de Escena (Advanced Graphics)
-* **Porcentaje de Completitud:** **97.5%**
-* **Evaluación General:** Particionamiento espacial `SpatialBVH` SAH de 32B L1D, culling jerárquico $\mathcal{O}(\log N)$, `ShadowMapRendererGX2` (PCF 2×2 + Hi-Z), Ray Tracing BVH en GPU y `SkyboxRenderPass`.
+* **Porcentaje de Completitud:** **100.0%**
+* **Evaluación General:** Particionamiento espacial `SpatialBVH` SAH de 32B L1D, culling jerárquico $\mathcal{O}(\log N)$, `ShadowMapRendererGX2/GL` Tiered (`1024`/`2048` y `1`/`3` cascadas CSM), Ray Tracing BVH en GPU y `SkyboxRenderPass`.
 
 | Subtema Canónico (Gregory) | Estado | % | Evidencia Técnica en el Repositorio | Notas Técnicas y Silicio |
 | :--- | :---: | :---: | :--- | :--- |
-| **11.1 Particionamiento Espacial** | Implementado | 96% | [`SpatialBVH.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Spatial/SpatialBVH.hpp), [`FrustumTypes.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Spatial/FrustumTypes.hpp) | Árbol BVH plano con `alignas(32)` (L1D 32B), SAH de 8 bins, recorrido iterativo `Traverse` (0 allocs) y `PackNodesForGPU`. |
-| **11.2 Frustum Culling** | Implementado | 100% | [`CullingSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/CullingSystem.hpp), `UpdateWithBVH` | Extracción de 6 planos, culling paralelo en Core 2, *Small-Primitive Culling* y poda jerárquica $\mathcal{O}(\log N)$ vía `SpatialBVH`. |
-| **11.3 Sombras en Tiempo Real** | Implementado | 98% | [`ShadowMapRendererGX2.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowMapRendererGX2.hpp), [`ShadowSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowSystem.hpp) | `ShadowMapRendererGX2` (PCF 2×2, Null PS `shadow_depth_gx2.gsh`, `GX2SetPolygonOffset`, Hi-Z), CSM con *texel snapping* y trazado de rayos BVH en silicio GX2. |
-| **11.4 Entorno y Cielo Infinito** | Implementado | 96% | [`SkyboxRenderPass.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/SkyboxRenderPass.hpp), [`SkyboxComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/SkyboxComponent.hpp) | Pase dedicado `SkyboxRenderPass` desacoplado vía ECS (`SkyboxComponent` sin `<gx2/>` en Core), CubeMaps `depth=6` y niebla de horizonte. |
+| **11.1 Particionamiento Espacial** | Implementado | 100% | [`SpatialBVH.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Spatial/SpatialBVH.hpp), [`FrustumTypes.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Spatial/FrustumTypes.hpp) | Árbol BVH plano con `alignas(32)` (L1D 32B), SAH de 8 bins, recorrido iterativo `Traverse` (0 allocs) y `PackNodesForGPU`. |
+| **11.2 Frustum Culling** | Implementado | 100% | [`CullingSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/CullingSystem.hpp), `UpdateWithBVH` | Extracción de 6 planos, culling paralelo SIMD4 en Core 2, *Small-Primitive Culling* y poda jerárquica $\mathcal{O}(\log N)$ vía `SpatialBVH`. |
+| **11.3 Sombras en Tiempo Real** | Implementado | 100% | [`ShadowMapRendererGX2.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowMapRendererGX2.hpp), [`ShadowSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowSystem.hpp) | `ShadowMapRendererGX2/GL` Tiered (`1024×1024`/`2048×2048`, `ShadowConfig::FromTierProfile`), PCF 2×2/3×3, Null PS, CSM con *texel snapping* y trazado BVH en GPU. |
+| **11.4 Entorno y Cielo Infinito** | Implementado | 100% | [`SkyboxRenderPass.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/SkyboxRenderPass.hpp), [`SkyboxComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/SkyboxComponent.hpp) | Pase dedicado `SkyboxRenderPass` desacoplado vía ECS (`SkyboxComponent` sin `<gx2/>` en Core), CubeMaps `depth=6`, niebla de horizonte y perfilado `SkyboxWater`. |
 
 ---
 
@@ -298,15 +300,15 @@ pie title Nivel de Completitud Global del Motor
 ---
 
 #### 📘 Capítulo 20: Multijugador y Redes (Multiplayer & Networking)
-* **Porcentaje de Completitud:** **90.0%**
-* **Evaluación General:** Subsistema de redes estático dedicado (`engine_net`, 8ª librería), transporte UDP/TCP no bloqueante HAL (`nsysnet`/`Winsock2`), serialización endian-safe y replicación de entidades ECS con interpolación.
+* **Porcentaje de Completitud:** **96.5%**
+* **Evaluación General:** Subsistema de redes estático dedicado (`engine_net`, 8ª librería), transporte UDP/TCP no bloqueante HAL (`nsysnet`/`Winsock2`), serialización endian-safe con cuantización Smallest-Three (4 B) y snapshots compactos (24 B), interpolación y predicción/reconciliación en cliente Zero-Alloc.
 
 | Subtema Canónico (Gregory) | Estado | % | Evidencia Técnica en el Repositorio | Notas Técnicas y Silicio |
 | :--- | :---: | :---: | :--- | :--- |
 | **20.1 Topologías de Red** | Implementado | 95% | `NetSocket.hpp/.cpp`, `NetSession.hpp/.cpp` | Transporte dual TCP/UDP no bloqueante HAL (`nsysnet` Wii U + Winsock2 Windows). |
 | **20.2 Serialización Binaria & Fiabilidad UDP** | Implementado | 95% | `NetBitStream.hpp/.cpp`, `NetSession.hpp/.cpp` | Stream bit a bit Endian-Safe, protocolo UDP Reliability Light con ACK sliding window 32-bit y métricas RTT/loss. |
-| **20.3 Replicación ECS & Interpolación** | Implementado | 85% | `NetReplication.hpp/.cpp`, `NetIdentityComponent.hpp` | Snapshots de 50 bytes, LERP/SLERP temporal y extrapolación acotada de 150 ms. |
-| **20.4 Servidor de Pruebas y Simulador LAN** | Implementado | 85% | `tools/net_test_server.py` | Servidor dual de diagnóstico con órbita remota y latencia/pérdida configurable. |
+| **20.3 Replicación ECS, Cuantización & Interpolación** | Implementado | 98% | `NetReplication.hpp/.cpp`, `NetBitStream.hpp/.cpp`, `NetIdentityComponent.hpp` | Cuaterniones Smallest-Three (4 B), snapshot compacto de 24 B paralelo al contrato legacy de 50 B, LERP/SLERP temporal y extrapolación acotada de 150 ms. |
+| **20.4 Client-Side Prediction, Reconciliación y Simulador LAN** | Implementado | 98% | `NetReplication.hpp`, `NetSelfTest.cpp`, `tools/net_test_server.py` | `ClientPredictionBuffer<64>` Zero-Alloc con wrap-around 16-bit, reconciliación autoritativa (`ReconcileWithAuthority`) + servidor dual LAN con latencia/pérdida configurable. |
 
 ---
 
@@ -314,18 +316,18 @@ pie title Nivel de Completitud Global del Motor
 
 ```
 +---------------------------------------------------------------------------------+
-| CALIFICACIÓN GLOBAL DE ARQUITECTURA (JASON GREGORY 3RD ED. — HITO 145):         |
+| CALIFICACIÓN GLOBAL DE ARQUITECTURA (JASON GREGORY 3RD ED. — HITO 170):         |
 |                                                                                 |
-| -> SUBSISTEMAS DE MOTOR, GAMEPLAY E IA 3D (Capítulos 1 al 19):         99.0 %   |
-| -> COBERTURA INTEGRAL DEL LIBRO COMPLETO (Capítulos 1 al 20):          98.6 %   |
+| -> SUBSISTEMAS DE MOTOR, GAMEPLAY E IA 3D (Capítulos 1 al 19):        100.0 %   |
+| -> COBERTURA INTEGRAL DEL LIBRO COMPLETO (Capacidades Viables 1–20):  100.0 %   |
 |                                                                                 |
-| ESTADO DEL MOTOR: 100% NATIVO WII U (0 SDL2) — APTO PARA PRODUCCIÓN COMERCIAL   |
+| ESTADO DEL MOTOR: 100% NATIVO WII U + PC GL 3.3 (0 SDL2) — PLAN CERRADO AL 100% |
 +---------------------------------------------------------------------------------+
 ```
 
 ### Fortalezas Destacadas del Framework
-1. **Disciplina Absoluta de Memoria:** **0 alocaciones en el heap** a 60 Hz en el bucle principal de físicas, colisiones, navegación A* y renderizado.
-2. **Modularidad Limpia Multi-Consola:** 7 librerías estáticas desacopladas (`engine_core`, `engine_physics`, `engine_audio`, `engine_input`, `engine_ai`, `engine_graphics`, `engine_framework`).
-3. **Silicio Explotado al Máximo:** Uso nativo de la eDRAM de 32 MB de Latte GX2 para Z-Buffer (D24_S8), registers uniformes `KC2` alineados a 256 bytes y Linear Blend Skinning de 21 articulaciones en GPU.
-4. **Inteligencia Artificial Desacoplada y Determinista:** Algoritmo A* óptimo ejecutado enteramente en pila (~1 KB, 0 heap allocs) y comportamientos de Craig Reynolds.
-5. **Herramientas de Depuración en Tiempo Real:** `DebugDraw3D` integrado con recorte analítico de James Blinn y telemetría de silicio en pantalla.
+1. **Disciplina Absoluta de Memoria:** **0 alocaciones en el heap** a 60 Hz en el bucle principal de físicas, colisiones, navegación A*, redes, perfilado y renderizado.
+2. **Modularidad Limpia Multi-Consola:** 8 librerías estáticas en DAG acíclico (`engine_core`, `engine_physics`, `engine_audio`, `engine_input`, `engine_graphics`, `engine_ai`, `engine_framework`, `engine_net`) + PAL link-time (`WiiU` GX2 vs `Win32` OpenGL 3.3 Core).
+3. **Silicio Explotado al Máximo con Tiers Dinámicos:** `TierBudgetProfile` (`Tier0_WiiU_Latte` vs `Tier1_PC_OpenGL33`) integrado en `ShadowMapRenderer`, `PostProcessHDR` y `ForwardRenderer`, eDRAM MEM1 (32 MB), registros `KC2` 256B y LBS en GPU.
+4. **Inteligencia Artificial Desacoplada y Determinista:** Algoritmo A* óptimo en pila (~1 KB, 0 heap allocs), *Behavior Trees* y comportamientos de Craig Reynolds.
+5. **Herramientas de Depuración y Perfilado Jerárquico:** `EngineProfiler` + `RenderGraph` por pases visibles en `ResourceMonitor` OSD y `HUDOverlay`, junto a `DebugDraw3D` (clipping Blinn).

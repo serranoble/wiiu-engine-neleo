@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Config/PlatformTier.hpp"
 #include "Graphics/RHI/RenderTargetGX2.hpp"
 #include <cstdint>
 
@@ -49,6 +50,8 @@ public:
     PostProcessHDRGX2& operator=(PostProcessHDRGX2&&) = delete;
 
     [[nodiscard]] bool Initialize(uint32_t width = 1280u, uint32_t height = 720u);
+    [[nodiscard]] bool InitializeForActiveTier();
+    [[nodiscard]] bool ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded = false);
     void Shutdown();
 
     [[nodiscard]] bool IsReady() const noexcept { return m_initialized; }

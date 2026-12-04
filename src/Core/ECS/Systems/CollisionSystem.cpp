@@ -6,6 +6,40 @@
 
 namespace Neleo {
 
+namespace {
+
+[[nodiscard]] inline float ReadVecAxis(const Point3D& v, int axis) noexcept {
+    if (axis == 0) return v.x;
+    if (axis == 1) return v.y;
+    return v.z;
+}
+
+[[nodiscard]] inline Point3D MakeLocalAxisNormal(int axis, float sign) noexcept {
+    if (axis == 0) return Point3D{sign, 0.0f, 0.0f};
+    if (axis == 1) return Point3D{0.0f, sign, 0.0f};
+    return Point3D{0.0f, 0.0f, sign};
+}
+
+inline void ExtractOBBAxes(const Quaternion& orientation, Point3D outAxes[3]) noexcept {
+    const Quaternion q = orientation.Normalized();
+    outAxes[0] = q.Rotate(Point3D{1.0f, 0.0f, 0.0f}).Normalized();
+    outAxes[1] = q.Rotate(Point3D{0.0f, 1.0f, 0.0f}).Normalized();
+    outAxes[2] = q.Rotate(Point3D{0.0f, 0.0f, 1.0f}).Normalized();
+}
+
+[[nodiscard]] inline Point3D ComputeOBBWorldHalfExtents(const Point3D& halfExtents,
+                                                        const Quaternion& orientation) noexcept {
+    Point3D axes[3]{};
+    ExtractOBBAxes(orientation, axes);
+    return Point3D{
+        std::abs(axes[0].x) * halfExtents.x + std::abs(axes[1].x) * halfExtents.y + std::abs(axes[2].x) * halfExtents.z,
+        std::abs(axes[0].y) * halfExtents.x + std::abs(axes[1].y) * halfExtents.y + std::abs(axes[2].y) * halfExtents.z,
+        std::abs(axes[0].z) * halfExtents.x + std::abs(axes[1].z) * halfExtents.y + std::abs(axes[2].z) * halfExtents.z
+    };
+}
+
+} // namespace
+
 bool CollisionSystem::IntersectSphereSphere(const Point3D& centerA, float radiusA,
                                             const Point3D& centerB, float radiusB,
                                             Point3D& outNormal, float& outPenetration) noexcept {
@@ -113,6 +147,249 @@ bool CollisionSystem::IntersectSphereAABB(const Point3D& sphereCenter, float sph
     return true;
 }
 
+bool CollisionSystem::IntersectSphereOBB(const Point3D& sphereCenter, float sphereRadius,
+                                         const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                         const Quaternion& obbOrientation,
+                                         Point3D& outNormal, float& outPenetration) noexcept {
+    const Quaternion q = obbOrientation.Normalized();
+    const Quaternion qInv = q.Conjugate();
+    const Point3D localSphereCenter = qInv.Rotate(sphereCenter - obbCenter);
+
+    Point3D localNormal{0.0f, 1.0f, 0.0f};
+    if (!IntersectSphereAABB(localSphereCenter, sphereRadius,
+                             obbHalfExtents * -1.0f, obbHalfExtents,
+                             localNormal, outPenetration)) {
+        return false;
+    }
+
+    outNormal = q.Rotate(localNormal).Normalized();
+    return true;
+}
+
+bool CollisionSystem::IntersectOBBOBB(const Point3D& centerA, const Point3D& halfExtA,
+                                      const Quaternion& orientA,
+                                      const Point3D& centerB, const Point3D& halfExtB,
+                                      const Quaternion& orientB,
+                                      Point3D& outNormal, float& outPenetration) noexcept {
+    // -------------------------------------------------------------------------
+    // ALGORITMO: Teorema de Ejes Separadores (SAT 15 ejes para OBB vs OBB)
+    // Fuente: Gottschalk (OBBTree 1996) & Christer Ericson (Cap. 4.4.1)
+    // -------------------------------------------------------------------------
+    Point3D A[3]{};
+    Point3D B[3]{};
+    ExtractOBBAxes(orientA, A);
+    ExtractOBBAxes(orientB, B);
+
+    const float eA[3] = {halfExtA.x, halfExtA.y, halfExtA.z};
+    const float eB[3] = {halfExtB.x, halfExtB.y, halfExtB.z};
+
+    float R[3][3]{};
+    float absR[3][3]{};
+    constexpr float kParallelEpsilon = 1e-5f;
+
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            R[i][j] = Point3D::Dot(A[i], B[j]);
+            absR[i][j] = std::abs(R[i][j]) + kParallelEpsilon;
+        }
+    }
+
+    const Point3D tWorld = centerB - centerA;
+    const float tA[3] = {
+        Point3D::Dot(tWorld, A[0]),
+        Point3D::Dot(tWorld, A[1]),
+        Point3D::Dot(tWorld, A[2])
+    };
+
+    float minPenetration = 1.0e30f;
+    Point3D bestAxis{0.0f, 1.0f, 0.0f};
+
+    // 1. Tres ejes de caras de A: L = A_i
+    for (int i = 0; i < 3; ++i) {
+        const float ra = eA[i];
+        const float rb = eB[0] * absR[i][0] + eB[1] * absR[i][1] + eB[2] * absR[i][2];
+        const float dist = std::abs(tA[i]);
+        const float overlap = (ra + rb) - dist;
+        if (overlap <= 0.0f) {
+            return false;
+        }
+        if (overlap < minPenetration) {
+            minPenetration = overlap;
+            bestAxis = A[i];
+        }
+    }
+
+    // 2. Tres ejes de caras de B: L = B_j
+    for (int j = 0; j < 3; ++j) {
+        const float ra = eA[0] * absR[0][j] + eA[1] * absR[1][j] + eA[2] * absR[2][j];
+        const float rb = eB[j];
+        const float proj = tA[0] * R[0][j] + tA[1] * R[1][j] + tA[2] * R[2][j];
+        const float overlap = (ra + rb) - std::abs(proj);
+        if (overlap <= 0.0f) {
+            return false;
+        }
+        if (overlap < minPenetration) {
+            minPenetration = overlap;
+            bestAxis = B[j];
+        }
+    }
+
+    // 3. Nueve ejes de productos cruzados entre aristas: L = A_i x B_j
+    for (int i = 0; i < 3; ++i) {
+        const int i1 = (i + 1) % 3;
+        const int i2 = (i + 2) % 3;
+        for (int j = 0; j < 3; ++j) {
+            const int j1 = (j + 1) % 3;
+            const int j2 = (j + 2) % 3;
+
+            const Point3D crossAxis = Point3D::Cross(A[i], B[j]);
+            const float lenSq = Point3D::Dot(crossAxis, crossAxis);
+            if (lenSq < 1e-6f) {
+                // Aristas casi paralelas: cubierto por los 6 ejes de caras
+                continue;
+            }
+
+            const float ra = eA[i1] * absR[i2][j] + eA[i2] * absR[i1][j];
+            const float rb = eB[j1] * absR[i][j2] + eB[j2] * absR[i][j1];
+            const float proj = tA[i2] * R[i1][j] - tA[i1] * R[i2][j];
+            const float rawOverlap = (ra + rb) - std::abs(proj);
+            if (rawOverlap <= 0.0f) {
+                return false;
+            }
+
+            const float invLen = Point3D::FastInvSqrt(lenSq);
+            const float metricPenetration = rawOverlap * invLen;
+            // Ligera preferencia por ejes de caras ante empates numéricos (anti-jitter)
+            if (metricPenetration < minPenetration * 0.999f) {
+                minPenetration = metricPenetration;
+                bestAxis = crossAxis * invLen;
+            }
+        }
+    }
+
+    // Convención CollisionSystem: outNormal apunta desde B hacia A
+    const Point3D bToA = centerA - centerB;
+    if (Point3D::Dot(bestAxis, bToA) < 0.0f) {
+        bestAxis = bestAxis * -1.0f;
+    }
+
+    outNormal = bestAxis.Normalized();
+    outPenetration = minPenetration;
+    return true;
+}
+
+bool CollisionSystem::IntersectOBBAABB(const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                       const Quaternion& obbOrientation,
+                                       const Point3D& aabbMin, const Point3D& aabbMax,
+                                       Point3D& outNormal, float& outPenetration) noexcept {
+    const Point3D aabbCenter = (aabbMin + aabbMax) * 0.5f;
+    const Point3D aabbHalfExt = (aabbMax - aabbMin) * 0.5f;
+    return IntersectOBBOBB(obbCenter, obbHalfExtents, obbOrientation,
+                           aabbCenter, aabbHalfExt, Quaternion::Identity(),
+                           outNormal, outPenetration);
+}
+
+bool CollisionSystem::RaycastOBB(const Point3D& rayOrigin, const Point3D& rayDir, float maxDist,
+                                 const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                 const Quaternion& obbOrientation,
+                                 RaycastHit& outHit) noexcept {
+    outHit = RaycastHit{};
+    if (maxDist < 0.0f) {
+        return false;
+    }
+
+    const float dirLenSq = Point3D::Dot(rayDir, rayDir);
+    if (dirLenSq < 1e-8f) {
+        return false;
+    }
+    const Point3D dirNorm = rayDir * Point3D::FastInvSqrt(dirLenSq);
+
+    const Quaternion q = obbOrientation.Normalized();
+    const Quaternion qInv = q.Conjugate();
+    const Point3D localOrigin = qInv.Rotate(rayOrigin - obbCenter);
+    const Point3D localDir = qInv.Rotate(dirNorm);
+
+    float tMin = -1.0e30f;
+    float tMax = maxDist;
+    int hitAxis = 0;
+    float hitSign = 1.0f;
+
+    for (int axis = 0; axis < 3; ++axis) {
+        const float orig = ReadVecAxis(localOrigin, axis);
+        const float dir = ReadVecAxis(localDir, axis);
+        const float ext = ReadVecAxis(obbHalfExtents, axis);
+
+        if (std::abs(dir) < 1e-6f) {
+            if (orig < -ext || orig > ext) {
+                return false;
+            }
+            continue;
+        }
+
+        const float invD = 1.0f / dir;
+        float t1 = (-ext - orig) * invD;
+        float t2 = (ext - orig) * invD;
+        float nSign = -1.0f;
+        if (t1 > t2) {
+            std::swap(t1, t2);
+            nSign = 1.0f;
+        }
+
+        if (t1 > tMin) {
+            tMin = t1;
+            hitAxis = axis;
+            hitSign = nSign;
+        }
+        if (t2 < tMax) {
+            tMax = t2;
+        }
+        if (tMin > tMax || tMax < 0.0f) {
+            return false;
+        }
+    }
+
+    if (tMin > maxDist) {
+        return false;
+    }
+
+    Point3D localNormal{0.0f, 1.0f, 0.0f};
+    float hitDist = 0.0f;
+
+    if (tMin >= 0.0f) {
+        hitDist = tMin;
+        localNormal = MakeLocalAxisNormal(hitAxis, hitSign);
+    } else {
+        // Origen contenido dentro del OBB: distancia 0 y normal hacia la cara más cercana
+        hitDist = 0.0f;
+        float bestFaceDist = 1.0e30f;
+        int bestAxis = 0;
+        float bestSign = 1.0f;
+        for (int axis = 0; axis < 3; ++axis) {
+            const float coord = ReadVecAxis(localOrigin, axis);
+            const float ext = ReadVecAxis(obbHalfExtents, axis);
+            const float dPos = ext - coord;
+            const float dNeg = ext + coord;
+            if (dPos < bestFaceDist) {
+                bestFaceDist = dPos;
+                bestAxis = axis;
+                bestSign = 1.0f;
+            }
+            if (dNeg < bestFaceDist) {
+                bestFaceDist = dNeg;
+                bestAxis = axis;
+                bestSign = -1.0f;
+            }
+        }
+        localNormal = MakeLocalAxisNormal(bestAxis, bestSign);
+    }
+
+    outHit.hit = true;
+    outHit.distance = hitDist;
+    outHit.point = rayOrigin + (dirNorm * hitDist);
+    outHit.normal = q.Rotate(localNormal).Normalized();
+    return true;
+}
+
 void CollisionSystem::Update(ECSWorld& world, float /*dt*/) noexcept {
     // -------------------------------------------------------------------------
     // ETAPA 1: Reiniciar el estado de contacto por frame en todos los colisionadores
@@ -151,6 +428,9 @@ void CollisionSystem::Update(ECSWorld& world, float /*dt*/) noexcept {
                 const Point3D minP{c.x - statCol.radius, statTrans.position.y - 0.5f, c.z - statCol.radius};
                 const Point3D maxP{c.x + statCol.radius, statTrans.position.y + 4.2f, c.z + statCol.radius};
                 s_staticGrid.Insert(idx, minP, maxP);
+            } else if (statCol.shape == ColliderShape::OBB) {
+                const Point3D worldHalf = ComputeOBBWorldHalfExtents(statCol.halfExtents, statCol.orientation);
+                s_staticGrid.Insert(idx, c - worldHalf, c + worldHalf);
             } else {
                 s_staticGrid.Insert(idx, c - statCol.halfExtents, c + statCol.halfExtents);
             }
@@ -202,6 +482,11 @@ void CollisionSystem::Update(ECSWorld& world, float /*dt*/) noexcept {
                     Point3D boxMin = boxCenter - statCol.halfExtents;
                     Point3D boxMax = boxCenter + statCol.halfExtents;
                     hit = IntersectSphereAABB(dynCenter, dynRadius, boxMin, boxMax, normal, penetration);
+                } else if (statCol.shape == ColliderShape::OBB) {
+                    Point3D boxCenter = statTrans.position + statCol.localOffset;
+                    hit = IntersectSphereOBB(dynCenter, dynRadius, boxCenter,
+                                             statCol.halfExtents, statCol.orientation,
+                                             normal, penetration);
                 }
 
                 if (hit && penetration > 0.0f) {

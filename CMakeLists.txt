@@ -69,6 +69,7 @@ add_library(engine_core STATIC
     src/Core/Math/PRNG.cpp
     src/Core/Spatial/SpatialBVH.cpp
     src/Core/ECS/ECSWorld.cpp
+    src/Core/ECS/SceneSerializer.cpp
     src/Core/ECS/Systems/TransformSystem.cpp
     src/Core/ECS/Systems/CameraSystem.cpp
     src/Core/ECS/Systems/CullingSystem.cpp
@@ -203,6 +204,7 @@ add_library(engine_net STATIC
     src/Net/NetSocket.cpp
     src/Net/NetSession.cpp
     src/Net/NetReplication.cpp
+    src/Net/NetSelfTest.cpp
 )
 target_link_libraries(engine_net PUBLIC engine_core)
 if(WIN32 AND NOT WUT)
@@ -238,6 +240,7 @@ set(DEMO_SOURCES
     src/Scene/SceneQA_StressCulling.cpp
     src/Scene/SceneQA_ProceduralNPR.cpp
     src/Scene/SceneQA_RaytracingBVH.cpp
+    src/Scene/SceneQA_GameplaySystems.cpp
     src/Scene/SceneModelHouse.cpp
     src/Scene/SceneModelBird.cpp
 )

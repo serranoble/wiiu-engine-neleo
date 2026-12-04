@@ -1,6 +1,6 @@
 # 📄 Documento de Traspaso y Contexto del Proyecto: Wii U 3D Graphics Engine C++20
 
-**Última Actualización:** 21 de Noviembre de 2026 (Hito 145: Subsistema de Redes Multi-Consola `engine_net` [8ª librería estática, Cap. 20 Jason Gregory] + Servidor Local Dual TCP/UDP en Windows [`OPT-443`]: `NetSocket` HAL no bloqueante `nsysnet`/`Winsock2`, `NetBitStream` endian-safe, `NetSession` UDP `WUN1` + ACK sliding window + TCP framing 2048B, `NetReplication` snapshots 50B + LERP/SLERP, `tools/net_test_server.py`, `build/` + `build_lib/` exit 0 con 0 warnings, 0 errores, 0 símbolos `SDL_` en `wiiu_demos.elf` [`357,512` B `.rpx` / `51,212,524` B `.wuhb`], Fases 1 y 2 `APROBACIÓN FINAL`, 0 CRLF)
+**Última Actualización:** 4 de Diciembre de 2026 (Hito 171 [`OPT-475`]: **Suite QA G9 `SceneQA_GameplaySystems`** [`.wscene`/Reflexión + OBB/Hinge + `BlendSpace1D`/Aditivo] + **Selector `QualityTier`** en `SceneOptions` + **Sonda 24 B / `ClientPredictionBuffer<64>`** en `NetTestModal`; `build/` + `build-win/` exit 0 con `0` warnings y `0` errores [`968,417` B `.rpx` / `52,065,784` B `.wuhb` / `6,585,955` B `.exe`], `agent_harness.py check` 10/10 PASS, 0 CRLF)
 **Plataforma Target:** Nintendo Wii U (Espresso PowerPC 750 Tri-Core @ 1.24GHz / AMD Latte GX2 GPU @ 550MHz)
 **Toolchain & SDK:** devkitPro / devkitPPC, `wut` (`gx2`, `gx2r`, `proc_ui`, `coreinit`, `vpad`, `padscore`, `sndcore2`), C++20 Nativo (PC/multiplataforma aislado vía SDL2 en `#if !defined(__WIIU__)`)
 
@@ -3809,6 +3809,62 @@ código R700 (`m_skyVs`, `m_skyPs`, `m_skyFs`) con asignaciones alineadas a 256 
     - Fase 1 (`graphics_code_reviewer`): **APROBACIÓN FINAL (FASE 1 - SILICIO, CONCURRENCIA, MATEMÁTICA & REUSABILIDAD)**.
     - Fase 2 (`engine_clean_code_reviewer`): **APROBACIÓN FINAL (FASE 2 - ARQUITECTURA & REUSABILIDAD)**.
   - **Integridad:** `0` fugas en `include/Core/`, `0` símbolos `SDL_` en Wii U ELF, `0 CRLF`.
+
+---
+
+## 🧱 Hito 167: Fase 3 *Game Engine Architecture* — Colisionador OBB (SAT 15 ejes + Raycast) y Articulación Hinge con Límites (`OPT-471`, 29 de Noviembre de 2026)
+
+- **Objetivo:** Completar el soporte de primitivas de colisión orientadas (`OBB`) y restricciones angulares articuladas (`Hinge Joint`) conforme a los Capítulos 13 y 14.5 de *Game Engine Architecture*.
+- **Alcance Cerrado (`OPT-471`):**
+  1. [`ColliderComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/ColliderComponent.hpp), [`ComponentReflection.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/ComponentReflection.hpp) & [`SceneSerializer.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/SceneSerializer.cpp): añadido `ColliderShape::OBB`, campo `Quaternion orientation`, factoría `MakeOBB`, registro estático de `orientation` y soporte de inercia de caja sólida.
+  2. [`CollisionSystem.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/CollisionSystem.cpp): implementados `IntersectSphereOBB`, `IntersectOBBOBB` (SAT 15 ejes con salida temprana y guarda anti-paralelismo), `IntersectOBBAABB`, `RaycastOBB` (slabs locales) e integración en `SpatialHashGrid`.
+  3. [`RigidBodyPhysicsSystem.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/RigidBodyPhysicsSystem.cpp): despacho estrecho/broadphase OBB completo y articulación `PhysicsConstraintType::Hinge` XPBD (`MakeHinge`, alineación 2 DOF *swing*, límites $[\theta_{\min}, \theta_{\max}]$ 1 DOF *twist* y proyección de velocidad angular).
+  4. [`PhysicsSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Physics/PhysicsSelfTest.cpp): añadidas pruebas deterministas `OBB_SAT_COLLISION`, `OBB_RAYCAST_LOCAL` y `HINGE_JOINT_LIMITS`.
+- **Verificación:** `build/wiiu_demos.rpx` (`879,761 B`), `build/wiiu_demos.wuhb` (`51,976,308 B`), `build-win/wiiu_demos.exe` (`5,534,599 B`) compilados con `0` warnings y `0` errores; `python scripts/agent_harness.py check` **10/10 PASS** (`0 CRLF`); doble **APROBACIÓN FINAL** (`graphics_code_reviewer` + `engine_clean_code_reviewer`).
+
+---
+
+## 🎬 Hito 168: Fase 4 *Game Engine Architecture* — Additive Pose Blending SQT y Blend Space 1D (`OPT-472`, 2 de Diciembre de 2026)
+
+- **Objetivo:** Completar las capacidades avanzadas de mezcla de poses esqueléticas del Capítulo 12 (12.6 y 12.7) de *Game Engine Architecture* sin alocaciones dinámicas ni deriva de fase.
+- **Alcance Cerrado (`OPT-472`):**
+  1. [`AnimationClip.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Animation/AnimationClip.hpp): añadidos `JointTransform::ComputeAdditiveDelta`, `ApplyAdditiveDelta` y `ApplyAdditive` en espacio SQT con alineación hemisférica en $SO(3)$, SLERP desde identidad, guardas `std::isfinite` y escala mínima positiva (`0.001f`).
+  2. [`AnimatorComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/AnimatorComponent.hpp) & [`AnimationSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/AnimationSystem.cpp): implementados el descriptor POD `BlendSpace1D` (3 clips `Idle/Walk/Run`, `ResolveSegment`, *phase sync* normalizado por duración interpolada) y la capa aditiva independiente por máscara de huesos de 32 bits en evaluación Zero-Alloc.
+  3. [`CoreSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Diagnostics/CoreSelfTest.cpp): añadidas pruebas deterministas `ANIM_ADDITIVE_POSE_BLENDING` y `ANIM_BLEND_SPACE_1D` con almacenamiento `static` seguro para el stack de Cafe OS.
+- **Verificación:** `build/wiiu_demos.rpx` (`922,999 B`), `build/wiiu_demos.wuhb` (`52,019,540 B`), `build-win/wiiu_demos.exe` (`6,504,890 B`) compilados con `0` warnings y `0` errores; `python scripts/agent_harness.py check` **10/10 PASS** (`0 CRLF`); doble **APROBACIÓN FINAL** (`graphics_code_reviewer` + `engine_clean_code_reviewer`).
+
+---
+
+## 🌐 Hito 169: Fase 5 *Game Engine Architecture* — Cuantización Smallest-Three y Client-Side Prediction (`OPT-473`, 4 de Diciembre de 2026)
+
+- **Objetivo:** Completar las capacidades de redes avanzadas de los Capítulos 20.3 y 20.4 de *Game Engine Architecture* (compresión de cuaterniones, snapshots compactos y predicción/reconciliación determinista en cliente) sin romper el contrato de cable legacy de 50 B.
+- **Alcance Cerrado (`OPT-473`):**
+  1. [`NetBitStream.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Net/NetBitStream.hpp) & [`NetBitStream.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Net/NetBitStream.cpp): añadidos `WriteQuaternionSmallestThree` y `ReadQuaternionSmallestThree` en 32 bits Big-Endian (`2 + 3×10` bits), canonicalización $q \equiv -q$ y guarda anti-`NaN` / degenerados.
+  2. [`NetReplication.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Net/NetReplication.hpp) & [`NetReplication.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Net/NetReplication.cpp): implementados `NetSnapshotQuantization` (`COMPACT_WIRE_BYTES = 24u`), `SerializeSnapshotCompact`/`DeserializeSnapshotCompact` (−52% respecto a los 50 B legacy preservados para `net_test_server.py`) y `ClientPredictionBuffer<64>` Zero-Alloc (`Record`, `ReconcileWithAuthority`, wrap-around 16-bit, guardas `IsFiniteState` y rechazo de `authTick` obsoleto).
+  3. [`NetSelfTest.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Net/NetSelfTest.hpp), [`NetSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Net/NetSelfTest.cpp), [`CMakeLists.txt`](file:///g:/Mi%20unidad/wiiu_demo/CMakeLists.txt) & [`EngineSelfTestSuite.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Diagnostics/EngineSelfTestSuite.cpp): añadidas pruebas `NET_SMALLEST_THREE_QUAT`, `NET_COMPACT_SNAPSHOT` y `NET_CLIENT_PREDICTION` (4/4 `NET` PASS en runtime).
+- **Verificación:** `build/wiiu_demos.rpx` (`930,717 B`), `build/wiiu_demos.wuhb` (`52,027,256 B`), `build-win/wiiu_demos.exe` (`6,514,855 B`) con `0` warnings y `0` errores; `agent_harness.py check` **10/10 PASS** (`0 CRLF`); doble **APROBACIÓN FINAL** (`graphics_code_reviewer` Fase 1 + `engine_clean_code_reviewer` Fase 2).
+
+---
+
+## 📊 Hito 170: Fase 6 *Game Engine Architecture* — Integración Tiered en Renderers y Profiler Jerárquico Visual por Pases (`OPT-474`, 4 de Diciembre de 2026)
+
+- **Objetivo:** Cerrar al **100.0%** el plan de completitud viable de *Game Engine Architecture* (Caps. 9.8, 10 y 11) conectando `TierBudgetProfile` a todos los renderers (GX2 y OpenGL 3.3 Core) y exponiendo el desglose jerárquico por pases desde `RenderGraph` / `EngineProfiler` hacia `ResourceMonitor` y `HUDOverlay`.
+- **Alcance Cerrado (`OPT-474`):**
+  1. **Integración Tiered en Renderers:** [`ShadowSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowSystem.hpp) (`ShadowConfig::FromTierProfile`), [`ShadowMapRendererGX2.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowMapRendererGX2.hpp) & [`ShadowMapRendererGL.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GL/ShadowMapRendererGL.cpp) (`1024`/`2048` + `1`/`3` cascadas CSM), [`PostProcessHDRGX2.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/PostProcessHDRGX2.hpp) & [`PostProcessHDRGL.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GL/PostProcessHDRGL.cpp) (`960×540`/`1280×720`), [`ForwardRendererGX2.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ForwardRendererGX2.hpp) & [`ForwardRendererGL.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GL/ForwardRendererGL.cpp) (`ApplyTierBudget`: anisotropía `4x`/`16x` vía `GLFunctions` + luces `4`/`8`), propagación en [`Engine.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Engine.cpp) y adopción en [`SceneQA_Shadows.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneQA_Shadows.cpp) y [`SceneQA_PostProcessAlpha.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneQA_PostProcessAlpha.cpp).
+  2. **Profiler Jerárquico Visual por Pases:** [`EngineProfiler.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Diagnostics/EngineProfiler.hpp) (`DepthPrePass`, `OpaquePBR`, `SkyboxWater`, `GetZoneParent`/`GetZoneDepth`, `RecordedPassEntry[16]`, Rule of 5), [`RenderGraph.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RenderGraph.hpp), [`ResourceMonitor.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ResourceMonitor.cpp) (bloque `PASSES` Zero-Alloc) y [`HUDOverlay.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/HUDOverlay.cpp).
+  3. **Pruebas y Cierre 100.0%:** [`GraphicsSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GraphicsSelfTest.cpp) (`T30: TIER_RENDERER_BUDGETS`, `T31: HIERARCHICAL_PASS_PROFILER`), [`docs/JASON_GREGORY_COMPLETION_AUDIT.md`](file:///g:/Mi%20unidad/wiiu_demo/docs/JASON_GREGORY_COMPLETION_AUDIT.md) y [`docs/JASON_GREGORY_100_ROADMAP.md`](file:///g:/Mi%20unidad/wiiu_demo/docs/JASON_GREGORY_100_ROADMAP.md) actualizados al **100.0%**.
+- **Verificación:** `build/wiiu_demos.rpx` (`937,811 B`), `build/wiiu_demos.wuhb` (`52,034,360 B`), `build-win/wiiu_demos.exe` (`6,525,337 B`) con `0` warnings y `0` errores; `agent_harness.py check` **10/10 PASS** (`0 CRLF`).
+
+---
+
+## 🎮 Hito 171: Suite QA Integradora G9, Selector `QualityTier` en Opciones y Sonda 24 B/Predicción en Red (`OPT-475`, 4 de Diciembre de 2026)
+
+- **Objetivo:** Exponer de forma interactiva y visual en la interfaz y laboratorio QA todas las capacidades añadidas en las Fases 1–5 de *Game Engine Architecture* (Zero-Alloc a 60 FPS en Wii U GX2 y Windows OpenGL 3.3 Core).
+- **Alcance Cerrado (`OPT-475`):**
+  1. **Selector en vivo de `QualityTier`:** [`SceneOptions.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneOptions.cpp) habilita el conmutador interactivo entre `Tier0_ConsoleWiiU` y `Tier1_PCStandard` en la fila 4 de Gráficos (`A` y táctil) con propagación inmediata a `CVarRegistry` y renderers.
+  2. **Sonda 24 B + Predicción en `NetTestModal`:** [`NetTestModal.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Scene/NetTestModal.hpp) y [`NetTestModal.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/NetTestModal.cpp) miden `SerializeSnapshotCompact` (24 B, error en mrad) y ejecutan `ClientPredictionBuffer<64>` con marcador verde en el radar 2D, resolviendo claves de feedback dinámicamente.
+  3. **Suite G9 `SceneQA_GameplaySystems`:** [`SceneQA_GameplaySystems.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Scene/SceneQA_GameplaySystems.hpp), [`SceneQA_GameplaySystems.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneQA_GameplaySystems.cpp), [`GraphicsQAModal.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/GraphicsQAModal.cpp), [`CMakeLists.txt`](file:///g:/Mi%20unidad/wiiu_demo/CMakeLists.txt) y [`assets/lang/{es,en}.lang`](file:///g:/Mi%20unidad/wiiu_demo/assets/lang/es.lang) integran `.wscene` + `ComponentReflection`, OBB SAT/`RaycastOBB` + `Hinge Joint` ±60° y `BlendSpace1D` + capa aditiva SQT sin colisiones con los controles de cámara.
+- **Verificación:** `build/wiiu_demos.rpx` (`968,417 B`), `build/wiiu_demos.wuhb` (`52,065,784 B`), `build-win/wiiu_demos.exe` (`6,585,955 B`) con `0` warnings y `0` errores; `agent_harness.py check` **10/10 PASS** (`0 CRLF`).
 
 ---
 

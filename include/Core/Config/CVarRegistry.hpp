@@ -8,6 +8,8 @@
 
 namespace Neleo {
 
+class EngineConfig;
+
 namespace Diagnostics {
 class CoreSelfTest;
 }
@@ -77,6 +79,8 @@ public:
 
     void Clear() noexcept;
     void RegisterDefaultEngineCVars() noexcept;
+    void BindEngineConfig(EngineConfig& config) noexcept;
+    void UnbindEngineConfig() noexcept;
 
     CVarEntry* RegisterBool(std::string_view name, bool defaultVal,
                             std::string_view description = "",
@@ -140,8 +144,14 @@ private:
     CVarEntry* AllocateOrFind(std::string_view name, CVarType type, std::string_view description,
                               CVarChangeCallback cb, void* userData) noexcept;
 
+    static void OnSysTierCVarChanged(std::string_view name, void* userData);
+    static void OnEngineConfigChanged(const EngineConfig& cfg, void* userData);
+
     std::array<CVarEntry, MAX_CVARS> m_entries{};
     size_t m_count{0};
+    EngineConfig* m_boundConfig{nullptr};
+    uint32_t m_configObserverId{0};
+    bool m_syncingTier{false};
 };
 
 } // namespace Neleo

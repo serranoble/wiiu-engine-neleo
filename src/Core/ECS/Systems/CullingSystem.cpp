@@ -1,4 +1,5 @@
 #include "Core/ECS/Systems/CullingSystem.hpp"
+#include "Core/Math/SimdMath.hpp"
 #include "Core/Spatial/SpatialBVH.hpp"
 #include <cmath>
 #include <algorithm>
@@ -191,6 +192,15 @@ size_t CullingSystem::UpdateWithBVH(ECSWorld& world, const SpatialBVH& bvh, cons
     );
 
     return finalVisible;
+}
+
+uint32_t CullingSystem::TestSphereBatchSIMD4(const FrustumPlane planes[6],
+                                             const Point3D centers[4],
+                                             const float radii[4]) noexcept {
+    alignas(16) const float cx[4] = {centers[0].x, centers[1].x, centers[2].x, centers[3].x};
+    alignas(16) const float cy[4] = {centers[0].y, centers[1].y, centers[2].y, centers[3].y};
+    alignas(16) const float cz[4] = {centers[0].z, centers[1].z, centers[2].z, centers[3].z};
+    return SimdKernel::TestSpheresAgainstFrustumSOA4(planes, cx, cy, cz, radii);
 }
 
 } // namespace Neleo

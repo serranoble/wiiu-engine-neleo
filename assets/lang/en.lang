@@ -13,7 +13,7 @@ cfg.filter.aniso16x=ANISOTROPIC 16X
 menu.subtitle1=C++20 3D ENGINE & GRAPHICS FRAMEWORK
 menu.subtitle2=100% NATIVE PIPELINE GX2 + SNDCORE2 + ENGINE_NET
 menu.item.qa.label=GRAPHICS LAB (QA)
-menu.item.qa.desc=SUITES G1-G8: MIPMAPS, PBR, SHADOWS, HDR & RAY TRACING
+menu.item.qa.desc=SUITES G1-G9: MIPMAPS, PBR, SHADOWS, HDR, RAY TRACING & GAMEPLAY
 menu.item.house.label=STATIC MODEL: HOUSE (COOKER)
 menu.item.house.desc=DUTCH HOUSE (.WMESH 48B + .WTEX + PROPS + ALPHA)
 menu.item.bird.label=ANIMATED MODEL: BIRD (COOKER)
@@ -24,7 +24,7 @@ menu.item.net.label=NETWORK TEST (UDP / TCP)
 menu.item.net.desc=WII U KEYBOARD (NN::SWKBD), TCP PING, UDP & RADAR
 menu.footer.status=STATUS: 8 STATIC LIBRARIES (100% NATIVE - 0 SDL)
 menu.footer.controls=D-PAD UP/DOWN + (A) OR TOUCH TO SELECT
-menu.footer.summary=COOKER: HOUSE + BIRD | QA: G1-G8 | NET TEST
+menu.footer.summary=COOKER: HOUSE + BIRD | QA: G1-G9 | NET TEST
 
 # Engine Options (SceneOptions)
 options.title=ENGINE CONFIGURATION - GLOBAL SETTINGS
@@ -43,6 +43,9 @@ options.gfx.osd=OSD TELEMETRY (MINUS BTN): [%s]
 options.gfx.osd_on=ENABLED (VISIBLE)
 options.gfx.osd_off=DISABLED (HIDDEN)
 options.gfx.silicon=GRAPHICS SILICON: [GPU AMD LATTE R700 @ 550 MHz]
+options.gfx.tier=QUALITY TIER: [%s]
+options.gfx.tier0=T0 WII U (1024/540P/4X/4L)
+options.gfx.tier1=T1 PC (2048/720P/16X/8L)
 options.audio.master=MASTER VOLUME: [%d%%]
 options.audio.bgm=BACKGROUND MUSIC (BGM): [%s]
 options.audio.bgm_on=ENABLED (PLAYING)
@@ -113,6 +116,9 @@ qa.suite.g5=TRANSPARENCY, HDR, ACES TONE MAPPING & BLOOM
 qa.suite.g6=MASSIVE INSTANCING, FRUSTUM CULLING, LOD & SKIN
 qa.suite.g7=HEIGHTMAP TERRAIN, 3D NOISE, PARTICLES & TOON
 qa.suite.g8=GPU RAY TRACING (BVH) & LATTE RENDER SCALE
+qa.suite.g9=GAMEPLAY SYSTEMS: .WSCENE + OBB/HINGE + BLENDSPACE
+qag9.title=GAMEPLAY SYSTEMS (PHASES 2-4)
+qag9.controls=A:IMPULSE  X:ADDITIVE  D-PAD UP:RELOAD .WSCENE  D-PAD L/R:BLEND 1D  B:MENU
 
 # Network Test Modal (NetTestModal)
 net.title=NETWORK TEST (UDP 7778 + TCP 7777) & WII U KEYBOARD
@@ -152,6 +158,7 @@ net.last_tcp=LAST TCP MESSAGE RECEIVED:
 net.entity_pos=ENTITY #1001: X=%.2f Y=%.2f Z=%.2f (T=%u)
 net.entity_wait=ENTITY #1001: WAITING FOR UDP SNAPSHOTS...
 net.radar.title=UDP RADAR (RED:20HZ / CYAN:60FPS)
+net.compact.line=COMPACT: 24B (-52%%) | ERR: %.2f mrad | PRED: %s (%u)
 
 # Common Components and Global Framework
 ui.back=< BACK

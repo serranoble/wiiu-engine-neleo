@@ -3,7 +3,11 @@
 #include "Graphics/ShadowDepthShaderBinary.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Core/AssetManager.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
 #include "Core/MemoryManager.hpp"
+#include "Platform/PlatformClock.hpp"
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -27,6 +31,24 @@ namespace Neleo {
 ShadowMapRendererGX2& ShadowMapRendererGX2::Instance() noexcept {
     static ShadowMapRendererGX2 instance;
     return instance;
+}
+
+bool ShadowMapRendererGX2::InitializeForActiveTier() {
+    return ApplyTierBudget(EngineConfig::Instance().graphics.GetActiveTierProfile(), true);
+}
+
+bool ShadowMapRendererGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded) {
+    m_activeCascadeCount = std::clamp(profile.csmCascadeCount, 1u, ShadowSystem::MAX_CASCADES);
+    const uint32_t targetRes = std::clamp(profile.shadowMapResolution, 256u, 2048u);
+    if (!m_initialized && !initializeIfNeeded) {
+        m_resolution = targetRes;
+        return true;
+    }
+    if (m_initialized && m_resolution == targetRes) {
+        return true;
+    }
+    // Shutdown() invocado dentro de Initialize() drena GX2DrawDone() bajo guarda completa ProcUI/Window
+    return Initialize(targetRes);
 }
 
 bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
@@ -187,6 +209,7 @@ void ShadowMapRendererGX2::Shutdown() {
     if (m_depthFsProgram) { MemoryManager::Instance().FreeAligned(m_depthFsProgram); m_depthFsProgram = nullptr; }
     m_shaderLoaded = false;
 #endif
+    m_shadowPassStartTicks = 0u;
     m_initialized = false;
 }
 
@@ -229,6 +252,7 @@ bool ShadowMapRendererGX2::BeginShadowPass(const Matrix4x4& lightViewProj, GX2Co
     GX2SetVertexShader(m_depthVs);
     // En Cemu 2.6 HLE, pasar nullptr a GX2SetPixelShader provoca 0xc0000005; enlazar PS ligero con Color Writes OFF.
     GX2SetPixelShader(m_depthPs);
+    m_shadowPassStartTicks = PlatformClock::GetPerformanceCounter();
     return true;
 }
 
@@ -296,6 +320,12 @@ void ShadowMapRendererGX2::EndShadowPass(GX2ContextState* contextState,
                              GX2_CHANNEL_MASK_RGBA, GX2_CHANNEL_MASK_RGBA);
     GX2SetColorControl(GX2_LOGIC_OP_COPY, 0x00, FALSE, TRUE);
     RHIPipelineCache::Instance().Invalidate();
+    if (m_shadowPassStartTicks != 0u) {
+        const uint64_t endTicks = PlatformClock::GetPerformanceCounter();
+        const uint64_t delta = (endTicks >= m_shadowPassStartTicks) ? (endTicks - m_shadowPassStartTicks) : 0u;
+        EngineProfiler::Instance().AddZoneTicks(ProfileZone::ShadowPass, delta);
+        m_shadowPassStartTicks = 0u;
+    }
 }
 
 void ShadowMapRendererGX2::BindShadowMap(uint32_t texSlot, uint32_t samplerSlot) const {

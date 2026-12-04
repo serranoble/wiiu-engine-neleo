@@ -2,7 +2,10 @@
 #include "Graphics/PostProcessHDRShaderBinary.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Core/AssetManager.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
 #include "Core/MemoryManager.hpp"
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -20,6 +23,25 @@
 #endif
 
 namespace Neleo::Graphics {
+
+bool PostProcessHDRGX2::InitializeForActiveTier() {
+    return ApplyTierBudget(EngineConfig::Instance().graphics.GetActiveTierProfile(), true);
+}
+
+bool PostProcessHDRGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded) {
+    const uint32_t targetW = std::clamp(profile.hdrRenderWidth, 64u, 1920u);
+    const uint32_t targetH = std::clamp(profile.hdrRenderHeight, 64u, 1080u);
+    if (!m_initialized && !initializeIfNeeded) {
+        m_width = targetW;
+        m_height = targetH;
+        return true;
+    }
+    if (m_initialized && m_width == targetW && m_height == targetH) {
+        return true;
+    }
+    // Shutdown() invocado dentro de Initialize() drena GX2DrawDone() bajo guarda completa ProcUI/Window
+    return Initialize(targetW, targetH);
+}
 
 bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height) {
     if (m_initialized && m_width == width && m_height == height) {

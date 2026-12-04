@@ -1,5 +1,8 @@
 #include "Graphics/GraphicsSelfTest.hpp"
 #include "Graphics/RenderGraph.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
+#include "Core/ResourceMonitor.hpp"
 #include "Graphics/ParticleSystem3D.hpp"
 #include "Graphics/RaytracingBVHShaderBinary.hpp"
 #include "Graphics/Mesh/MeshLODGroup.hpp"
@@ -722,6 +725,119 @@ void GraphicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
 
         outReport.Record("GFX", "RENDER_GRAPH_EXEC", execOk && capOk,
                          (execOk && capOk) ? "RENDER GRAPH ZERO-ALLOC OK" : "FALLO RENDER GRAPH");
+    }
+
+    // T30: [Fase 6] Integracion TierBudgetProfile en renderers (ShadowConfig, ForwardRenderer, PostProcessHDR)
+    {
+        auto& cfg = EngineConfig::Instance();
+        auto& fwd = ForwardRendererGX2::Instance();
+        auto& sm = ShadowMapRendererGX2::Instance();
+        const QualityTier savedTier = cfg.graphics.qualityTier;
+        const QualityTier savedFwdTier = fwd.GetActiveQualityTier();
+
+        const TierBudgetProfile t0 = PlatformCapabilities::GetProfile(QualityTier::Tier0_ConsoleWiiU);
+        const TierBudgetProfile t1 = PlatformCapabilities::GetProfile(QualityTier::Tier1_PCStandard);
+
+        const ShadowConfig shdCfg0 = ShadowConfig::FromTierProfile(t0);
+        const ShadowConfig shdCfg1 = ShadowConfig::FromTierProfile(t1);
+        const bool shdCfgOk = (shdCfg0.shadowMapResolution == 1024u) && (shdCfg0.cascadeCount == 1u) &&
+                              (shdCfg1.shadowMapResolution == 2048u) && (shdCfg1.cascadeCount == 3u);
+
+        fwd.ApplyTierBudget(t0);
+        const bool fwd0Ok = (fwd.GetActiveQualityTier() == QualityTier::Tier0_ConsoleWiiU) &&
+                            (fwd.GetEffectiveMaxAnisotropy() == 4u) &&
+                            (fwd.GetEffectiveMaxPointLights() == 4u);
+
+        fwd.ApplyTierBudget(t1);
+        const bool fwd1Ok = (fwd.GetActiveQualityTier() == QualityTier::Tier1_PCStandard) &&
+                            (fwd.GetEffectiveMaxAnisotropy() == 16u) &&
+                            (fwd.GetEffectiveMaxPointLights() == 8u);
+
+        PostProcessHDRGX2 localPostFX;
+        const bool hdrBudgetOk =
+            localPostFX.ApplyTierBudget(t0, false) && (localPostFX.GetWidth() == 960u) && (localPostFX.GetHeight() == 540u) &&
+            localPostFX.ApplyTierBudget(t1, false) && (localPostFX.GetWidth() == 1280u) && (localPostFX.GetHeight() == 720u);
+
+        const uint32_t currentSmRes = sm.GetResolution();
+        bool smApplyOk = true;
+        if (!sm.IsReady()) {
+            smApplyOk = sm.ApplyTierBudget(t0, false) && (sm.GetActiveCascadeCount() == 1u) && (sm.GetResolution() == 1024u) &&
+                        sm.ApplyTierBudget(t1, false) && (sm.GetActiveCascadeCount() == 3u) && (sm.GetResolution() == 2048u);
+        } else {
+            const TierBudgetProfile matchingTier = (currentSmRes == t1.shadowMapResolution) ? t1 : t0;
+            smApplyOk = sm.ApplyTierBudget(matchingTier, false) &&
+                        (sm.GetActiveCascadeCount() == matchingTier.csmCascadeCount) &&
+                        (sm.GetResolution() == matchingTier.shadowMapResolution);
+        }
+
+        // Restaurar configuracion original sin crear ni destruir recursos GPU
+        cfg.graphics.qualityTier = savedTier;
+        fwd.ApplyTierBudget(PlatformCapabilities::GetProfile(savedFwdTier));
+        if (!sm.IsReady() || sm.GetResolution() == PlatformCapabilities::GetProfile(savedTier).shadowMapResolution) {
+            (void)sm.ApplyTierBudget(PlatformCapabilities::GetProfile(savedTier), false);
+        }
+
+        const bool ok = shdCfgOk && fwd0Ok && fwd1Ok && hdrBudgetOk && smApplyOk;
+        outReport.Record("GFX", "TIER_RENDERER_BUDGETS", ok,
+                         ok ? "TIER0 1024/4x/4L + TIER1 2048/16x/8L OK" : "FALLO TIER RENDERER BUDGETS");
+    }
+
+    // T31: [Fase 6] Profiler jerarquico por pases (EngineProfiler -> RenderGraph -> ResourceMonitor)
+    {
+        const bool hierarchyOk =
+            (EngineProfiler::GetZoneParent(ProfileZone::ShadowPass) == ProfileZone::Render3D) &&
+            (EngineProfiler::GetZoneParent(ProfileZone::DepthPrePass) == ProfileZone::Render3D) &&
+            (EngineProfiler::GetZoneParent(ProfileZone::OpaquePBR) == ProfileZone::Render3D) &&
+            (EngineProfiler::GetZoneParent(ProfileZone::SkyboxWater) == ProfileZone::Render3D) &&
+            (EngineProfiler::GetZoneDepth(ProfileZone::Render3D) == 0u) &&
+            (EngineProfiler::GetZoneDepth(ProfileZone::OpaquePBR) == 1u);
+
+        auto& prof = EngineProfiler::Instance();
+        prof.ResetAll();
+
+        RenderGraph graph;
+        auto noop = [](void*) {};
+        (void)graph.AddPass("Shadow", ProfileZone::ShadowPass, noop);
+        (void)graph.AddPass("Z-Prepass", ProfileZone::DepthPrePass, noop);
+        (void)graph.AddPass("Opaque PBR", ProfileZone::OpaquePBR, noop);
+        (void)graph.AddPass("Skybox/Water", ProfileZone::SkyboxWater, noop);
+        (void)graph.AddPass("HDR/Post", ProfileZone::PostFX, noop);
+        (void)graph.AddPass("UI 2D", ProfileZone::Render2D, noop);
+        graph.Execute();
+
+        const bool recordedOk = (graph.GetExecutedCount() == 6u) &&
+                                (prof.GetRecordedPassCount() == 6u) &&
+                                (prof.GetRecordedPass(0u).zone == ProfileZone::ShadowPass) &&
+                                (prof.GetRecordedPass(5u).zone == ProfileZone::Render2D);
+
+        // Inyectar ticks sinteticos amplios para garantizar valores estrictamente positivos (> 0 ms) en cualquier QPC/OSTimer
+        prof.AddZoneTicks(ProfileZone::ShadowPass, 250000u);
+        prof.AddZoneTicks(ProfileZone::DepthPrePass, 150000u);
+        prof.AddZoneTicks(ProfileZone::OpaquePBR, 500000u);
+        prof.AddZoneTicks(ProfileZone::SkyboxWater, 120000u);
+        prof.AddZoneTicks(ProfileZone::PostFX, 300000u);
+        prof.AddZoneTicks(ProfileZone::Render2D, 100000u);
+        prof.BeginFrame();
+
+        auto& mon = ResourceMonitor::Instance();
+        mon.ForceSampleNow();
+        const ResourceMetrics& m = mon.GetMetrics();
+
+        const bool metricsOk =
+            std::isfinite(m.passShadowMs) && (m.passShadowMs > 0.0f) &&
+            std::isfinite(m.passZPrepassMs) && (m.passZPrepassMs > 0.0f) &&
+            std::isfinite(m.passOpaquePbrMs) && (m.passOpaquePbrMs > 0.0f) &&
+            std::isfinite(m.passSkyboxWaterMs) && (m.passSkyboxWaterMs > 0.0f) &&
+            std::isfinite(m.passPostFxMs) && (m.passPostFxMs > 0.0f) &&
+            std::isfinite(m.passUi2dMs) && (m.passUi2dMs > 0.0f) &&
+            (m.passOpaquePbrMs > m.passUi2dMs);
+
+        prof.ResetAll();
+        mon.ForceSampleNow();
+
+        const bool ok = hierarchyOk && recordedOk && metricsOk;
+        outReport.Record("GFX", "HIERARCHICAL_PASS_PROFILER", ok,
+                         ok ? "PROFILER JERARQUICO 6 PASES + OSD OK" : "FALLO PROFILER JERARQUICO");
     }
 }
 

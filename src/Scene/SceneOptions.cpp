@@ -111,8 +111,12 @@ void SceneOptions::RefreshControls() {
                                                         : NELEO_LOC_CSTR("options.gfx.osd_off"));
             m_rowButtons[3].SetLabel(buf);
 
-            // Fila 4: Información de Silicio Gráfico
-            m_rowButtons[4].SetLabel(NELEO_LOC("options.gfx.silicon"));
+            // Fila 4: Perfil de Capacidades Tier (Tier 0 Wii U vs Tier 1 PC)
+            std::snprintf(buf, sizeof(buf), NELEO_LOC_CSTR("options.gfx.tier"),
+                          (cfg.graphics.qualityTier == QualityTier::Tier0_ConsoleWiiU)
+                              ? NELEO_LOC_CSTR("options.gfx.tier0")
+                              : NELEO_LOC_CSTR("options.gfx.tier1"));
+            m_rowButtons[4].SetLabel(buf);
             break;
         }
 
@@ -208,6 +212,12 @@ void SceneOptions::TriggerActionForRow(int i) {
             } else if (i == 3) {
                 // Alternar telemetría OSD
                 cfg.graphics.showOSDTelemetry = !cfg.graphics.showOSDTelemetry;
+                cfg.ApplyToSubsystems();
+            } else if (i == 4) {
+                // Alternar QualityTier (Tier 0 Wii U <-> Tier 1 PC)
+                cfg.graphics.qualityTier = (cfg.graphics.qualityTier == QualityTier::Tier0_ConsoleWiiU)
+                    ? QualityTier::Tier1_PCStandard
+                    : QualityTier::Tier0_ConsoleWiiU;
                 cfg.ApplyToSubsystems();
             }
             break;
@@ -418,7 +428,7 @@ void SceneOptions::Update(float dt) {
         m_activeTab = static_cast<OptionsTab>((static_cast<uint8_t>(m_activeTab) + 1) % 3);
         RefreshControls();
     } else if (actionA) {
-        bool isInformational = (m_activeTab == OptionsTab::Graphics && (m_focusedRow == 0 || m_focusedRow == 4));
+        bool isInformational = (m_activeTab == OptionsTab::Graphics && m_focusedRow == 0);
         if (!isInformational) {
             AudioManager::Instance().PlayClick();
             TriggerActionForRow(m_focusedRow);
@@ -453,7 +463,7 @@ void SceneOptions::Update(float dt) {
 
     for (int i = 0; i < 5; ++i) {
         if (m_rowButtons[i].Update(touch)) {
-            bool isInformational = (m_activeTab == OptionsTab::Graphics && (i == 0 || i == 4));
+            bool isInformational = (m_activeTab == OptionsTab::Graphics && i == 0);
             if (!isInformational) {
                 AudioManager::Instance().PlayClick();
                 m_focusedRow = i;

@@ -19,7 +19,7 @@ struct SelfTestItem {
 /**
  * @brief Reporte de capacidad fija en stack para pruebas de subsistemas o del motor completo.
  */
-template <size_t MaxItems = 64u>
+template <size_t MaxItems = 96u>
 struct SelfTestReport {
     static constexpr size_t CAPACITY = MaxItems;
 
@@ -65,6 +65,6 @@ struct SelfTestReport {
     }
 };
 
-using EngineSelfTestReport = SelfTestReport<64u>;
+using EngineSelfTestReport = SelfTestReport<96u>;
 
 } // namespace Neleo::Diagnostics

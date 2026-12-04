@@ -1,4 +1,6 @@
 #include "Core/Config/CVarRegistry.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Config/PlatformTier.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -50,13 +52,69 @@ CVarRegistry& CVarRegistry::Instance() noexcept {
 }
 
 void CVarRegistry::Clear() noexcept {
+    UnbindEngineConfig();
     for (auto& e : m_entries) {
         e = CVarEntry{};
     }
     m_count = 0;
 }
 
+void CVarRegistry::BindEngineConfig(EngineConfig& config) noexcept {
+    UnbindEngineConfig();
+    m_boundConfig = &config;
+
+    if (CVarEntry* tierEntry = Find("sys.tier")) {
+        if (tierEntry->type == CVarType::Int) {
+            tierEntry->onChanged = &CVarRegistry::OnSysTierCVarChanged;
+            tierEntry->userData = this;
+            tierEntry->value.i = std::clamp(static_cast<int32_t>(config.graphics.qualityTier),
+                                            tierEntry->minInt, tierEntry->maxInt);
+        }
+    }
+
+    m_configObserverId = config.RegisterChangeCallback(&CVarRegistry::OnEngineConfigChanged, this);
+}
+
+void CVarRegistry::UnbindEngineConfig() noexcept {
+    if (m_boundConfig && m_configObserverId != 0) {
+        m_boundConfig->UnregisterChangeCallback(m_configObserverId);
+    }
+    if (CVarEntry* tierEntry = Find("sys.tier")) {
+        if (tierEntry->onChanged == &CVarRegistry::OnSysTierCVarChanged) {
+            tierEntry->onChanged = nullptr;
+            tierEntry->userData = nullptr;
+        }
+    }
+    m_boundConfig = nullptr;
+    m_configObserverId = 0;
+    m_syncingTier = false;
+}
+
+void CVarRegistry::OnSysTierCVarChanged(std::string_view /*name*/, void* userData) {
+    auto* reg = static_cast<CVarRegistry*>(userData);
+    if (!reg || !reg->m_boundConfig || reg->m_syncingTier) return;
+
+    reg->m_syncingTier = true;
+    const int32_t tierVal = std::clamp(reg->GetInt("sys.tier", 0), 0, 1);
+    reg->m_boundConfig->graphics.qualityTier = static_cast<QualityTier>(tierVal);
+    reg->m_boundConfig->ApplyToSubsystems();
+    reg->m_syncingTier = false;
+}
+
+void CVarRegistry::OnEngineConfigChanged(const EngineConfig& cfg, void* userData) {
+    auto* reg = static_cast<CVarRegistry*>(userData);
+    if (!reg || reg->m_syncingTier) return;
+
+    reg->m_syncingTier = true;
+    reg->SetInt("sys.tier", static_cast<int32_t>(cfg.graphics.qualityTier));
+    reg->m_syncingTier = false;
+}
+
 void CVarRegistry::RegisterDefaultEngineCVars() noexcept {
+    RegisterInt("sys.tier",
+                static_cast<int32_t>(PlatformCapabilities::GetNativeDefaultTier()),
+                0, 1,
+                "Tier de capacidades multiplataforma (0=Wii U Latte GX2, 1=PC OpenGL 3.3)");
     RegisterBool("r.earlyz", true, "Habilita Early-Z Depth Pre-Pass y Hi-Z Fast-Clear en eDRAM");
     RegisterBool("r.shadows", true, "Habilita Shadow Mapping hardware PCF 2x2");
     RegisterBool("r.instancing", true, "Habilita Hardware Geometry Instancing GX2");

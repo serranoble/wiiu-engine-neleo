@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Diagnostics/EngineProfiler.hpp"
+#include "Platform/PlatformClock.hpp"
 #include <array>
 #include <cstdint>
 
@@ -55,13 +56,18 @@ public:
 
     void Execute() noexcept {
         m_executedCount = 0u;
+        auto& profiler = EngineProfiler::Instance();
         for (uint32_t i = 0u; i < m_passCount; ++i) {
             const RenderPassNode& node = m_passes[i];
             if (!node.enabled || !node.executeFn) {
                 continue;
             }
-            ScopedProfileZone scope(node.profileZone);
+            const uint64_t startTicks = PlatformClock::GetPerformanceCounter();
             node.executeFn(node.userData);
+            const uint64_t endTicks = PlatformClock::GetPerformanceCounter();
+            const uint64_t deltaTicks = (endTicks >= startTicks) ? (endTicks - startTicks) : 0u;
+            profiler.AddZoneTicks(node.profileZone, deltaTicks);
+            profiler.RecordPassExecution(node.name, node.profileZone, deltaTicks, node.enabled);
             ++m_executedCount;
         }
     }
@@ -69,7 +75,8 @@ public:
     [[nodiscard]] uint32_t GetPassCount() const noexcept { return m_passCount; }
     [[nodiscard]] uint32_t GetExecutedCount() const noexcept { return m_executedCount; }
     [[nodiscard]] const RenderPassNode& GetPass(uint32_t idx) const noexcept {
-        return m_passes[idx < m_passCount ? idx : 0u];
+        static constexpr RenderPassNode kEmpty{};
+        return (idx < m_passCount) ? m_passes[idx] : kEmpty;
     }
 
 private:

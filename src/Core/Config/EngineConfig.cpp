@@ -50,6 +50,7 @@ void EngineConfig::ResetToDefaults() noexcept {
 
     graphics.resolution = ResolutionMode::Res720p;
     graphics.textureFilter = TextureFilterMode::Aniso4x;
+    graphics.qualityTier = PlatformCapabilities::GetNativeDefaultTier();
     graphics.vsyncEnabled = true;
     graphics.showOSDTelemetry = true;
 
@@ -141,6 +142,9 @@ bool EngineConfig::LoadFromFile(const char* filepath) {
             } else if (std::strcmp(key, "texture_filter") == 0) {
                 int v = std::atoi(val);
                 graphics.textureFilter = static_cast<TextureFilterMode>(std::clamp(v, 0, 5));
+            } else if (std::strcmp(key, "quality_tier") == 0) {
+                int v = std::atoi(val);
+                graphics.qualityTier = static_cast<QualityTier>(std::clamp(v, 0, 1));
             } else if (std::strcmp(key, "vsync") == 0) {
                 graphics.vsyncEnabled = (std::atoi(val) != 0);
             } else if (std::strcmp(key, "show_telemetry") == 0) {
@@ -200,6 +204,7 @@ size_t EngineConfig::FormatIni(char* outBuf, size_t capacity) const noexcept {
         "[Graphics]\n"
         "resolution=%d\n"
         "texture_filter=%d\n"
+        "quality_tier=%d\n"
         "vsync=%d\n"
         "show_telemetry=%d\n\n"
         "[Audio]\n"
@@ -219,6 +224,7 @@ size_t EngineConfig::FormatIni(char* outBuf, size_t capacity) const noexcept {
         general.language,
         static_cast<int>(graphics.resolution),
         static_cast<int>(graphics.textureFilter),
+        static_cast<int>(graphics.qualityTier),
         graphics.vsyncEnabled ? 1 : 0,
         graphics.showOSDTelemetry ? 1 : 0,
         audio.masterVolume,

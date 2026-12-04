@@ -1,8 +1,11 @@
 #include "Core/ResourceMonitor.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
 #include "Core/MemoryManager.hpp"
 #include "Core/StackString.hpp"
 #include "Audio/AudioEngine3D.hpp"
+#include "Graphics/Color.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Graphics/Render2D.hpp"
 #include "Platform/PlatformClock.hpp"
@@ -115,6 +118,19 @@ void ResourceMonitor::SampleMetrics() {
     m_metrics.rhiBypassPercent = (totalRHIRequests > 0)
         ? std::clamp((static_cast<float>(m_metrics.rhiBypasses) / static_cast<float>(totalRHIRequests)) * 100.0f, 0.0f, 100.0f)
         : 100.0f;
+
+    // 6. [Fase 6] Desglose jerarquico por pases (EngineProfiler) + Tier activo
+    const auto& prof = EngineProfiler::Instance();
+    m_metrics.passShadowMs      = prof.GetSmoothedUs(ProfileZone::ShadowPass) * 0.001f;
+    m_metrics.passZPrepassMs    = prof.GetSmoothedUs(ProfileZone::DepthPrePass) * 0.001f;
+    m_metrics.passOpaquePbrMs   = prof.GetSmoothedUs(ProfileZone::OpaquePBR) * 0.001f;
+    m_metrics.passSkyboxWaterMs = prof.GetSmoothedUs(ProfileZone::SkyboxWater) * 0.001f;
+    m_metrics.passPostFxMs      = prof.GetSmoothedUs(ProfileZone::PostFX) * 0.001f;
+    m_metrics.passUi2dMs        = prof.GetSmoothedUs(ProfileZone::Render2D) * 0.001f;
+
+    const TierBudgetProfile tierProf = EngineConfig::Instance().graphics.GetActiveTierProfile();
+    m_metrics.activeTierIndex = static_cast<uint32_t>(tierProf.tier);
+    m_metrics.activeShadowRes = tierProf.shadowMapResolution;
 }
 
 void ResourceMonitor::Render() {
@@ -123,7 +139,7 @@ void ResourceMonitor::Render() {
     constexpr int panelX = 890;
     constexpr int panelY = 16;
     constexpr int panelW = 370;
-    constexpr int panelH = 345;
+    constexpr int panelH = 442;
     constexpr int barW   = 330;
     constexpr int barH   = 5;
 
@@ -185,7 +201,44 @@ void ResourceMonitor::Render() {
         rowY += 28;
     }
 
-    Render2D::DrawPixelString(footerStr.string_view(), panelX + 50, panelY + panelH - 20, 2, ColorRGBA{0, 220, 255, 255});
+    // Bloque jerarquico de tiempos por pase (16.667 ms budget)
+    Render2D::DrawRect(panelX + 16, rowY + 2, barW, 1, ColorRGBA{0, 180, 220, 140});
+    StackString<48> passesHdr;
+    passesHdr.Format("PASSES (T%u SHD %u)", m_metrics.activeTierIndex, m_metrics.activeShadowRes);
+    Render2D::DrawPixelString(passesHdr.string_view(), panelX + 16, rowY + 6, 2, ColorRGBA{0, 220, 255, 255});
+
+    struct PassRow {
+        const char* tag;
+        float ms;
+        ColorRGBA color;
+    };
+    const std::array<PassRow, 6> passRows{{
+        {"SHD  ", m_metrics.passShadowMs,      ColorRGBA{255, 190, 60, 255}},
+        {"ZPRE ", m_metrics.passZPrepassMs,    ColorRGBA{120, 220, 255, 255}},
+        {"PBR  ", m_metrics.passOpaquePbrMs,   ColorRGBA{80, 255, 140, 255}},
+        {"SKY/W", m_metrics.passSkyboxWaterMs, ColorRGBA{90, 175, 255, 255}},
+        {"HDR  ", m_metrics.passPostFxMs,      ColorRGBA{255, 120, 220, 255}},
+        {"UI2D ", m_metrics.passUi2dMs,        ColorRGBA{220, 230, 255, 255}}
+    }};
+
+    constexpr int passBarX = panelX + 196;
+    constexpr int passBarW = 150;
+    constexpr int passBarH = 8;
+    int passY = rowY + 26;
+    for (const auto& pr : passRows) {
+        StackString<32> pLabel;
+        pLabel.Format(" %s %5.2fms", pr.tag, static_cast<double>(pr.ms));
+        Render2D::DrawPixelString(pLabel.string_view(), panelX + 16, passY, 2, ColorRGBA::White());
+        Render2D::DrawRect(passBarX, passY + 3, passBarW, passBarH, ColorRGBA{20, 35, 55, 200});
+        const float ratio = std::clamp(pr.ms / 16.6667f, 0.0f, 1.0f);
+        const int fillW = static_cast<int>(static_cast<float>(passBarW) * ratio);
+        if (fillW > 0) {
+            Render2D::DrawRect(passBarX, passY + 3, fillW, passBarH, pr.color);
+        }
+        passY += 20;
+    }
+
+    Render2D::DrawPixelString(footerStr.string_view(), panelX + 50, panelY + panelH - 22, 2, ColorRGBA{0, 220, 255, 255});
     Render2D::End();
 }
 

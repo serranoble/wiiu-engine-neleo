@@ -13,7 +13,7 @@ cfg.filter.aniso16x=ANISOTROPICO 16X
 menu.subtitle1=FRAMEWORK Y MOTOR GRAFICO C++20
 menu.subtitle2=PIPELINE 100% NATIVO GX2 + SNDCORE2 + ENGINE_NET
 menu.item.qa.label=LABORATORIO GRAFICO (QA)
-menu.item.qa.desc=SUITES G1-G8: MIPMAPS, PBR, SOMBRAS, HDR Y RAY TRACING
+menu.item.qa.desc=SUITES G1-G9: MIPMAPS, PBR, SOMBRAS, HDR, RAY TRACING Y GAMEPLAY
 menu.item.house.label=MODELO ESTATICO: CASA (COOKER)
 menu.item.house.desc=DUTCH HOUSE (.WMESH 48B + .WTEX + PROPS + ALPHA)
 menu.item.bird.label=MODELO ANIMADO: PAJARO (COOKER)
@@ -24,7 +24,7 @@ menu.item.net.label=PRUEBA DE RED (UDP / TCP)
 menu.item.net.desc=TECLADO WII U (NN::SWKBD), PING TCP, UDP Y RADAR
 menu.footer.status=ESTADO: 8 LIBRERIAS ESTATICAS (100% NATIVO - 0 SDL)
 menu.footer.controls=D-PAD ARRIBA/ABAJO + (A) O TACTIL PARA SELECCIONAR
-menu.footer.summary=COOKER: CASA + PAJARO | QA: G1-G8 | NET TEST
+menu.footer.summary=COOKER: CASA + PAJARO | QA: G1-G9 | NET TEST
 
 # Opciones del Motor (SceneOptions)
 options.title=CONFIGURACION DEL MOTOR - AJUSTES GLOBALES
@@ -43,6 +43,9 @@ options.gfx.osd=TELEMETRIA OSD (BOTON -): [%s]
 options.gfx.osd_on=ACTIVADA (VISIBLE)
 options.gfx.osd_off=DESACTIVADA (OCULTA)
 options.gfx.silicon=SILICIO GRAFICO: [GPU AMD LATTE R700 @ 550 MHz]
+options.gfx.tier=PERFIL TIER: [%s]
+options.gfx.tier0=T0 WII U (1024/540P/4X/4L)
+options.gfx.tier1=T1 PC (2048/720P/16X/8L)
 options.audio.master=VOLUMEN MAESTRO GENERAL: [%d%%]
 options.audio.bgm=MUSICA DE FONDO (BGM): [%s]
 options.audio.bgm_on=ACTIVADA (REPRODUCIENDO)
@@ -113,6 +116,9 @@ qa.suite.g5=TRANSPARENCIA, HDR, TONE MAPPING ACES Y BLOOM
 qa.suite.g6=INSTANCING MASIVO, FRUSTUM CULLING, LOD Y SKIN
 qa.suite.g7=TERRENO HEIGHTMAP, RUIDO 3D, PARTICULAS Y TOON
 qa.suite.g8=RAY TRACING EN GPU (BVH) Y RENDER SCALE LATTE
+qa.suite.g9=SISTEMAS GAMEPLAY: .WSCENE + OBB/HINGE + BLENDSPACE
+qag9.title=SISTEMAS GAMEPLAY (FASES 2-4)
+qag9.controls=A:IMPULSO  X:ADITIVA  D-PAD ARRIBA:RECARGAR .WSCENE  D-PAD IZQ/DER:BLEND 1D  B:MENU
 
 # Modal Prueba de Red (NetTestModal)
 net.title=PRUEBA DE RED (UDP 7778 + TCP 7777) & TECLADO WII U
@@ -152,6 +158,7 @@ net.last_tcp=ULTIMO MENSAJE TCP RECIBIDO:
 net.entity_pos=ENTIDAD #1001: X=%.2f Y=%.2f Z=%.2f (T=%u)
 net.entity_wait=ENTIDAD #1001: ESPERANDO SNAPSHOTS UDP...
 net.radar.title=RADAR UDP (ROJO:20HZ / CIAN:60FPS)
+net.compact.line=COMPACTO: 24B (-52%%) | ERR: %.2f mrad | PRED: %s (%u)
 
 # Componentes Comunes y Framework Global
 ui.back=< VOLVER

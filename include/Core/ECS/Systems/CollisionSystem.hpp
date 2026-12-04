@@ -9,6 +9,16 @@
 namespace Neleo {
 
 /**
+ * @brief Resultado de consulta analítica de raycast contra primitivas de colisión.
+ */
+struct RaycastHit {
+    bool hit{false};
+    float distance{0.0f};
+    Point3D point{0.0f, 0.0f, 0.0f};
+    Point3D normal{0.0f, 1.0f, 0.0f};
+};
+
+/**
  * @brief [Hito 116] Sistema ECS de Detección y Resolución de Colisiones y Triggers (CollisionSystem).
  * 
  * @author Wii U Game Engine Architecture Team
@@ -75,6 +85,57 @@ public:
     static bool IntersectSphereAABB(const Point3D& sphereCenter, float sphereRadius,
                                     const Point3D& boxMin, const Point3D& boxMax,
                                     Point3D& outNormal, float& outPenetration) noexcept;
+
+    /**
+     * @brief Prueba analítica de intersección Esfera contra Caja Orientada (OBB).
+     *
+     * Transforma el centro de la esfera al espacio local del OBB, delega en `IntersectSphereAABB`
+     * y rota la normal MTV resultante al espacio de mundo.
+     *
+     * @param[out] outNormal Vector normal unitario de expulsión (MTV) apuntando desde el OBB hacia la esfera.
+     * @param[out] outPenetration Magnitud de penetración resuelta en metros.
+     * @return true si hay solapamiento geométrico; false en caso contrario.
+     */
+    [[nodiscard]] static bool IntersectSphereOBB(const Point3D& sphereCenter, float sphereRadius,
+                                                 const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                                 const Quaternion& obbOrientation,
+                                                 Point3D& outNormal, float& outPenetration) noexcept;
+
+    /**
+     * @brief Prueba estrecha OBB contra OBB mediante Teorema de Ejes Separadores (SAT 15 ejes).
+     *
+     * Evalúa los 3 ejes de A, los 3 ejes de B y los 9 productos cruz $A_i \times B_j$ con salida
+     * temprana al primer eje separador y guarda anti-paralelismo.
+     *
+     * @param[out] outNormal Vector normal unitario MTV apuntando desde B hacia A.
+     * @param[out] outPenetration Profundidad de penetración mínima en metros.
+     * @return true si ambos OBB intersectan; false si existe eje separador.
+     */
+    [[nodiscard]] static bool IntersectOBBOBB(const Point3D& centerA, const Point3D& halfExtA,
+                                              const Quaternion& orientA,
+                                              const Point3D& centerB, const Point3D& halfExtB,
+                                              const Quaternion& orientB,
+                                              Point3D& outNormal, float& outPenetration) noexcept;
+
+    /**
+     * @brief Prueba estrecha OBB contra AABB mediante SAT.
+     * @param[out] outNormal Vector normal unitario MTV apuntando desde el AABB hacia el OBB.
+     * @param[out] outPenetration Profundidad de penetración mínima en metros.
+     */
+    [[nodiscard]] static bool IntersectOBBAABB(const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                               const Quaternion& obbOrientation,
+                                               const Point3D& aabbMin, const Point3D& aabbMax,
+                                               Point3D& outNormal, float& outPenetration) noexcept;
+
+    /**
+     * @brief Raycast analítico por método de slabs en espacio local del OBB.
+     *
+     * Maneja rayos paralelos a caras y origen interior (`distance = 0.0f`).
+     */
+    [[nodiscard]] static bool RaycastOBB(const Point3D& rayOrigin, const Point3D& rayDir, float maxDist,
+                                         const Point3D& obbCenter, const Point3D& obbHalfExtents,
+                                         const Quaternion& obbOrientation,
+                                         RaycastHit& outHit) noexcept;
 };
 
 } // namespace Neleo

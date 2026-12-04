@@ -1,8 +1,8 @@
 # ANEXO DE OPTIMIZACIONES PENDIENTES POR ABORDAR
 **Proyecto:** WiiU Demos - Motor Gráfico y Computación de Alto Rendimiento 3D  
 **Plataforma:** Nintendo Wii U (Espresso PPC 750CL Tri-Core @ 1.24 GHz, AMD Latte GX2 GPU @ 550 MHz, Cafe OS)  
-**Última Actualización:** 25 de Noviembre de 2026 (Hito 149 / Fase 1 Windows Nativo — Capa PAL Multiplataforma 0-SDL2 (`PlatformClock`, `WindowWiiU`/`WindowWin32`, `InputWin32` XInput+Táctil, `RumbleWin32`, `AudioDeviceWin32` `waveOut`) + Loader OpenGL 3.3 Core y `Render2DGL` para PC y ROG Ally Z1 [`OPT-448`]; `0` warnings, `0` errores, `ZERO_SDL_SOURCE_REFS: PASS (0)`, `ELF_SDL_SYMBOLS: PASS (0)`, 0 CRLF)  
-**Propósito:** Este documento registra de manera viva, continua y estructurada todas las técnicas, algoritmos y optimizaciones investigadas y aplicadas en el motor (`OPT-01` a `OPT-448`), sirviendo como bitácora técnica e inventario para el roadmap multi-consola.
+**Última Actualización:** 4 de Diciembre de 2026 (Hito 171 — Suite QA G9 `SceneQA_GameplaySystems`, Selector `QualityTier` en `SceneOptions` y Sonda 24 B + `ClientPredictionBuffer<64>` en `NetTestModal` [`OPT-475`])  
+**Propósito:** Este documento registra de manera viva, continua y estructurada todas las técnicas, algoritmos y optimizaciones investigadas y aplicadas en el motor (`OPT-01` a `OPT-475`), sirviendo como bitácora técnica e inventario para el roadmap multi-consola.
 
 ---
 
@@ -467,10 +467,17 @@
 | **OPT-455** | Paridad Lumínica PC↔Wii U & Rendimiento G2 | Unificación 1:1 de Atenuación Point (`0.08`), Spot (`cone*falloff²`) y Ambiente Hemisférico + Cook-Torrance Pre-factorizado VLIW5 (`EvalPBRLightFast` + `inversesqrt`) en `pbr_lite_gx2` y Teselación `20×14` en `SceneQA_LightingPBR` | AMD R700 ISA (VLIW5 ALU Hoisting) / RTR4 Cap. 9 | **IMPLEMENTADO** | Hito 155 (26 Nov 2026) |
 | **OPT-456** | Gobernanza de Shaders / CI Silicio | Disciplina Anti-Uber-Shader en `AGENTS.md` / `wiiu-gx2-silicon` / `graphics_code_reviewer` + Manifiesto `assets/shaders/shader_budgets.json` + 9º Gate Automático `SHADER_BUDGET_CHECK` (parser GFD `PS_GPR` + tamaño) en `agent_harness.py` | AMD R700 ISA (GFD `sq_pgm_resources_ps.num_gprs`) / Jason Gregory (Cap. 7) | **IMPLEMENTADO** | Hito 156 (26 Nov 2026) |
 | **OPT-457** | Permutaciones de Shaders & Light-Culling | Capa 3: Fuente PBR Única (`pbr_template_gx2.frag`) + `tools/CookShaders.py` (5 variantes GX2 `pbr_dir`/`dir_bump`/`multi`/`multi_bump`/`shadow`) + `ShaderVariantKey` O(1) + Light-Culling por *Bounding Sphere* compartido Wii U/PC + `T23: LIGHT_CULL_VARIANT` | Jason Gregory (Cap. 11) / RTR4 Cap. 9 / AMD R700 ISA | **IMPLEMENTADO** | Hito 157 (26 Nov 2026) |
+| **OPT-469** | Arquitectura Multi-Target / Matemáticas SIMD | Sistema de Tiers Multiplataforma (`PlatformCapabilities` / `QualityTier` Tier0 Wii U vs Tier1 PC + `EngineConfig` `quality_tier` + CVar `sys.tier`) y Capa SIMD (`SimdVec4` SSE2/PPC + `TestSpheresAgainstFrustumSOA4` + `CullingSystem::TestSphereBatchSIMD4`) + `SelfTestReport<96u>` | Jason Gregory (Caps. 1.5, 4.7, 5.3, 7.3) | **IMPLEMENTADO** | Hito 165 / Fase 1 (29 Nov 2026) |
+| **OPT-470** | Arquitectura Core / Reflexión & Data-Driven | Reflexión Estática C++20 `constexpr` (`ComponentReflection.hpp`: FNV-1a sin RTTI ni heap, 6 componentes núcleo), Serializador/Cargador `.wscene` Zero-Alloc (`SceneSerializer.hpp/.cpp`: prefabs/herencia + VFS Zero-Copy) y Sincronización Bidireccional `sys.tier` ↔ `EngineConfig` (`BindEngineConfig`) | Jason Gregory (Caps. 1.4, 3.2, 6.4, 16.2, 16.8) | **IMPLEMENTADO** | Hito 166 / Fase 2 (29 Nov 2026) |
+| **OPT-471** | Física & Colisiones / OBB SAT + Hinge Joint | Colisionador `ColliderShape::OBB` (`orientation` + `MakeOBB` + reflexión `ComponentReflection`), Intersección SAT 15 ejes (`OBB-OBB`/`Sphere-OBB`/`OBB-AABB` + MTV), `RaycastOBB` en espacio local y Articulación `PhysicsConstraintType::Hinge` XPBD (alineación 2 DOF + límites $[\theta_{\min}, \theta_{\max}]$) + `PhysicsSelfTest` (5/5) | Jason Gregory (Caps. 13, 14.5) / Christer Ericson (Cap. 4.4.1) | **IMPLEMENTADO** | Hito 167 / Fase 3 (29 Nov 2026) |
+| **OPT-472** | Animación Esquelética / Additive SQT & Blend Space 1D | Operaciones SQT diferenciales (`ComputeAdditiveDelta`, `ApplyAdditiveDelta`, `ApplyAdditive`), capa aditiva con máscara de 32 bits y descriptor POD `BlendSpace1D` (3 clips con *phase sync* normalizado) en `AnimationClip.hpp`, `AnimatorComponent.hpp` y `AnimationSystem.cpp` + pruebas `ANIM_ADDITIVE_POSE_BLENDING` y `ANIM_BLEND_SPACE_1D` | Jason Gregory (Caps. 12.6, 12.7) | **IMPLEMENTADO** | Hito 168 / Fase 4 (2 Dic 2026) |
+| **OPT-473** | Redes / Smallest-Three & Client-Side Prediction | Cuantización de cuaterniones **Smallest-Three** (`2 + 3×10 = 32 bits`), `SerializeSnapshotCompact`/`DeserializeSnapshotCompact` (**24 B** paralelos a legacy 50 B), `ClientPredictionBuffer<64>` Zero-Alloc con reconciliación modular y guardas anti-`NaN`/paquete obsoleto + `NetSelfTest` (4/4 `NET` PASS) | Jason Gregory (Caps. 20.3, 20.4) | **IMPLEMENTADO** | Hito 169 / Fase 5 (4 Dic 2026) |
+| **OPT-474** | Gráficos Multi-Tier & Perfilado Jerárquico | Integración de `TierBudgetProfile` (`sys.tier`) en `ShadowMapRendererGX2/GL` (`1024`/`2048` + `1`/`3` cascadas CSM), `PostProcessHDRGX2/GL` (`960×540`/`1280×720`) y `ForwardRendererGX2/GL` (anisotropía `4x`/`16x` + luces `4`/`8`), y Profiler Jerárquico por Pases (`EngineProfiler` + `RenderGraph` + `ResourceMonitor` OSD + `HUDOverlay`) + `T30`–`T31` | Jason Gregory (Caps. 9.8, 10, 11) | **IMPLEMENTADO** | Hito 170 / Fase 6 (4 Dic 2026) |
+| **OPT-475** | Escenas QA / Opciones & Redes Interactivo | Nueva escena integradora **`SceneQA_GameplaySystems` (Suite G9)**: `.wscene` + `ComponentReflection`, OBB SAT/`RaycastOBB` + `Hinge Joint` XPBD ±60° y `BlendSpace1D` + *Additive Pose Blending* SQT; selector en vivo de `QualityTier` en `SceneOptions` y sonda Smallest-Three 24 B + `ClientPredictionBuffer<64>` en `NetTestModal` | Jason Gregory (Caps. 5, 12–16, 20) | **IMPLEMENTADO** | Hito 171 (4 Dic 2026) |
 
 ---
 
-## 🟢 1. OPTIMIZACIONES IMPLEMENTADAS Y BACKLOG DETALLADO (`OPT-01` a `OPT-457`)
+## 🟢 1. OPTIMIZACIONES IMPLEMENTADAS Y BACKLOG DETALLADO (`OPT-01` a `OPT-475`)
 
 ### [OPT-01] Multiprocesamiento Simétrico en 2 Cores (Cores 1 y 2)
 - **Implementado en:** [Hito 24](file:///g:/Mi%20unidad/wiiu_demo/HANDOFF_ANTIGRAVITY.md#L669) (6 de Octubre de 2026).
@@ -5509,6 +5516,88 @@ ales y curvas de respuesta anal�tica apilables din�micamente (`PushContext`,
   2. `OPT-468`: Fusión de divisiones GGX+Smith en 1 sola división `RCP` por luz en `EvalPBRLightFast`, IBL de 1 sola llamada `SampleCubeAtlas(R)` (`pbr_dir_gx2` baja a `10 PS_GPR`) y `npr_proc_gx2` optimizado a `11 PS_GPR / 7.1 KB` (8 hashes mármol/madera, 0 hashes terreno).
 - **PROS:** G3 y G5 sólidos a 60 FPS en Wii U física, máxima ocupación de wavefronts R700 en todos los shaders (`10–17 PS_GPR`).
 - **CONTRAS:** Ninguno.
+
+### `OPT-469` — Sistema de Tiers Multiplataforma (`PlatformCapabilities` / `QualityTier`) y Capa Matemática SIMD (`SimdVec4` / `SimdKernel`)
+- **Estado:** `IMPLEMENTADO` (Hito 165 / Fase 1 Plan Jason Gregory 100% — `engine_core` con `PLATFORM_CAPABILITY_TIERS` y `SIMD_MATH_KERNELS`, 0 alocaciones en heap).
+- **Referencia:** Jason Gregory (*Game Engine Architecture*, 3.ª Ed., Caps. 1.5, 4.7, 5.3 y 7.3).
+- **Problema:** Faltaba una abstracción formal de presupuestos por hardware target (Nintendo Wii U `Tier0_ConsoleWiiU` vs PC OpenGL 3.3 `Tier1_PCStandard`) y una capa vectorial SIMD portátil (`SSE2` 4-wide en PC x64 y fallback `alignas(16)` PowerPC `-ffast-math`/`frsqrte` en Wii U).
+- **Mecanismo:**
+  1. Creado [`include/Core/Config/PlatformTier.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Config/PlatformTier.hpp) (`QualityTier`, `SimdBackend`, `TierBudgetProfile`, `PlatformCapabilities::GetProfile`), integrado en `EngineConfig` (`quality_tier` INI) y `CVarRegistry` (`sys.tier`).
+  2. Creado [`include/Core/Math/SimdMath.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Math/SimdMath.hpp) (`SimdVec4` `alignas(16)`, `Dot3` en registros XMM, `ReciprocalSqrtFast` con guarda `>= 1e-12f`, `TransformVec4`, `TransformSphereBatch4`, `TestSpheresAgainstFrustumSOA4` con paridad `NaN`) conectado en `CullingSystem::TestSphereBatchSIMD4`.
+  3. Ampliado `EngineSelfTestReport` a `SelfTestReport<96u>` y añadidas pruebas `PLATFORM_CAPABILITY_TIERS` y `SIMD_MATH_KERNELS` en `CoreSelfTest.cpp`.
+- **Reusabilidad:** `10/10` (módulo puro en `engine_core` sin dependencias de GX2/GL/Win32).
+- **PROS:** Paridad determinista entre backends, 0 alocaciones dinámicas, base formal para conmutar presupuestos entre consola y escritorio.
+- **CONTRAS:** La propagación activa de `sys.tier` hacia los renderers (`ShadowMapRenderer`, `PostProcessHDR`) queda planificada para la integración gráfica de fases posteriores.
+
+### `OPT-471` — Colisionador OBB (SAT 15 ejes + Raycast Local) y Articulación Hinge Joint con Límites XPBD
+- **Área:** Física & Colisiones (`engine_core` / `engine_physics`).
+- **Estado:** `IMPLEMENTADO` (Hito 167 / Fase 3 Plan Jason Gregory 100% — `OBB_SAT_COLLISION`, `OBB_RAYCAST_LOCAL`, `HINGE_JOINT_LIMITS`, 0 alocaciones en heap).
+- **Referencia:** Jason Gregory (*Game Engine Architecture*, 3.ª Ed., Caps. 13 y 14.5); Christer Ericson (*Real-Time Collision Detection*, Cap. 4.4.1).
+- **Problema:** `ColliderComponent` solo soportaba `Sphere` y `AABB`, impidiendo colisiones con cajas orientadas arbitrariamente en $SO(3)$ o raycasts precisos en espacio local, y `RigidBodyPhysicsSystem` carecía de articulaciones angulares con límites de giro (*Hinge Joint*).
+- **Mecanismo:**
+  1. Extendido [`include/Core/ECS/Components/ColliderComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/ColliderComponent.hpp) con `ColliderShape::OBB`, `Quaternion orientation` y `MakeOBB`, registrado en [`ComponentReflection.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/ComponentReflection.hpp) y soportado en el cálculo de inercia de [`SceneSerializer.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/SceneSerializer.cpp).
+  2. Implementados `IntersectSphereOBB`, `IntersectOBBOBB` (SAT 15 ejes con salida temprana y guarda anti-paralelismo), `IntersectOBBAABB` y `RaycastOBB` (slabs locales) en [`CollisionSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/CollisionSystem.hpp) / [`CollisionSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/CollisionSystem.cpp) e integrados con `SpatialHashGrid`.
+  3. Añadido `PhysicsConstraintType::Hinge` (`MakeHinge`, alineación 2 DOF *swing*, límites $[\theta_{\min}, \theta_{\max}]$ 1 DOF *twist* y proyección de velocidad angular XPBD) y despacho estrecho OBB completo en [`RigidBodyPhysicsSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/RigidBodyPhysicsSystem.hpp) / [`RigidBodyPhysicsSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/RigidBodyPhysicsSystem.cpp), validado en [`PhysicsSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Physics/PhysicsSelfTest.cpp).
+- **Reusabilidad:** `10/10` (primitivas y restricciones ECS independientes de plataforma y renderer).
+- **PROS:** Soporte completo de cajas rotadas dinámicas/estáticas, raycasts exactos sin falsos positivos de AABB envolvente y bisagras estables Zero-Alloc.
+- **CONTRAS:** El contacto OBB-OBB usa un punto representativo único basado en soporte; un *contact manifold* de 4 puntos para apilamiento profundo queda como mejora opcional futura.
+- **Recomendación Técnica:** Mantener el punto representativo único para los 60 FPS en Wii U y añadir *clipping* de 4 puntos solo si una escena requiere torres altas de cajas OBB apiladas.
+
+### `OPT-472` — Additive Pose Blending SQT y Blend Space 1D con Phase Sync
+- **Área:** Animación Esquelética (`engine_core`).
+- **Estado:** `IMPLEMENTADO` (Hito 168 / Fase 4 Plan Jason Gregory 100% — `ANIM_ADDITIVE_POSE_BLENDING`, `ANIM_BLEND_SPACE_1D`, 0 alocaciones en heap).
+- **Referencia:** Jason Gregory (*Game Engine Architecture*, 3.ª Ed., Caps. 12.6 y 12.7).
+- **Problema:** `JointTransform` carecía de álgebra diferencial aditiva en espacio SQT ($D = S - R$, $P_{\text{out}} = P_{\text{base}} + w \cdot D$) y `AnimatorComponent`/`AnimationSystem` no soportaban mezcla paramétrica continua 1D entre múltiples clips de locomoción con distinta duración sin *foot sliding*.
+- **Mecanismo:**
+  1. Añadidos `JointTransform::ComputeAdditiveDelta`, `ApplyAdditiveDelta` y `ApplyAdditive` en [`include/Graphics/Animation/AnimationClip.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Animation/AnimationClip.hpp) con alineación hemisférica en $SO(3)$, SLERP desde `Identity()`, guardas `std::isfinite` y escala mínima positiva (`0.001f`).
+  2. Definido descriptor POD `BlendSpace1D` (3 clips `Idle/Walk/Run`, umbrales acotados y `ResolveSegment`) y capa aditiva independiente (`additiveClip`/`additiveRefClip`/`additiveJointMask`) en [`include/Core/ECS/Components/AnimatorComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/AnimatorComponent.hpp).
+  3. Integrada evaluación Zero-Alloc en [`src/Core/ECS/Systems/AnimationSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/AnimationSystem.cpp) con *phase sync* ponderado por duración interpolada y bloques locales acotados en stack, validada en [`CoreSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Diagnostics/CoreSelfTest.cpp).
+- **Reusabilidad:** `10/10` (sistema de animación agnóstico de renderer y plataforma).
+- **PROS:** Cero alocaciones dinámicas a 60 FPS, huella de stack segura en Cafe OS y paridad total Wii U / Windows x64.
+- **CONTRAS:** `BlendSpace1D` cubre interpolación 1D hasta 3 muestras (`Idle -> Walk -> Run`); un Blend Space 2D triangular/Delaunay queda como extensión opcional si se requiere locomoción direccional 2D.
+- **Recomendación Técnica:** Mantener el descriptor POD de 3 muestras para locomoción escalar a 60 FPS sin coste adicional de memoria en `ComponentPool`.
+
+### `OPT-473` — Cuantización Smallest-Three, Snapshot Compacto 24 B y Client-Side Prediction
+- **Área:** Redes y Multijugador (`engine_net`).
+- **Estado:** `IMPLEMENTADO` (Hito 169 / Fase 5 Plan Jason Gregory 100% — `NET_SMALLEST_THREE_QUAT`, `NET_COMPACT_SNAPSHOT`, `NET_CLIENT_PREDICTION`, 0 alocaciones en heap).
+- **Referencia:** Jason Gregory (*Game Engine Architecture*, 3.ª Ed., Caps. 20.3 y 20.4).
+- **Problema:** `NetTransformSnapshot` consumía 50 B por entidad en cable (16 B solo para el cuaternión sin comprimir) y `engine_net` carecía de buffer circular de predicción en cliente y reconciliación autoritativa ante latencia o desincronización.
+- **Mecanismo:**
+  1. Añadidos `WriteQuaternionSmallestThree` y `ReadQuaternionSmallestThree` en [`NetBitStream.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Net/NetBitStream.hpp) / [`NetBitStream.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Net/NetBitStream.cpp) (32 bits Big-Endian: 2 bits de índice mayor + 3×10 bits, canonicalización $q \equiv -q$ y guarda anti-`NaN`/raíz negativa).
+  2. Añadidos `NetSnapshotQuantization` (`COMPACT_WIRE_BYTES = 24u`) y `SerializeSnapshotCompact`/`DeserializeSnapshotCompact` en [`NetReplication.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Net/NetReplication.hpp) / [`NetReplication.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Net/NetReplication.cpp) reduciendo el snapshot de 50 B a **24 B (−52%)** sin romper el contrato legacy de 50 B con `tools/net_test_server.py`.
+  3. Implementado `ClientPredictionBuffer<64>` Zero-Alloc con `Record` modular 16-bit y `ReconcileWithAuthority` (guarda `IsFiniteState`, rechazo determinista de paquetes obsoletos fuera de ventana y re-simulación por puntero a función `PredictionStepFn`), validado en [`NetSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Net/NetSelfTest.cpp).
+- **Reusabilidad:** `10/10` (módulo `engine_net` agnóstico de escena, endian-safe entre PowerPC BE y x86-64 LE).
+- **PROS:** Ahorro de 52% en ancho de banda por entidad, precisión angular media $< 1.5\text{ mrad}$ en 4 bytes y cero asignaciones dinámicas a 60 FPS.
+- **CONTRAS:** El rango posicional cuantizado (`[-512, 512]` m) asume mundos acotados por sector (precisión `~1.56 cm`); mundos abiertos extensos requerirán origen flotante por sector (*floating origin*).
+- **Recomendación Técnica:** Mantener el formato compacto de 24 B para replicación de gameplay y migrar `net_test_server.py` cuando se incorporen sesiones competitivas con cliente predictivo completo.
+
+### `OPT-474` — Integración Tiered en Renderers y Profiler Jerárquico Visual por Pases
+- **Área:** Gráficos Multi-Plataforma (`engine_graphics`) y Diagnóstico (`engine_core` / `engine_framework`).
+- **Estado:** `IMPLEMENTADO` (Hito 170 / Fase 6 Plan Jason Gregory **100.0%** — `TIER_RENDERER_BUDGETS` T30, `HIERARCHICAL_PASS_PROFILER` T31, 0 alocaciones en heap).
+- **Referencia:** Jason Gregory (*Game Engine Architecture*, 3.ª Ed., Caps. 9.8, 10 y 11).
+- **Problema:** Los renderers (`ShadowMapRenderer`, `PostProcessHDR`, `ForwardRenderer`) usaban constantes fijas o `#ifdef __WIIU__` desconectadas de `TierBudgetProfile` (`sys.tier`), y `EngineProfiler`/`ResourceMonitor`/`HUDOverlay` carecían de desglose jerárquico por pases (`Shadow`, `Z-Prepass`, `Opaque PBR`, `Skybox/Water`, `HDR/Post`, `UI 2D`).
+- **Mecanismo:**
+  1. Añadido `ShadowConfig::FromTierProfile`, `InitializeForActiveTier()` y `ApplyTierBudget()` en [`ShadowMapRendererGX2.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowMapRendererGX2.hpp), [`ShadowMapRendererGL.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GL/ShadowMapRendererGL.cpp), [`PostProcessHDRGX2.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/PostProcessHDRGX2.hpp) y [`PostProcessHDRGL.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GL/PostProcessHDRGL.cpp), propagado desde `EngineConfig` en [`Engine.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Engine.cpp) y adoptado en [`SceneQA_Shadows.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneQA_Shadows.cpp) y [`SceneQA_PostProcessAlpha.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneQA_PostProcessAlpha.cpp).
+  2. Integrado `ForwardRendererGX2::ApplyTierBudget` en [`ForwardRendererGX2.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/ForwardRendererGX2.cpp) y [`ForwardRendererGL.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GL/ForwardRendererGL.cpp) acotando anisotropía (`4x` vs `16x`, detección segura `GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT` vía [`GLFunctions.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/GL/GLFunctions.hpp)) y luces puntuales activas (`4` vs `8`).
+  3. Extendido [`EngineProfiler.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Diagnostics/EngineProfiler.hpp) con zonas `DepthPrePass`, `OpaquePBR`, `SkyboxWater`, jerarquía `GetZoneParent`/`GetZoneDepth`, tabla `RecordedPassEntry[16]` conectada a [`RenderGraph.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RenderGraph.hpp), y desglose visual Zero-Alloc en [`ResourceMonitor.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ResourceMonitor.cpp) y [`HUDOverlay.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/HUDOverlay.cpp), validado en [`GraphicsSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/GraphicsSelfTest.cpp) (`T30`–`T31`).
+- **Reusabilidad:** `10/10` (módulos del motor reutilizables entre Wii U GX2 y PC OpenGL 3.3 Core sin dependencias circulares en el DAG).
+- **PROS:** Emulación fiel del presupuesto de Wii U (`1024`, `1` cascada, `960×540`, `4x`, `4` luces) desde PC, cero doble contabilidad entre pases y telemetría jerárquica por pase a 60 FPS sin heap.
+- **CONTRAS:** Cambiar `sys.tier` en vivo mientras una escena HDR ya creó sus FBOs requiere reentrar a la escena o invocar `ApplyTierBudget` sobre el `PostProcessHDRGX2` local de la escena.
+- **Recomendación Técnica:** Mantener `InitializeForActiveTier()` en todas las escenas QA/gameplay futuras y conservar una única fuente de verdad por zona entre `RenderGraph` y scopes directos.
+
+### `OPT-475` — Suite Integradora G9 (`SceneQA_GameplaySystems`), Selector `QualityTier` y Sonda 24 B/Predicción
+- **Área:** Laboratorio QA & UI del Motor (`Scene/*`).
+- **Estado:** `IMPLEMENTADO` (Hito 171 — 0 alocaciones en heap en `Update()`/`Render()`, paridad ES/EN `LOCALIZATION_PARITY_CHECK`).
+- **Referencia:** Jason Gregory (*Game Engine Architecture*, 3.ª Ed., Caps. 5.3, 12.6, 12.7, 13, 14.5, 16.2, 20.3, 20.4).
+- **Problema:** Tras completar el 100.0% de *Game Engine Architecture*, las capacidades de Fases 1–5 estaban cubiertas en pruebas automatizadas (`*SelfTest.cpp`) pero carecían de conmutador interactivo de Tier en `SceneOptions`, de telemetría de cuantización 24 B / predicción en `NetTestModal`, y de una escena 3D interactiva para `.wscene`, OBB/Hinge y `BlendSpace1D`/Aditivo.
+- **Mecanismo:**
+  1. [`SceneOptions.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneOptions.cpp): reemplazada la fila 4 de Gráficos por conmutador interactivo de `QualityTier` (`Tier0_ConsoleWiiU` <-> `Tier1_PCStandard`) con propagación en vivo vía `ApplyToSubsystems()`.
+  2. [`NetTestModal.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/NetTestModal.cpp): integrada sonda Zero-Alloc `RunCompactAndPredictionProbe()` (`SerializeSnapshotCompact` 24 B, error angular en mrad y `ClientPredictionBuffer<64>` con marcador verde en el radar 2D) y claves de feedback resueltas dinámicamente vía `LocalizationManager`.
+  3. [`SceneQA_GameplaySystems.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneQA_GameplaySystems.cpp), [`GraphicsQAModal.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/GraphicsQAModal.cpp) (`SUITE_COUNT = 9u`) y [`CMakeLists.txt`](file:///g:/Mi%20unidad/wiiu_demo/CMakeLists.txt): nueva **Suite G9** interactiva sin colisión de botones con la cámara base (`DPadUp` recarga `.wscene` + `ComponentReflection`, `A` impulsa `Hinge Joint` ±60° y OBBs con `RaycastOBB`, `DPadLeft`/`DPadRight` ajusta `BlendSpace1D` y `X` alterna la capa aditiva SQT).
+- **Reusabilidad:** `10/10` (extiende `GraphicsQASceneBase` y consume exclusivamente subsistemas públicos del motor).
+- **PROS:** Permite verificar visualmente e interactivamente todas las capacidades de Fases 1–6 tanto en Wii U GX2 como en Windows OpenGL 3.3 Core.
+- **CONTRAS:** Añade una novena fila en `GraphicsQAModal` (ajustada a `kRowH = 42` para encajar holgadamente en 720p).
+- **Recomendación Técnica:** Usar la Suite G9 como prueba de humo interactiva al modificar serialización `.wscene`, colisiones OBB/Hinge o animación SQT.
 
 ---
 

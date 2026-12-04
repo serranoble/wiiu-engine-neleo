@@ -120,7 +120,6 @@ void GraphicsQASceneBase::UpdateCamera(float dt) noexcept {
 }
 
 void GraphicsQASceneBase::Update(float dt) {
-    EngineProfiler::Instance().BeginFrame();
     NELEO_PROFILE_SCOPE(ProfileZone::FrameUpdate);
     const float clampedDt = std::clamp(dt, 0.0001f, 0.1f);
     m_elapsedTime += clampedDt;

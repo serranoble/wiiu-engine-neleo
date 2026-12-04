@@ -12,6 +12,7 @@
 #include "Graphics/UI/UIToolkit.hpp"
 #include "Core/AI/AISelfTest.hpp"
 #include "Net/NetSocket.hpp"
+#include "Net/NetSelfTest.hpp"
 #include "Scene/ModalStack.hpp"
 #include <cmath>
 #include <memory>
@@ -74,11 +75,12 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
     // 6. engine_ai (2 pruebas)
     AI::AISelfTest::RunAll(report);
 
-    // 7. engine_net (1 suite compuesta: HAL + BitStream + Endianness + Sequence + SnapshotInterpolator)
+    // 7. engine_net (1 suite compuesta + 3 NetSelfTest = 4 pruebas)
     {
         const bool ok = NetPlatform::VerifyNetIntegrity();
         report.Record("NET", "NET_PLATFORM_INT", ok, ok ? "HAL/BITSTREAM/REPL OK" : "FALLO ENGINE_NET");
     }
+    Net::NetSelfTest::RunAll(report);
 
     // 8. engine_framework (2 pruebas: ModalStack anti bleed-through + ResourceMonitor)
     {

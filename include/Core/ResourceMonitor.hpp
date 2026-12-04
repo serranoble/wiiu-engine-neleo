@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Graphics/Color.hpp"
 #include <cstdint>
 #include <cstddef>
 
@@ -28,6 +27,16 @@ struct ResourceMetrics {
     uint32_t rhiBypasses{0};       // Total de cambios redundantes evitados en silicio Latte
     uint32_t rhiStateChanges{0};   // Total de cambios reales de registro de silicio
     float fps{60.0f};              // Tasa de refresco / fotogramas por segundo
+
+    // [Fase 6 - Jason Gregory Cap. 9.8] Desglose jerarquico por pases (ms suavizados) y Tier activo
+    float passShadowMs{0.0f};
+    float passZPrepassMs{0.0f};
+    float passOpaquePbrMs{0.0f};
+    float passSkyboxWaterMs{0.0f};
+    float passPostFxMs{0.0f};
+    float passUi2dMs{0.0f};
+    uint32_t activeTierIndex{0u};
+    uint32_t activeShadowRes{1024u};
 };
 
 /**
@@ -65,6 +74,7 @@ public:
 
     // Renderizado OSD en pantalla sobre cualquier escena
     void Render();
+    void ForceSampleNow() noexcept { SampleMetrics(); }
 
     [[nodiscard]] const ResourceMetrics& GetMetrics() const noexcept { return m_metrics; }
 

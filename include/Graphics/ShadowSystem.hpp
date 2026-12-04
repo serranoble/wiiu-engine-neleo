@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Config/PlatformTier.hpp"
 #include "Graphics/Math3D.hpp"
 #include <cstdint>
 
@@ -43,6 +44,17 @@ struct ShadowConfig {
     float depthBias{0.0025f};
     float pcfFilterRadius{1.5f};     // Radio de suavizado Percentage Closer Filtering
     float lightSourceRadius{0.45f};  // Radio de fuente de área para penumbra analítica / RT
+
+    [[nodiscard]] static constexpr ShadowConfig FromTierProfile(const TierBudgetProfile& profile) noexcept {
+        ShadowConfig cfg{};
+        cfg.cascadeCount = (profile.csmCascadeCount >= 1u && profile.csmCascadeCount <= 4u)
+            ? profile.csmCascadeCount
+            : 1u;
+        cfg.shadowMapResolution = (profile.shadowMapResolution >= 256u && profile.shadowMapResolution <= 2048u)
+            ? profile.shadowMapResolution
+            : 1024u;
+        return cfg;
+    }
 };
 
 /**

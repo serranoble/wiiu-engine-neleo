@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Graphics/Math3D.hpp"
 #include "Net/NetTypes.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +25,7 @@ public:
     bool WriteI32(int32_t value) noexcept;
     bool WriteFloat(float value) noexcept;
     bool WriteQuantizedFloat16(float value, float minVal, float maxVal) noexcept;
+    bool WriteQuaternionSmallestThree(const Quaternion& q) noexcept;
     bool WriteBytes(const uint8_t* data, size_t length) noexcept;
     bool WriteString(std::string_view str) noexcept;
     bool WriteHeader(const NetPacketHeader& header) noexcept;
@@ -55,6 +57,7 @@ public:
     bool ReadI32(int32_t& outValue) noexcept;
     bool ReadFloat(float& outValue) noexcept;
     bool ReadQuantizedFloat16(float minVal, float maxVal, float& outValue) noexcept;
+    bool ReadQuaternionSmallestThree(Quaternion& outQ) noexcept;
     bool ReadBytes(uint8_t* outData, size_t length) noexcept;
     bool ReadString(char* outBuf, size_t outBufCapacity, size_t& outLen) noexcept;
     bool ReadHeader(NetPacketHeader& outHeader) noexcept;

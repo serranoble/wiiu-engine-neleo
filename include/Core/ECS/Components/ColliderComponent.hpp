@@ -28,14 +28,16 @@ enum CollisionLayer : uint16_t {
  */
 enum class ColliderShape : uint8_t {
     Sphere = 0, ///< Esfera analítica delimitada por centro y radio métrico escalar.
-    AABB   = 1  ///< Caja delimitadora alineada a los ejes coordenados (Axis-Aligned Bounding Box).
+    AABB   = 1, ///< Caja delimitadora alineada a los ejes coordenados (Axis-Aligned Bounding Box).
+    OBB    = 2  ///< Caja delimitadora orientada arbitrariamente en SO(3) (Oriented Bounding Box).
 };
 
 /**
  * @brief [Hito 116] Componente ECS de Colisión Física (ColliderComponent).
  * 
  * Estructura POD contigua alineada a línea de caché L1D (32 bytes) del procesador IBM Espresso PPC 750CL:
- * - Soporta volúmenes Esféricos (radio + centro local) y Cajas AABB (semi-extensiones + centro local).
+ * - Soporta volúmenes Esféricos (radio + centro local), Cajas AABB (semi-extensiones + centro local)
+ *   y Cajas Orientadas OBB (semi-extensiones + orientación SO(3) + centro local).
  * - Define si el cuerpo es estático (inamovible) o cinemático móvil (controlado por el jugador).
  * - Registra telemetría de contacto del frame actual (vector normal y penetración) con CERO alocaciones de heap.
  * 
@@ -45,7 +47,8 @@ enum class ColliderShape : uint8_t {
  */
 struct alignas(32) ColliderComponent {
     Point3D localOffset{0.0f, 0.0f, 0.0f};      ///< Desplazamiento local respecto a `TransformComponent::position`.
-    Point3D halfExtents{0.5f, 0.5f, 0.5f};      ///< Semiextensiones $(\Delta x, \Delta y, \Delta z)$ cuando `shape == AABB`.
+    Point3D halfExtents{0.5f, 0.5f, 0.5f};      ///< Semiextensiones $(\Delta x, \Delta y, \Delta z)$ cuando `shape == AABB` o `OBB`.
+    Quaternion orientation{Quaternion::Identity()}; ///< Orientación en espacio de mundo (usada cuando `shape == OBB`).
     float radius{0.5f};                         ///< Radio métrico de la esfera envolvente cuando `shape == Sphere`.
 
     ColliderShape shape{ColliderShape::Sphere}; ///< Forma geométrica analítica.
@@ -103,6 +106,33 @@ struct alignas(32) ColliderComponent {
         c.localOffset = offset;
         c.halfExtents = extents;
         c.shape = ColliderShape::AABB;
+        c.isStatic = staticBody;
+        c.isSolid = true;
+        c.layer = ownLayer;
+        c.tag = debugTag;
+        return c;
+    }
+
+    /**
+     * @brief Factoría estática para construir un colisionador de caja orientada (OBB).
+     * @param extents Semiextensiones locales $(\Delta x, \Delta y, \Delta z)$ desde el centro del OBB.
+     * @param orient Cuaternión de orientación en espacio de mundo.
+     * @param offset Desplazamiento respecto al pivote de la entidad.
+     * @param staticBody true para arquitectura fija; false para cajas móviles/dinámicas.
+     * @param ownLayer Capa de colisión asignada.
+     * @param debugTag Etiqueta textual para diagnóstico.
+     */
+    static constexpr ColliderComponent MakeOBB(const Point3D& extents,
+                                               const Quaternion& orient,
+                                               const Point3D& offset,
+                                               bool staticBody,
+                                               uint16_t ownLayer,
+                                               const char* debugTag = "OBB") noexcept {
+        ColliderComponent c{};
+        c.localOffset = offset;
+        c.halfExtents = extents;
+        c.orientation = orient;
+        c.shape = ColliderShape::OBB;
         c.isStatic = staticBody;
         c.isSolid = true;
         c.layer = ownLayer;

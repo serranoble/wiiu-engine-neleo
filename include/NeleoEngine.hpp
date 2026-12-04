@@ -27,6 +27,7 @@
 #include "Core/StackString.hpp"
 #include "Core/ArenaVector.hpp"
 #include "Core/Config/EngineConfig.hpp"
+#include "Core/Config/PlatformTier.hpp"
 #include "Core/Config/CVarRegistry.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
 #include "Core/Storage/StorageManager.hpp"
@@ -35,6 +36,7 @@
 #include "Core/Time/GameClock.hpp"
 #include "Core/Events/GameplayEventBus.hpp"
 #include "Core/Math/PRNG.hpp"
+#include "Core/Math/SimdMath.hpp"
 #include "Core/Spatial/FrustumTypes.hpp"
 #include "Core/Spatial/SpatialBVH.hpp"
 
@@ -42,6 +44,8 @@
 #include "Core/ECS/Entity.hpp"
 #include "Core/ECS/ComponentPool.hpp"
 #include "Core/ECS/ECSWorld.hpp"
+#include "Core/ECS/ComponentReflection.hpp"
+#include "Core/ECS/SceneSerializer.hpp"
 
 #include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/ECS/Components/HierarchyComponent.hpp"

@@ -103,6 +103,7 @@ bool ForwardRendererGX2::Initialize() {
     GX2InitSamplerZMFilter(&m_meshNoMipSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_NONE);
     GX2InitSamplerFilterAdjust(&m_meshNoMipSampler, FALSE, GX2_TEX_MIP_PERF_MODE_DISABLE, GX2_TEX_Z_PERF_MODE_DISABLED);
     GX2InitSamplerLOD(&m_meshNoMipSampler, 0.0f, 0.0f, 0.0f);
+    ApplyTierBudget(EngineConfig::Instance().graphics.GetActiveTierProfile());
     ApplyTextureFilterMode(EngineConfig::Instance().graphics.textureFilter);
 
     GX2InitSampler(&m_cubeSampler, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_LINEAR);
@@ -303,6 +304,7 @@ void ForwardRendererGX2::BeginFrame(const Point3D& camPos, const Matrix4x4& view
 void ForwardRendererGX2::RenderSkydome(StaticMesh& skydomeMesh, GX2Texture* skyTexture) {
 #if defined(__WIIU__) || defined(__wiiu__)
     if (!skydomeMesh.IsLoaded() || !skyTexture || !m_skyShaderLoaded) return;
+    NELEO_PROFILE_SCOPE(ProfileZone::SkyboxWater);
 
     if (m_boundShaderKind != BoundShaderKind::Sky) {
         GX2SetFetchShader(&m_skyFs);
@@ -617,6 +619,7 @@ void ForwardRendererGX2::FlushRenderQueue() {
             ++opaqueCount;
         }
         if (opaqueCount >= 2u) {
+            NELEO_PROFILE_SCOPE(ProfileZone::DepthPrePass);
             BeginDepthPrePass();
             for (uint32_t i = 0u; i < opaqueCount; ++i) {
                 const RenderCommandPBR& cmd = m_renderQueue.GetSortedCommand(i);
@@ -660,6 +663,11 @@ void ForwardRendererGX2::FlushRenderQueue() {
             // Z-Buffer ya poblado en el Pre-Pass: desactivar escritura Z en pase de color para Early-Z/HiZ
             matBlock.depthWrite = false;
         }
+
+        const ProfileZone itemZone = (cmd.shadingMode >= 4u && cmd.shadingMode <= 6u)
+            ? ProfileZone::SkyboxWater
+            : ProfileZone::OpaquePBR;
+        NELEO_PROFILE_SCOPE(itemZone);
 
         if (canAutoBatch) {
             const uint32_t maxRun = (i < prePassedOpaques)
@@ -1508,11 +1516,12 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
     const bool useHdrFog = (shadingMode == 7u) && m_hdrFogPipe.loaded;
     const bool useNprProc = (shadingMode == 8u) && m_nprProcPipe.loaded;
 
-    // [OPT-457] Light-Culling por Bounding Sphere en CPU (Zero-Alloc) + seleccion O(1) por ShaderVariantKey
+    // [OPT-457 / Fase 6] Light-Culling por Bounding Sphere en CPU (Zero-Alloc) acotado por Tier activo
     uint32_t culledIdx[4]{};
+    const uint32_t maxPts = std::min<uint32_t>(4u, m_tierMaxPointLights);
     const uint32_t numPoints = useWaterGlass
         ? 0u
-        : CullPointLightsForMesh(mesh, modelMatrix, lights, culledIdx, 4u);
+        : CullPointLightsForMesh(mesh, modelMatrix, lights, culledIdx, maxPts);
     const bool hasExtraLights = (numPoints > 0u) || (lights.spotLightIntensity > 0.01f);
     const bool hasNormalMap = (material.diffuseTexture != nullptr) &&
                               (material.ubo.materialParams[1] > 0.5f) &&
@@ -1972,6 +1981,15 @@ void ForwardRendererGX2::ResetMeshSamplerDefaults() {
     ApplyMeshSamplerState();
 }
 
+void ForwardRendererGX2::ApplyTierBudget(const TierBudgetProfile& profile) noexcept {
+    m_activeQualityTier = profile.tier;
+    m_tierMaxAnisotropy = std::clamp(profile.maxAnisotropy, 1u, 16u);
+    m_tierMaxPointLights = std::clamp(profile.maxActivePointLights, 1u, LightBlockUBO::MAX_POINT_LIGHTS);
+    if (m_initialized) {
+        ApplyMeshSamplerState();
+    }
+}
+
 void ForwardRendererGX2::ApplyTextureFilterMode(TextureFilterMode mode) {
     m_activeFilterMode = mode;
     m_activeMipFilterMode = (mode == TextureFilterMode::Point)
@@ -2017,6 +2035,22 @@ void ForwardRendererGX2::ApplyMeshSamplerState() {
             minFilter = GX2_TEX_XY_FILTER_MODE_LINEAR;
             anisoRatio = GX2_TEX_ANISO_RATIO_16_TO_1;
             break;
+    }
+
+    if (m_tierMaxAnisotropy < 2u) {
+        anisoRatio = GX2_TEX_ANISO_RATIO_NONE;
+    } else if (m_tierMaxAnisotropy < 4u &&
+               (anisoRatio == GX2_TEX_ANISO_RATIO_4_TO_1 ||
+                anisoRatio == GX2_TEX_ANISO_RATIO_8_TO_1 ||
+                anisoRatio == GX2_TEX_ANISO_RATIO_16_TO_1)) {
+        anisoRatio = GX2_TEX_ANISO_RATIO_2_TO_1;
+    } else if (m_tierMaxAnisotropy < 8u &&
+               (anisoRatio == GX2_TEX_ANISO_RATIO_8_TO_1 ||
+                anisoRatio == GX2_TEX_ANISO_RATIO_16_TO_1)) {
+        anisoRatio = GX2_TEX_ANISO_RATIO_4_TO_1;
+    } else if (m_tierMaxAnisotropy < 16u &&
+               anisoRatio == GX2_TEX_ANISO_RATIO_16_TO_1) {
+        anisoRatio = GX2_TEX_ANISO_RATIO_8_TO_1;
     }
 
     GX2TexClampMode clampMode = GX2_TEX_CLAMP_MODE_WRAP;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Config/PlatformTier.hpp"
 #include "Graphics/Math3D.hpp"
 #include "Graphics/ShadowSystem.hpp"
 #include "Graphics/Mesh/StaticMesh.hpp"
@@ -38,10 +39,13 @@ public:
     ShadowMapRendererGX2& operator=(ShadowMapRendererGX2&&) = delete;
 
     bool Initialize(uint32_t resolution = DEFAULT_RESOLUTION);
+    bool InitializeForActiveTier();
+    bool ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded = false);
     void Shutdown();
 
     [[nodiscard]] bool IsReady() const noexcept { return m_initialized; }
     [[nodiscard]] uint32_t GetResolution() const noexcept { return m_resolution; }
+    [[nodiscard]] uint32_t GetActiveCascadeCount() const noexcept { return m_activeCascadeCount; }
     [[nodiscard]] const Matrix4x4& GetLightViewProj() const noexcept { return m_lightViewProj; }
 
 #if defined(__WIIU__) || defined(__wiiu__)
@@ -114,6 +118,8 @@ private:
 
     bool m_initialized{false};
     uint32_t m_resolution{DEFAULT_RESOLUTION};
+    uint32_t m_activeCascadeCount{1u};
+    uint64_t m_shadowPassStartTicks{0u};
     Matrix4x4 m_lightViewProj{};
 
 #if defined(__WIIU__) || defined(__wiiu__)

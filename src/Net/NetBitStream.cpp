@@ -7,6 +7,16 @@
 
 namespace Neleo {
 
+namespace {
+
+constexpr float SMALLEST_THREE_INV_SQRT2 = 0.7071067811865475244f;
+constexpr float SMALLEST_THREE_MIN = -SMALLEST_THREE_INV_SQRT2;
+constexpr float SMALLEST_THREE_MAX = SMALLEST_THREE_INV_SQRT2;
+constexpr float SMALLEST_THREE_RANGE = 2.0f * SMALLEST_THREE_INV_SQRT2;
+constexpr uint32_t SMALLEST_THREE_MAX_QUANT = 1023u;
+
+} // namespace
+
 bool NetAddress::ParseIPv4(std::string_view ipStr, uint16_t p, NetAddress& outAddr) noexcept {
     if (ipStr.empty()) {
         return false;
@@ -112,6 +122,54 @@ bool NetBitWriter::WriteQuantizedFloat16(float value, float minVal, float maxVal
     float normalized = std::clamp((value - minVal) / (maxVal - minVal), 0.0f, 1.0f);
     uint16_t quantized = static_cast<uint16_t>(std::round(normalized * 65535.0f));
     return WriteU16(quantized);
+}
+
+bool NetBitWriter::WriteQuaternionSmallestThree(const Quaternion& q) noexcept {
+    float comps[4]{0.0f, 0.0f, 0.0f, 1.0f};
+    const bool allFinite = std::isfinite(q.x) && std::isfinite(q.y) &&
+                           std::isfinite(q.z) && std::isfinite(q.w);
+    if (allFinite) {
+        const float lenSq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        if (lenSq > 1e-12f) {
+            const float invLen = 1.0f / std::sqrt(lenSq);
+            comps[0] = q.x * invLen;
+            comps[1] = q.y * invLen;
+            comps[2] = q.z * invLen;
+            comps[3] = q.w * invLen;
+        }
+    }
+
+    uint32_t largestIdx = 0u;
+    float maxAbs = std::abs(comps[0]);
+    for (uint32_t i = 1u; i < 4u; ++i) {
+        const float absVal = std::abs(comps[i]);
+        if (absVal > maxAbs) {
+            maxAbs = absVal;
+            largestIdx = i;
+        }
+    }
+
+    // Aprovechar q == -q para garantizar componente mayor >= 0 (el signo no necesita viajar en cable)
+    if (comps[largestIdx] < 0.0f) {
+        for (float& c : comps) {
+            c = -c;
+        }
+    }
+
+    uint32_t qVals[3]{0u, 0u, 0u};
+    size_t outIdx = 0u;
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        if (i == largestIdx) {
+            continue;
+        }
+        const float clamped = std::clamp(comps[i], SMALLEST_THREE_MIN, SMALLEST_THREE_MAX);
+        const float normalized = (clamped - SMALLEST_THREE_MIN) / SMALLEST_THREE_RANGE;
+        const long rounded = std::lround(normalized * static_cast<float>(SMALLEST_THREE_MAX_QUANT));
+        qVals[outIdx++] = static_cast<uint32_t>(std::clamp<long>(rounded, 0L, 1023L));
+    }
+
+    const uint32_t packed = (largestIdx << 30) | (qVals[0] << 20) | (qVals[1] << 10) | qVals[2];
+    return WriteU32(packed);
 }
 
 bool NetBitWriter::WriteBytes(const uint8_t* data, size_t length) noexcept {
@@ -225,6 +283,45 @@ bool NetBitReader::ReadQuantizedFloat16(float minVal, float maxVal, float& outVa
     }
     const float normalized = static_cast<float>(q) / 65535.0f;
     outValue = minVal + normalized * (maxVal - minVal);
+    return true;
+}
+
+bool NetBitReader::ReadQuaternionSmallestThree(Quaternion& outQ) noexcept {
+    uint32_t packed = 0u;
+    if (!ReadU32(packed)) {
+        return false;
+    }
+
+    const uint32_t largestIdx = (packed >> 30) & 0x3u;
+    const uint32_t qVals[3]{
+        (packed >> 20) & 0x3FFu,
+        (packed >> 10) & 0x3FFu,
+        packed & 0x3FFu
+    };
+
+    float comps[4]{0.0f, 0.0f, 0.0f, 0.0f};
+    float sumSq = 0.0f;
+    size_t inIdx = 0u;
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        if (i == largestIdx) {
+            continue;
+        }
+        const float t = static_cast<float>(qVals[inIdx++]) / static_cast<float>(SMALLEST_THREE_MAX_QUANT);
+        const float val = SMALLEST_THREE_MIN + t * SMALLEST_THREE_RANGE;
+        comps[i] = val;
+        sumSq += val * val;
+    }
+
+    const float remSq = (sumSq < 1.0f) ? (1.0f - sumSq) : 0.0f;
+    comps[largestIdx] = std::sqrt(remSq);
+
+    const float lenSq = comps[0] * comps[0] + comps[1] * comps[1] + comps[2] * comps[2] + comps[3] * comps[3];
+    if (lenSq <= 1e-12f || !std::isfinite(lenSq)) {
+        outQ = Quaternion::Identity();
+        return true;
+    }
+    const float invLen = 1.0f / std::sqrt(lenSq);
+    outQ = Quaternion{comps[0] * invLen, comps[1] * invLen, comps[2] * invLen, comps[3] * invLen};
     return true;
 }
 

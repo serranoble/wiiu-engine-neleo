@@ -2,17 +2,21 @@
 #include "Scene/SceneManager.hpp"
 #include "Graphics/Render2D.hpp"
 #include "Graphics/Color.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
 #include "Core/StackString.hpp"
 
 namespace Neleo {
 
 void HUDOverlay::Render(const InputManager& input, float fps) {
+    NELEO_PROFILE_SCOPE(ProfileZone::Render2D);
+
     ColorRGBA borderColor = (input.GetFlashTimer() > 0.0f || input.IsButtonHeld())
                             ? ColorRGBA{0, 255, 120, 255}
                             : ColorRGBA{0, 200, 240, 255};
 
-    Render2D::DrawBox(30, 30, 740, 140, ColorRGBA{10, 20, 35, 230}, borderColor);
+    Render2D::DrawBox(30, 30, 740, 168, ColorRGBA{10, 20, 35, 230}, borderColor);
 
     ColorRGBA ledColor = (input.GetFlashTimer() > 0.0f || input.IsButtonHeld())
                          ? ColorRGBA{0, 255, 120, 255}
@@ -35,6 +39,19 @@ void HUDOverlay::Render(const InputManager& input, float fps) {
     Render2D::DrawPixelString(lastStr.string_view(), 340, 84, 2, ColorRGBA::White());
 
     Render2D::DrawPixelString(NELEO_LOC("hud.touch_hint"), 50, 114, 2, ColorRGBA{180, 180, 180, 255});
+
+    const auto& prof = EngineProfiler::Instance();
+    const uint32_t tierIdx = static_cast<uint32_t>(EngineConfig::Instance().graphics.qualityTier);
+    StackString<128> passStr;
+    passStr.Format("T%u SHD:%.2f Z:%.2f PBR:%.2f SKY:%.2f HDR:%.2f 2D:%.2f",
+                   tierIdx,
+                   static_cast<double>(prof.GetSmoothedUs(ProfileZone::ShadowPass) * 0.001f),
+                   static_cast<double>(prof.GetSmoothedUs(ProfileZone::DepthPrePass) * 0.001f),
+                   static_cast<double>(prof.GetSmoothedUs(ProfileZone::OpaquePBR) * 0.001f),
+                   static_cast<double>(prof.GetSmoothedUs(ProfileZone::SkyboxWater) * 0.001f),
+                   static_cast<double>(prof.GetSmoothedUs(ProfileZone::PostFX) * 0.001f),
+                   static_cast<double>(prof.GetSmoothedUs(ProfileZone::Render2D) * 0.001f));
+    Render2D::DrawPixelString(passStr.string_view(), 50, 142, 2, ColorRGBA{140, 240, 200, 255});
 }
 
 } // namespace Neleo

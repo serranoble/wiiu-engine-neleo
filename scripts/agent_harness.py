@@ -163,6 +163,14 @@ def check_gl_invariants() -> list[str]:
     if fwd_gl.exists() and "(shadingMode == 6u) ? false : mat.backfaceCull" not in ftext:
         issues.append("src/Graphics/GL/ForwardRendererGL.cpp: skybox mode 6u must disable backface culling")
 
+    if fwd_gl.exists():
+        inv_count = ftext.count("invariant gl_Position;")
+        if inv_count < 3:
+            issues.append(f"src/Graphics/GL/ForwardRendererGL.cpp: expected >=3 'invariant gl_Position;' qualifiers (found {inv_count})")
+        depth_vs_match = re.search(r'kDepthVS\s*=\s*R"\((.*?)\)"', ftext, re.DOTALL)
+        if not depth_vs_match or "uModel" not in depth_vs_match.group(1) or "uViewProj" not in depth_vs_match.group(1):
+            issues.append("src/Graphics/GL/ForwardRendererGL.cpp: kDepthVS must match kMeshVS uModel/uViewProj order for Z-prepass invariance")
+
     water_qa_cpp = ROOT / "src" / "Scene" / "SceneQA_EnvironmentWater.cpp"
     if water_qa_cpp.exists():
         wtext = water_qa_cpp.read_text(encoding="utf-8", errors="replace")

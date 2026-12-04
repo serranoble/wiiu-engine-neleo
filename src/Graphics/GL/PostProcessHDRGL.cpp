@@ -1,6 +1,8 @@
 #include "Graphics/PostProcessHDRGX2.hpp"
 #include "Graphics/GL/GLFunctions.hpp"
 #include "Core/AssetManager.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -122,6 +124,24 @@ GL::GLuint CompilePostShader(GL::GLenum type, const char* src) noexcept {
 }
 
 } // namespace
+
+bool PostProcessHDRGX2::InitializeForActiveTier() {
+    return ApplyTierBudget(EngineConfig::Instance().graphics.GetActiveTierProfile(), true);
+}
+
+bool PostProcessHDRGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded) {
+    const uint32_t targetW = std::clamp(profile.hdrRenderWidth, 64u, 1920u);
+    const uint32_t targetH = std::clamp(profile.hdrRenderHeight, 64u, 1080u);
+    if (!m_initialized && !initializeIfNeeded) {
+        m_width = targetW;
+        m_height = targetH;
+        return true;
+    }
+    if (m_initialized && m_width == targetW && m_height == targetH) {
+        return true;
+    }
+    return Initialize(targetW, targetH);
+}
 
 bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height) {
     if (m_initialized && m_width == width && m_height == height) {

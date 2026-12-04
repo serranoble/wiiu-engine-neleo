@@ -1,6 +1,9 @@
 #include "Graphics/ShadowMapRendererGX2.hpp"
 #include "Graphics/GL/GLFunctions.hpp"
 #include "Graphics/Mesh/MeshBinaryFormat.hpp"
+#include "Core/Config/EngineConfig.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
+#include "Platform/PlatformClock.hpp"
 #include <algorithm>
 #include <cstddef>
 
@@ -45,6 +48,23 @@ GLuint CompileShadowShader(GLenum type, const char* src) noexcept {
 ShadowMapRendererGX2& ShadowMapRendererGX2::Instance() noexcept {
     static ShadowMapRendererGX2 s_instance;
     return s_instance;
+}
+
+bool ShadowMapRendererGX2::InitializeForActiveTier() {
+    return ApplyTierBudget(EngineConfig::Instance().graphics.GetActiveTierProfile(), true);
+}
+
+bool ShadowMapRendererGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded) {
+    m_activeCascadeCount = std::clamp(profile.csmCascadeCount, 1u, ShadowSystem::MAX_CASCADES);
+    const uint32_t targetRes = std::clamp(profile.shadowMapResolution, 256u, 2048u);
+    if (!m_initialized && !initializeIfNeeded) {
+        m_resolution = targetRes;
+        return true;
+    }
+    if (m_initialized && m_resolution == targetRes) {
+        return true;
+    }
+    return Initialize(targetRes);
 }
 
 bool ShadowMapRendererGX2::InitDepthShader() {
@@ -196,6 +216,7 @@ void ShadowMapRendererGX2::Shutdown() {
     m_shadowTexture = GX2Texture{};
     m_hasSavedViewport = false;
     m_inShadowPass = false;
+    m_shadowPassStartTicks = 0u;
     m_initialized = false;
 }
 
@@ -241,6 +262,7 @@ bool ShadowMapRendererGX2::BeginShadowPass(const Matrix4x4& lightViewProj,
     }
 
     gl.UseProgram(m_depthProgram);
+    m_shadowPassStartTicks = PlatformClock::GetPerformanceCounter();
     return true;
 }
 
@@ -305,6 +327,12 @@ void ShadowMapRendererGX2::EndShadowPass(void* contextState,
         gl.Viewport(0, 0,
                     static_cast<GLsizei>(std::max(1u, restoreWidth)),
                     static_cast<GLsizei>(std::max(1u, restoreHeight)));
+    }
+    if (m_shadowPassStartTicks != 0u) {
+        const uint64_t endTicks = PlatformClock::GetPerformanceCounter();
+        const uint64_t delta = (endTicks >= m_shadowPassStartTicks) ? (endTicks - m_shadowPassStartTicks) : 0u;
+        EngineProfiler::Instance().AddZoneTicks(ProfileZone::ShadowPass, delta);
+        m_shadowPassStartTicks = 0u;
     }
 }
 

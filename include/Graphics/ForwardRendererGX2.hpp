@@ -140,6 +140,12 @@ public:
     // Restaura el sampler de mallas a la configuración global del motor (Wrap + EngineConfig)
     void ResetMeshSamplerDefaults();
 
+    // [Fase 6 - Jason Gregory Cap. 10/11] Aplica presupuestos de silicio por Tier (anisotropía y luces activas)
+    void ApplyTierBudget(const TierBudgetProfile& profile) noexcept;
+    [[nodiscard]] QualityTier GetActiveQualityTier() const noexcept { return m_activeQualityTier; }
+    [[nodiscard]] uint32_t GetEffectiveMaxAnisotropy() const noexcept { return m_tierMaxAnisotropy; }
+    [[nodiscard]] uint32_t GetEffectiveMaxPointLights() const noexcept { return m_tierMaxPointLights; }
+
     // Libera recursos asignados en MemoryManager
     void Shutdown();
 
@@ -324,6 +330,9 @@ private:
     void ApplyMeshSamplerState();
 
     bool m_initialized{false};
+    QualityTier m_activeQualityTier{PlatformCapabilities::GetNativeDefaultTier()};
+    uint32_t m_tierMaxAnisotropy{PlatformCapabilities::GetProfile(PlatformCapabilities::GetNativeDefaultTier()).maxAnisotropy};
+    uint32_t m_tierMaxPointLights{PlatformCapabilities::GetProfile(PlatformCapabilities::GetNativeDefaultTier()).maxActivePointLights};
     TextureFilterMode m_activeFilterMode{TextureFilterMode::Aniso4x};
     TextureWrapMode m_activeWrapMode{TextureWrapMode::Wrap};
     TextureMipFilterMode m_activeMipFilterMode{TextureMipFilterMode::Linear};

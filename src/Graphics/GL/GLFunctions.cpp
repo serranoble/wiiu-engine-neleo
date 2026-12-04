@@ -78,6 +78,8 @@ bool LoadFunctions() noexcept {
     ok = LoadProc(g_gl.ReadBuffer, "glReadBuffer") && ok;
     ok = LoadProc(g_gl.ColorMask, "glColorMask") && ok;
     ok = LoadProc(g_gl.GetIntegerv, "glGetIntegerv") && ok;
+    (void)LoadProc(g_gl.GetFloatv, "glGetFloatv");
+    (void)LoadProc(g_gl.GetError, "glGetError");
     ok = LoadProc(g_gl.DrawArrays, "glDrawArrays") && ok;
     ok = LoadProc(g_gl.DrawElements, "glDrawElements") && ok;
     ok = LoadProc(g_gl.DrawElementsInstanced, "glDrawElementsInstanced") && ok;

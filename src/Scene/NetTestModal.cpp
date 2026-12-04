@@ -7,6 +7,7 @@
 #include "Audio/AudioManager.hpp"
 #include "Graphics/Render2D.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -65,6 +66,7 @@ void NetTestModal::OnAttach() {
     m_session.SetUdpCallback(&NetTestModal::OnUdpPacketStatic, this);
     m_session.SetTcpCallback(&NetTestModal::OnTcpMessageStatic, this);
     RefreshButtonLabels();
+    RunCompactAndPredictionProbe(nullptr);
 }
 
 void NetTestModal::OnDetach() {
@@ -98,6 +100,7 @@ void NetTestModal::HandleUdpPacket(const NetPacketHeader& header, const uint8_t*
             m_hasRemoteSnapshot = true;
             m_snapshotsRx++;
             m_interpolator.PushSnapshot(snap);
+            RunCompactAndPredictionProbe(&snap);
         }
     }
 }
@@ -112,6 +115,74 @@ void NetTestModal::HandleTcpMessage(const uint8_t* payload, size_t payloadSize) 
     m_lastTcpMessage[copyLen] = '\0';
 }
 
+void NetTestModal::StepPredictedEntity(NetPredictedState& state,
+                                       const NetInputCommand& input,
+                                       void* /*userData*/) noexcept {
+    state.velocity.x = input.moveX * 2.5f;
+    state.velocity.z = input.moveZ * 2.5f;
+    state.position.x += state.velocity.x * input.dtSec;
+    state.position.z += state.velocity.z * input.dtSec;
+}
+
+void NetTestModal::RunCompactAndPredictionProbe(const NetTransformSnapshot* remoteSnap) noexcept {
+    NetTransformSnapshot src{};
+    if (remoteSnap != nullptr) {
+        src = *remoteSnap;
+    } else {
+        const float angle = static_cast<float>(m_localClockSec) * 0.9f;
+        src.netId = 1001u;
+        src.tick = static_cast<uint16_t>(m_predTick + 1u);
+        src.timestampSec = m_localClockSec;
+        src.position = Point3D{std::cos(angle) * 2.0f, 0.5f, std::sin(angle) * 2.0f};
+        src.rotation = Quaternion::FromAxisAngle(Point3D{0.0f, 1.0f, 0.0f}, angle);
+        src.velocity = Point3D{-std::sin(angle) * 1.8f, 0.0f, std::cos(angle) * 1.8f};
+    }
+
+    uint8_t wire[32]{};
+    NetBitWriter writer(wire, sizeof(wire));
+    bool compactOk = SerializeSnapshotCompact(writer, src) &&
+                     (writer.GetBytesWritten() == NetSnapshotQuantization::COMPACT_WIRE_BYTES);
+    NetTransformSnapshot decoded{};
+    if (compactOk) {
+        NetBitReader reader(writer.GetData(), writer.GetBytesWritten());
+        compactOk = DeserializeSnapshotCompact(reader, decoded);
+    }
+    if (compactOk) {
+        const float dot = std::clamp(std::abs(Quaternion::Dot(src.rotation.Normalized(), decoded.rotation.Normalized())),
+                                     0.0f, 1.0f);
+        const float angRad = 2.0f * std::acos(dot);
+        m_compactAngleErrMrad = angRad * 1000.0f;
+    }
+    m_compactProbeOk = compactOk;
+
+    // Ejecutar sonda determinista en ClientPredictionBuffer<64> (0 heap)
+    constexpr float kStepDt = 1.0f / 60.0f;
+    m_predictionBuffer.Reset();
+    NetPredictedState simState{};
+    simState.position = src.position;
+    simState.velocity = src.velocity;
+
+    const uint16_t baseTick = src.tick;
+    NetInputCommand cmd0{static_cast<uint16_t>(baseTick + 1u), 0.35f, -0.25f, 1u, kStepDt};
+    StepPredictedEntity(simState, cmd0, nullptr);
+    (void)m_predictionBuffer.Record(cmd0, simState);
+
+    NetInputCommand cmd1{static_cast<uint16_t>(baseTick + 2u), 0.35f, -0.25f, 1u, kStepDt};
+    StepPredictedEntity(simState, cmd1, nullptr);
+    (void)m_predictionBuffer.Record(cmd1, simState);
+
+    NetPredictedState authState{};
+    authState.position = src.position;
+    authState.velocity = src.velocity;
+    const NetReconcileResult rec = m_predictionBuffer.ReconcileWithAuthority(
+        cmd0.tick, authState, &NetTestModal::StepPredictedEntity, nullptr, simState, 0.0001f);
+
+    m_predTick = cmd1.tick;
+    m_predState = simState;
+    m_predReplayedCount = rec.replayedCount;
+    m_predProbeValid = true;
+}
+
 void NetTestModal::RefreshButtonLabels() {
     char buf[96];
     std::snprintf(buf, sizeof(buf), NELEO_LOC_CSTR("net.btn.edit_ip"), m_serverIp);
@@ -122,8 +193,8 @@ void NetTestModal::RefreshButtonLabels() {
     m_btnConnect.SetLabel(active ? NELEO_LOC("net.btn.disconnect") : NELEO_LOC("net.btn.connect"));
 }
 
-void NetTestModal::SetFeedback(const char* msg, ColorRGBA color, float durationSec) noexcept {
-    m_feedbackText = msg;
+void NetTestModal::SetFeedback(const char* locKey, ColorRGBA color, float durationSec) noexcept {
+    m_feedbackKey = locKey;
     m_feedbackColor = color;
     m_feedbackTimer = durationSec;
 }
@@ -145,12 +216,12 @@ void NetTestModal::OpenIpKeyboard() {
             (void)cfg.SaveToFile();
 
             RefreshButtonLabels();
-            SetFeedback(NELEO_LOC_CSTR("net.fb.ip_saved"), ColorRGBA::Green());
+            SetFeedback("net.fb.ip_saved", ColorRGBA::Green());
         } else {
-            SetFeedback(NELEO_LOC_CSTR("net.fb.ip_invalid"), ColorRGBA::Red(), 3.5f);
+            SetFeedback("net.fb.ip_invalid", ColorRGBA::Red(), 3.5f);
         }
     } else {
-        SetFeedback(NELEO_LOC_CSTR("net.fb.kb_cancelled"), ColorRGBA::Yellow(), 1.8f);
+        SetFeedback("net.fb.kb_cancelled", ColorRGBA::Yellow(), 1.8f);
     }
 }
 
@@ -159,7 +230,7 @@ void NetTestModal::SetLoopbackIp() {
     std::strncpy(m_serverIp, "127.0.0.1", sizeof(m_serverIp) - 1);
     m_serverIp[sizeof(m_serverIp) - 1] = '\0';
     RefreshButtonLabels();
-    SetFeedback(NELEO_LOC_CSTR("net.fb.loopback"), ColorRGBA::Cyan());
+    SetFeedback("net.fb.loopback", ColorRGBA::Cyan());
 }
 
 void NetTestModal::ToggleConnection() {
@@ -172,7 +243,7 @@ void NetTestModal::ToggleConnection() {
         m_hasServerTimeSync = false;
         m_interpolator.Reset();
         RefreshButtonLabels();
-        SetFeedback(NELEO_LOC_CSTR("net.fb.disconnected"), ColorRGBA::Yellow());
+        SetFeedback("net.fb.disconnected", ColorRGBA::Yellow());
         return;
     }
 
@@ -180,7 +251,7 @@ void NetTestModal::ToggleConnection() {
     NetAddress tcpAddr{};
     if (!NetAddress::ParseIPv4(m_serverIp, m_udpPort, udpAddr) || !udpAddr.IsValid() ||
         !NetAddress::ParseIPv4(m_serverIp, m_tcpPort, tcpAddr) || !tcpAddr.IsValid()) {
-        SetFeedback(NELEO_LOC_CSTR("net.fb.ip_invalid_conn"), ColorRGBA::Red(), 3.0f);
+        SetFeedback("net.fb.ip_invalid_conn", ColorRGBA::Red(), 3.0f);
         return;
     }
 
@@ -193,16 +264,16 @@ void NetTestModal::ToggleConnection() {
 
     if (m_session.Connect(udpAddr, tcpAddr, 0u)) {
         RefreshButtonLabels();
-        SetFeedback(NELEO_LOC_CSTR("net.fb.connecting"), ColorRGBA::Cyan());
+        SetFeedback("net.fb.connecting", ColorRGBA::Cyan());
     } else {
-        SetFeedback(NELEO_LOC_CSTR("net.fb.socket_err"), ColorRGBA::Red(), 3.0f);
+        SetFeedback("net.fb.socket_err", ColorRGBA::Red(), 3.0f);
     }
 }
 
 void NetTestModal::SendTcpPing() {
     AudioManager::Instance().PlayClick();
     if (!m_session.IsTcpConnected()) {
-        SetFeedback(NELEO_LOC_CSTR("net.fb.tcp_not_conn"), ColorRGBA::Red());
+        SetFeedback("net.fb.tcp_not_conn", ColorRGBA::Red());
         return;
     }
     char msg[48];
@@ -210,17 +281,18 @@ void NetTestModal::SendTcpPing() {
     if (n > 0) {
         const size_t len = std::min<size_t>(static_cast<size_t>(n), sizeof(msg) - 1u);
         if (m_session.SendTcpText(std::string_view(msg, len)) == NetResult::Ok) {
-            SetFeedback(NELEO_LOC_CSTR("net.fb.tcp_sent"), ColorRGBA::Green(), 1.5f);
+            SetFeedback("net.fb.tcp_sent", ColorRGBA::Green(), 1.5f);
         } else {
-            SetFeedback(NELEO_LOC_CSTR("net.fb.tcp_err"), ColorRGBA::Red());
+            SetFeedback("net.fb.tcp_err", ColorRGBA::Red());
         }
     }
 }
 
 void NetTestModal::SendUdpCommand() {
     AudioManager::Instance().PlayClick();
+    RunCompactAndPredictionProbe(m_hasRemoteSnapshot ? &m_lastRawSnapshot : nullptr);
     if (!m_session.IsUdpOpen()) {
-        SetFeedback(NELEO_LOC_CSTR("net.fb.udp_closed"), ColorRGBA::Red());
+        SetFeedback("net.fb.udp_closed", ColorRGBA::Red());
         return;
     }
     uint8_t payload[12]{};
@@ -229,9 +301,9 @@ void NetTestModal::SendUdpCommand() {
     (void)writer.WriteFloat(static_cast<float>(m_localClockSec));
     if (m_session.SendUdpPacket(NetMessageType::InputCommand, writer.GetData(), writer.GetBytesWritten(),
                                 static_cast<uint16_t>(m_udpCmdCounter & 0xFFFFu)) == NetResult::Ok) {
-        SetFeedback(NELEO_LOC_CSTR("net.fb.udp_sent"), ColorRGBA::Orange(), 1.5f);
+        SetFeedback("net.fb.udp_sent", ColorRGBA::Orange(), 1.5f);
     } else {
-        SetFeedback(NELEO_LOC_CSTR("net.fb.udp_err"), ColorRGBA::Red());
+        SetFeedback("net.fb.udp_err", ColorRGBA::Red());
     }
 }
 
@@ -246,9 +318,9 @@ void NetTestModal::Update(float dt) {
     if (m_session.GetState() != prevState) {
         RefreshButtonLabels();
         if (m_session.GetState() == NetSessionState::Connected) {
-            SetFeedback(NELEO_LOC_CSTR("net.fb.udp_active"), ColorRGBA::Green());
+            SetFeedback("net.fb.udp_active", ColorRGBA::Green());
         } else if (m_session.GetState() == NetSessionState::TimedOut) {
-            SetFeedback(NELEO_LOC_CSTR("net.fb.timeout"), ColorRGBA::Red(), 3.5f);
+            SetFeedback("net.fb.timeout", ColorRGBA::Red(), 3.5f);
         }
     }
 
@@ -380,12 +452,18 @@ void NetTestModal::Render() {
         std::snprintf(line, sizeof(line), NELEO_LOC_CSTR("net.entity_pos"),
                       m_lastRawSnapshot.position.x, m_lastRawSnapshot.position.y, m_lastRawSnapshot.position.z,
                       static_cast<unsigned>(m_lastRawSnapshot.tick));
-        Render2D::DrawPixelString(line, 142, 536, 2, ColorRGBA{130, 255, 190, 255});
+        Render2D::DrawPixelString(line, 142, 530, 2, ColorRGBA{130, 255, 190, 255});
     } else {
-        Render2D::DrawPixelString(NELEO_LOC("net.entity_wait"), 142, 536, 2, ColorRGBA{140, 160, 185, 255});
+        Render2D::DrawPixelString(NELEO_LOC("net.entity_wait"), 142, 530, 2, ColorRGBA{140, 160, 185, 255});
     }
 
-    Render2D::DrawPixelString("SERVER PC: python tools/net_test_server.py", 142, 566, 1, ColorRGBA{145, 185, 220, 255});
+    std::snprintf(line, sizeof(line), NELEO_LOC_CSTR("net.compact.line"),
+                  static_cast<double>(m_compactAngleErrMrad),
+                  m_compactProbeOk && m_predProbeValid ? "OK" : "WAIT",
+                  static_cast<unsigned>(m_predReplayedCount));
+    Render2D::DrawPixelString(line, 142, 558, 1, ColorRGBA{125, 235, 255, 255});
+
+    Render2D::DrawPixelString("SERVER PC: python tools/net_test_server.py", 142, 574, 1, ColorRGBA{145, 185, 220, 255});
 
     // 5. Panel Derecho: Mini-Radar 2D de Replicación + Interpolación (Vista X/Z)
     constexpr int radarX = 790;
@@ -420,11 +498,19 @@ void NetTestModal::Render() {
             Render2D::DrawBox(smPx - 6, smPy - 6, 12, 12, ColorRGBA::Cyan(), ColorRGBA::Yellow());
         }
     }
+    if (m_predProbeValid) {
+        constexpr float scale = 28.0f;
+        constexpr float maxOffX = static_cast<float>(radarW / 2 - 14);
+        constexpr float maxOffY = static_cast<float>(radarH / 2 - 28);
+        const int prPx = cx + static_cast<int>(std::clamp(m_predState.position.x * scale, -maxOffX, maxOffX));
+        const int prPy = cy + static_cast<int>(std::clamp(m_predState.position.z * scale, -maxOffY, maxOffY));
+        Render2D::DrawBox(prPx - 4, prPy - 4, 8, 8, ColorRGBA::Green(), ColorRGBA::White());
+    }
 
     // 6. Banner de feedback inferior
-    if (m_feedbackTimer > 0.0f && m_feedbackText) {
+    if (m_feedbackTimer > 0.0f && m_feedbackKey) {
         Render2D::DrawBox(125, 610, 1030, 40, ColorRGBA{12, 20, 34, 245}, m_feedbackColor);
-        Render2D::DrawPixelString(m_feedbackText, 145, 622, 2, m_feedbackColor);
+        Render2D::DrawPixelString(LocalizationManager::Instance().Get(m_feedbackKey), 145, 622, 2, m_feedbackColor);
     }
 
     Render2D::End();

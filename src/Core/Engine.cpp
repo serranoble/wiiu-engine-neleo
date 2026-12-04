@@ -12,6 +12,7 @@
 #include "Audio/AudioEngine3D.hpp"
 #include "Core/MemoryManager.hpp"
 #include "Core/ResourceMonitor.hpp"
+#include "Core/Diagnostics/EngineProfiler.hpp"
 #include "Graphics/ForwardRendererGX2.hpp"
 #include "Graphics/ShadowMapRendererGX2.hpp"
 #include "Graphics/Render2DGX2.hpp"
@@ -198,6 +199,7 @@ bool Engine::Init(std::unique_ptr<IScene> initialScene) {
     VirtualFileSystem::Instance().Initialize();
     LocalizationManager::Instance().Initialize(LocalizationManager::DEFAULT_FALLBACK_LANG);
     CVarRegistry::Instance().RegisterDefaultEngineCVars();
+    CVarRegistry::Instance().BindEngineConfig(EngineConfig::Instance());
     ApplicationLifecycle::Instance().Initialize();
 
     // [Hito 124 - Jason Gregory Cap. 5.3] Suscripción pasiva de subsistemas a EngineConfig (DIP desacoplado)
@@ -229,8 +231,11 @@ bool Engine::Init(std::unique_ptr<IScene> initialScene) {
             // 3. Sincronizar OSD Telemetría
             ResourceMonitor::Instance().SetVisible(cfg.graphics.showOSDTelemetry);
 
-            // 4. Sincronizar Filtrado de Texturas en Silicio GX2
+            // 4. Sincronizar Filtrado de Texturas y Presupuestos Tier en Renderers (GX2/GL)
+            const TierBudgetProfile tierProfile = cfg.graphics.GetActiveTierProfile();
+            ForwardRendererGX2::Instance().ApplyTierBudget(tierProfile);
             ForwardRendererGX2::Instance().SetTextureFilterMode(cfg.graphics.textureFilter);
+            (void)ShadowMapRendererGX2::Instance().ApplyTierBudget(tierProfile, false);
         }, this);
     }
 
@@ -289,6 +294,7 @@ void Engine::Run() {
             continue;
         }
 
+        EngineProfiler::Instance().BeginFrame();
         ResourceMonitor::Instance().BeginFrame();
 
         Update(smoothedDt);
@@ -309,7 +315,10 @@ void Engine::Update(float dt) {
     }
     ResourceMonitor::Instance().Update(dt);
     AudioManager::Instance().UpdateStreaming();
-    SceneManager::Instance().Update(dt);
+    {
+        NELEO_PROFILE_SCOPE(ProfileZone::FrameUpdate);
+        SceneManager::Instance().Update(dt);
+    }
 }
 
 void Engine::Render() {
@@ -359,6 +368,7 @@ void Engine::Shutdown() {
     InputManager::Instance().SetActionSoundCallback(nullptr, nullptr);
     KinematicCharacterSystem::SetFootstepCallback(nullptr, nullptr);
     RumbleManager::Instance().Shutdown(); // [AUDITORÍA SILICIO]: Apagado inmediato y seguro de hápticos
+    CVarRegistry::Instance().UnbindEngineConfig();
     if (s_engineConfigObserverId != 0) {
         EngineConfig::Instance().UnregisterChangeCallback(s_engineConfigObserverId);
         s_engineConfigObserverId = 0;
