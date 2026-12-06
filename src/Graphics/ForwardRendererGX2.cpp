@@ -299,6 +299,15 @@ void ForwardRendererGX2::BeginFrame(const Point3D& camPos, const Matrix4x4& view
     m_instancedDrawCalls = 0;
     m_instancedCount = 0;
     m_shadowMode = 0u;
+    ClearActiveSHProbe();
+}
+
+void ForwardRendererGX2::SetActiveSHProbe(const SHProbeUniformBlock& block) noexcept {
+    m_activeShProbe = block;
+}
+
+void ForwardRendererGX2::ClearActiveSHProbe() noexcept {
+    std::memset(&m_activeShProbe, 0, sizeof(m_activeShProbe));
 }
 
 void ForwardRendererGX2::RenderSkydome(StaticMesh& skydomeMesh, GX2Texture* skyTexture) {
@@ -1582,7 +1591,7 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
     std::memcpy(&vsUniforms[32], m_shadowLightVP.m, 16 * sizeof(float));
     GX2SetVertexUniformReg(0, 48, vsUniforms);
 
-    alignas(256) float psData[72]{};
+    alignas(256) float psData[104]{};
     // [0] camPos + shadingMode
     psData[0] = m_camPos.x; psData[1] = m_camPos.y; psData[2] = m_camPos.z; psData[3] = static_cast<float>(shadingMode);
     // [1] dirLightDir + elapsedTime (para olas de agua y efectos temporales)
@@ -1607,19 +1616,28 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
     psData[22] = static_cast<float>(numPoints);
     psData[23] = lights.spotLightIntensity;
 
+    auto copySHProbe = [&](uint32_t dstFloatOffset) noexcept {
+        std::memcpy(&psData[dstFloatOffset], &m_activeShProbe, 28u * sizeof(float));
+    };
+
     const bool isDirOnlyVariant = useVariant &&
         (chosenVariant == PBRVariantIndex::DirOnly || chosenVariant == PBRVariantIndex::DirBump);
     const bool isShadowDirVariant = useVariant && (chosenVariant == PBRVariantIndex::ShadowDir);
-    if (useWaterGlass || isDirOnlyVariant) {
-        // Ruta rapida 24 floats: water_glass_gx2 o variantes direccionales (pbr_dir / pbr_dir_bump)
+    if (useWaterGlass) {
+        // Ruta rapida 24 floats: water_glass_gx2 (sin bloque SH)
         GX2SetPixelUniformReg(0, 24, psData);
+    } else if (isDirOnlyVariant) {
+        // Ruta rapida 52 floats: variantes direccionales + 28 floats SH L2 (uPsData[6..12])
+        copySHProbe(24u);
+        GX2SetPixelUniformReg(0, 52, psData);
     } else if (isShadowDirVariant) {
-        // [OPT-467] Ruta rapida 28 floats: pbr_shadow_dir_gx2 (uPsData[6] = shadowParams, 16 PS_GPR)
+        // [OPT-467 + OPT-482] Ruta rapida 56 floats: pbr_shadow_dir_gx2 (shadow + SH L2 en uPsData[7..13])
         psData[24] = shadowActive ? static_cast<float>(m_shadowMode) : 0.0f;
         psData[25] = m_shadowDepthBias;
         psData[26] = m_shadowTexelSize;
         psData[27] = m_shadowMinLit;
-        GX2SetPixelUniformReg(0, 28, psData);
+        copySHProbe(28u);
+        GX2SetPixelUniformReg(0, 56, psData);
     } else {
         // [6..13] pointLights compactadas tras Light-Culling por Bounding Sphere
         for (uint32_t i = 0u; i < numPoints; ++i) {
@@ -1640,14 +1658,20 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
             // Ruta rapida 56 floats: hdr_fog_gx2 (uPsData[14], sin Spot ni Shadow)
             GX2SetPixelUniformReg(0, 56, psData);
         } else if (useVariant && chosenVariant != PBRVariantIndex::Shadow) {
-            GX2SetPixelUniformReg(0, 68, psData);
+            copySHProbe(68u);
+            GX2SetPixelUniformReg(0, 96, psData);
         } else {
             // [17] shadowParams (shadowMode, depthBias, texelSize, minLitFactor)
             psData[68] = shadowActive ? static_cast<float>(m_shadowMode) : 0.0f;
             psData[69] = m_shadowDepthBias;
             psData[70] = m_shadowTexelSize;
             psData[71] = m_shadowMinLit;
-            GX2SetPixelUniformReg(0, 72, psData);
+            if (useVariant) {
+                copySHProbe(72u);
+                GX2SetPixelUniformReg(0, 100, psData);
+            } else {
+                GX2SetPixelUniformReg(0, 72, psData);
+            }
         }
     }
 
@@ -1740,7 +1764,7 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
 
     const GX2Texture* activeDiffuseTex = diffuseTexture ? diffuseTexture : (m_defaultTexCreated ? &m_defaultNeutralTex : nullptr);
     if (pbrPath) {
-        alignas(256) float psData[24]{};
+        alignas(256) float psData[52]{};
         psData[0] = m_camPos.x; psData[1] = m_camPos.y; psData[2] = m_camPos.z; psData[3] = 0.0f;
         psData[4] = lights.dirLightDir[0]; psData[5] = lights.dirLightDir[1]; psData[6] = lights.dirLightDir[2]; psData[7] = m_shaderTime;
         psData[8] = lights.dirLightColor[0]; psData[9] = lights.dirLightColor[1]; psData[10] = lights.dirLightColor[2]; psData[11] = lights.dirLightColor[3];
@@ -1756,7 +1780,8 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
         psData[21] = material ? material->ubo.pbrParams[1] : 0.0f;
         psData[22] = 0.0f;
         psData[23] = 0.0f;
-        GX2SetPixelUniformReg(0, 24, psData);
+        std::memcpy(&psData[24], &m_activeShProbe, 28u * sizeof(float));
+        GX2SetPixelUniformReg(0, 52, psData);
 
         if (m_pbrInstDiffuseSlot >= 0 && activeDiffuseTex) {
             BindMeshTextureAndSampler(activeDiffuseTex, static_cast<uint32_t>(m_pbrInstDiffuseSlot));

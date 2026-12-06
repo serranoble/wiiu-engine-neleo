@@ -1,9 +1,11 @@
 #pragma once
 
+#include "Core/Containers/RingBuffer.hpp"
 #include "Graphics/Math3D.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 namespace Neleo {
@@ -56,9 +58,7 @@ public:
     GameplayEventBus() noexcept = default;
 
     void Clear() noexcept {
-        m_head = 0;
-        m_tail = 0;
-        m_count = 0;
+        m_queue.Clear();
         m_totalPublished = 0;
         for (auto& toast : m_toasts) {
             toast.message[0] = '\0';
@@ -78,15 +78,7 @@ public:
             PushToast(toastText, toastColor, toastDuration);
         }
 
-        if (m_count >= MAX_QUEUED_EVENTS) {
-            // Sobrescribe el evento mas antiguo para garantizar avance sin bloquear
-            m_head = (m_head + 1) % MAX_QUEUED_EVENTS;
-            --m_count;
-        }
-
-        m_queue[m_tail] = ev;
-        m_tail = (m_tail + 1) % MAX_QUEUED_EVENTS;
-        ++m_count;
+        m_queue.PushOverwrite(ev);
         ++m_totalPublished;
         return true;
     }
@@ -95,13 +87,7 @@ public:
      * @brief Extrae el siguiente evento pendiente en orden FIFO.
      */
     bool Poll(GameplayEvent& outEvent) noexcept {
-        if (m_count == 0) {
-            return false;
-        }
-        outEvent = m_queue[m_head];
-        m_head = (m_head + 1) % MAX_QUEUED_EVENTS;
-        --m_count;
-        return true;
+        return m_queue.Pop(outEvent);
     }
 
     void UpdateToasts(float realDt) noexcept {
@@ -127,7 +113,7 @@ public:
     }
 
     [[nodiscard]] uint32_t GetPendingCount() const noexcept {
-        return static_cast<uint32_t>(m_count);
+        return static_cast<uint32_t>(m_queue.Size());
     }
 
 private:
@@ -142,11 +128,8 @@ private:
         top.timeRemaining = std::clamp(durationSec, 0.1f, 10.0f);
     }
 
-    std::array<GameplayEvent, MAX_QUEUED_EVENTS> m_queue{};
+    RingBuffer<GameplayEvent, MAX_QUEUED_EVENTS> m_queue{};
     std::array<GameplayToast, MAX_TOASTS> m_toasts{};
-    size_t m_head{0};
-    size_t m_tail{0};
-    size_t m_count{0};
     uint32_t m_totalPublished{0};
 };
 

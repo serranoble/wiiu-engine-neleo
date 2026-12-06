@@ -19,6 +19,16 @@ struct RaycastHit {
 };
 
 /**
+ * @brief [GEA 4a Ed. Cap. 14.6] Resultado de consulta continua CCD (Swept Sphere).
+ */
+struct SweptSphereHit {
+    bool hit{false};
+    float toi{1.0f};
+    Point3D contactPoint{0.0f, 0.0f, 0.0f};
+    Point3D contactNormal{0.0f, 1.0f, 0.0f};
+};
+
+/**
  * @brief [Hito 116] Sistema ECS de Detección y Resolución de Colisiones y Triggers (CollisionSystem).
  * 
  * @author Wii U Game Engine Architecture Team
@@ -136,6 +146,27 @@ public:
                                          const Point3D& obbCenter, const Point3D& obbHalfExtents,
                                          const Quaternion& obbOrientation,
                                          RaycastHit& outHit) noexcept;
+
+    /**
+     * @brief [GEA 4a Ed. Cap. 14.6] Prueba continua CCD (Swept Sphere vs AABB) con calculo de TOI en [0, 1].
+     */
+    [[nodiscard]] static bool SweepSphereAABB(const Point3D& startCenter,
+                                              const Point3D& endCenter,
+                                              float radius,
+                                              const Point3D& boxMin,
+                                              const Point3D& boxMax,
+                                              SweptSphereHit& outHit) noexcept;
+
+    /**
+     * @brief [GEA 4a Ed. Cap. 14.6] Prueba continua CCD (Swept Sphere vs OBB) en espacio local del OBB.
+     */
+    [[nodiscard]] static bool SweepSphereOBB(const Point3D& startCenter,
+                                             const Point3D& endCenter,
+                                             float radius,
+                                             const Point3D& obbCenter,
+                                             const Point3D& obbHalfExtents,
+                                             const Quaternion& obbOrientation,
+                                             SweptSphereHit& outHit) noexcept;
 };
 
 } // namespace Neleo

@@ -625,10 +625,15 @@ bool SceneSerializer::SerializeWorld(const ECSWorld& world,
 }
 
 bool SceneSerializer::LoadFromText(ECSWorld& world, std::string_view text,
-                                   SceneLoadResult* outResult) noexcept {
+                                   SceneLoadResult* outResult,
+                                   Entity* outCreatedEntities,
+                                   size_t maxCreatedEntities,
+                                   size_t* outCreatedCount) noexcept {
     SceneLoadResult localResult{};
     if (outResult) *outResult = SceneLoadResult{};
+    if (outCreatedCount) *outCreatedCount = 0;
 
+    size_t createdCaptured = 0;
     std::array<PrefabEntry, MAX_PREFABS> prefabs{};
 
     SectionHeader currentHeader{};
@@ -643,12 +648,20 @@ bool SceneSerializer::LoadFromText(ECSWorld& world, std::string_view text,
         if (currentHeader.kind == SectionKind::Prefab) {
             RegisterPrefab(prefabs, currentHeader.name, body, &localResult);
         } else if (currentHeader.kind == SectionKind::Entity) {
+            if (outCreatedEntities && createdCaptured >= maxCreatedEntities) {
+                ++localResult.warningsCount;
+                localResult.entityBudgetExceeded = true;
+                return;
+            }
             const Entity e = world.CreateEntity();
             if (!e.IsValid()) {
                 ++localResult.warningsCount;
                 return;
             }
             ++localResult.entitiesCreated;
+            if (outCreatedEntities) {
+                outCreatedEntities[createdCaptured++] = e;
+            }
 
             if (!currentHeader.parentPrefab.empty()) {
                 if (const PrefabEntry* prefab = FindPrefab(prefabs, currentHeader.parentPrefab)) {
@@ -688,6 +701,7 @@ bool SceneSerializer::LoadFromText(ECSWorld& world, std::string_view text,
     flushSection(text.size());
 
     localResult.success = (localResult.entitiesCreated > 0 || localResult.prefabsRegistered > 0);
+    if (outCreatedCount) *outCreatedCount = createdCaptured;
     if (outResult) *outResult = localResult;
     return localResult.success;
 }

@@ -8,7 +8,7 @@
 namespace Neleo {
 
 void AnimationSystem::Update(ECSWorld& world, float dt) {
-    if (dt < 0.0f) return;
+    if (!std::isfinite(dt) || dt < 0.0f) return;
 
     world.ForEach<AnimatorComponent, SkeletalMeshComponent>(
         [dt](Entity /*e*/, AnimatorComponent& anim, SkeletalMeshComponent& skelMesh) {
@@ -17,8 +17,138 @@ void AnimationSystem::Update(ECSWorld& world, float dt) {
             const uint32_t jointCount = std::min(skelMesh.jointCount, MAX_SKELETON_JOINTS);
             bool hasBasePose = false;
 
-            // 1. Pose base SQT: Blend Space 1D (Cap. 12.7) o Clip + Cross-Fade (Cap. 12.4)
-            if (anim.blendSpace1D.IsActive()) {
+            // 0. Action State Machine declarativa (GEA 4a Ed. Cap. 13.10)
+            if (anim.stateMachine.IsActive()) {
+                if (!anim.currentClip) {
+                    const ASMState& st = anim.stateMachine.states[anim.stateMachine.GetCurrentState()];
+                    anim.currentClip = st.clip;
+                    anim.isLooping = st.loop;
+                    anim.playbackSpeed = st.speed;
+                    anim.playbackTime = 0.0f;
+                }
+
+                const bool fading = anim.IsCrossFading();
+                const AnimationClip* activeClip = fading ? anim.nextClip : anim.currentClip;
+                const bool activeLoop = fading ? anim.nextIsLooping : anim.isLooping;
+                const float baseTime = fading ? anim.nextPlaybackTime : anim.playbackTime;
+                const float speed = std::isfinite(anim.playbackSpeed) ? anim.playbackSpeed : 1.0f;
+                const float stepTime = baseTime + ((anim.isPlaying && dt > 0.0f) ? (dt * speed) : 0.0f);
+
+                float normTime = 0.0f;
+                if (activeClip && activeClip->duration > 1e-4f) {
+                    const float dur = activeClip->duration;
+                    if (activeLoop) {
+                        normTime = std::fmod(std::max(0.0f, stepTime), dur) / dur;
+                    } else {
+                        normTime = std::clamp(stepTime / dur, 0.0f, 1.0f);
+                    }
+                }
+
+                uint8_t nextState = 0u;
+                float fadeDur = 0.0f;
+                bool nextLoop = true;
+                float nextSpeed = 1.0f;
+                if (anim.stateMachine.EvaluateTransition(normTime, nextState, fadeDur, nextLoop, nextSpeed)) {
+                    const ASMState& nextSt = anim.stateMachine.states[nextState];
+                    anim.CrossFadeTo(nextSt.clip, fadeDur, nextLoop);
+                    anim.playbackSpeed = nextSpeed;
+                }
+            }
+
+            // 1. Pose base SQT: Blend Space 2D (Cap. 13.6), Blend Space 1D (Cap. 12.7) o Clip + Cross-Fade
+            if (anim.blendSpace2D.IsActive()) {
+                float tx = 0.0f;
+                float ty = 0.0f;
+                float weights[BlendSpace2D::CORNER_COUNT]{};
+                anim.blendSpace2D.ComputeWeights(tx, ty, weights);
+
+                float blendedDur = 0.0f;
+                for (uint32_t c = 0u; c < BlendSpace2D::CORNER_COUNT; ++c) {
+                    const AnimationClip* cornerClip = anim.blendSpace2D.clips[c];
+                    if (cornerClip && weights[c] > 1e-5f) {
+                        const float dur = (cornerClip->duration > 1e-4f) ? cornerClip->duration : 1.0f;
+                        blendedDur += weights[c] * dur;
+                    }
+                }
+                if (blendedDur <= 1e-4f) blendedDur = 1.0f;
+
+                if (anim.blendSpace2D.syncPhase && anim.isPlaying && dt > 0.0f) {
+                    float nextPhase = anim.blendSpace2D.normalizedPhase + (dt * anim.playbackSpeed) / blendedDur;
+                    nextPhase = std::fmod(nextPhase, 1.0f);
+                    if (nextPhase < 0.0f) {
+                        nextPhase += 1.0f;
+                    }
+                    anim.blendSpace2D.normalizedPhase = nextPhase;
+                } else if (!anim.blendSpace2D.syncPhase && anim.isPlaying && dt > 0.0f) {
+                    anim.playbackTime += dt * anim.playbackSpeed;
+                }
+
+                auto sampleCorner = [&](uint32_t idx, JointTransform* outPose) {
+                    const AnimationClip* clip = anim.blendSpace2D.clips[idx];
+                    if (!clip) return;
+                    const float dur = (clip->duration > 1e-4f) ? clip->duration : 1.0f;
+                    const float sampleTime = anim.blendSpace2D.syncPhase
+                        ? (anim.blendSpace2D.normalizedPhase * dur)
+                        : anim.playbackTime;
+                    clip->SampleSQTPose(sampleTime, outPose, jointCount);
+                };
+
+                JointTransform row0Pose[MAX_SKELETON_JOINTS]{};
+                JointTransform row1Pose[MAX_SKELETON_JOINTS]{};
+                JointTransform tmpPose[MAX_SKELETON_JOINTS]{};
+
+                const float row0Weight = weights[0] + weights[1];
+                const bool hasRow0 = (row0Weight > 1e-5f);
+                if (hasRow0) {
+                    if (weights[0] > 1e-5f && weights[1] > 1e-5f) {
+                        sampleCorner(0u, row0Pose);
+                        sampleCorner(1u, tmpPose);
+                        const float alpha0 = std::clamp(weights[1] / row0Weight, 0.0f, 1.0f);
+                        for (uint32_t i = 0u; i < jointCount; ++i) {
+                            row0Pose[i] = JointTransform::Blend(row0Pose[i], tmpPose[i], alpha0);
+                        }
+                    } else if (weights[0] > 1e-5f) {
+                        sampleCorner(0u, row0Pose);
+                    } else {
+                        sampleCorner(1u, row0Pose);
+                    }
+                }
+
+                const float row1Weight = weights[2] + weights[3];
+                const bool hasRow1 = (row1Weight > 1e-5f);
+                if (hasRow1) {
+                    if (weights[2] > 1e-5f && weights[3] > 1e-5f) {
+                        sampleCorner(2u, row1Pose);
+                        sampleCorner(3u, tmpPose);
+                        const float alpha1 = std::clamp(weights[3] / row1Weight, 0.0f, 1.0f);
+                        for (uint32_t i = 0u; i < jointCount; ++i) {
+                            row1Pose[i] = JointTransform::Blend(row1Pose[i], tmpPose[i], alpha1);
+                        }
+                    } else if (weights[2] > 1e-5f) {
+                        sampleCorner(2u, row1Pose);
+                    } else {
+                        sampleCorner(3u, row1Pose);
+                    }
+                }
+
+                if (hasRow0 && hasRow1) {
+                    const float alphaY = std::clamp(row1Weight / (row0Weight + row1Weight), 0.0f, 1.0f);
+                    for (uint32_t i = 0u; i < jointCount; ++i) {
+                        skelMesh.localSQT[i] = JointTransform::Blend(row0Pose[i], row1Pose[i], alphaY);
+                    }
+                    hasBasePose = true;
+                } else if (hasRow0) {
+                    for (uint32_t i = 0u; i < jointCount; ++i) {
+                        skelMesh.localSQT[i] = row0Pose[i];
+                    }
+                    hasBasePose = true;
+                } else if (hasRow1) {
+                    for (uint32_t i = 0u; i < jointCount; ++i) {
+                        skelMesh.localSQT[i] = row1Pose[i];
+                    }
+                    hasBasePose = true;
+                }
+            } else if (anim.blendSpace1D.IsActive()) {
                 uint32_t idxA = 0u;
                 uint32_t idxB = 0u;
                 float alpha = 0.0f;

@@ -39,6 +39,7 @@ struct GLRendererState {
     GLint mDirLightDir{-1}, mDirLightColor{-1};
     GLint mPointCount{-1}, mPointPosRad{-1}, mPointColInt{-1};
     GLint mSpotPosRange{-1}, mSpotDirInner{-1}, mSpotColOuter{-1}, mSpotInt{-1};
+    GLint mShData{-1};
 
     // Uniform locations: InstProgram
     GLint iViewProj{-1}, iLightVP{-1}, iCamPos{-1}, iAlbedoTint{-1};
@@ -49,6 +50,7 @@ struct GLRendererState {
     GLint iDirLightDir{-1}, iDirLightColor{-1};
     GLint iPointCount{-1}, iPointPosRad{-1}, iPointColInt{-1};
     GLint iSpotPosRange{-1}, iSpotDirInner{-1}, iSpotColOuter{-1}, iSpotInt{-1};
+    GLint iShData{-1};
 
     // Uniform locations: SkelProgram
     GLint sModel{-1}, sViewProj{-1}, sCamPos{-1}, sBones{-1}, sBoneCount{-1};
@@ -233,10 +235,28 @@ uniform vec4 uSpotPosRange;
 uniform vec4 uSpotDirInner;
 uniform vec4 uSpotColorOuter;
 uniform float uSpotIntensity;
+uniform vec4 uShData[7];
 
 out vec4 FragColor;
 
 const float PI = 3.14159265359;
+
+vec3 EvalSHIrradianceL2(vec3 N) {
+    vec4 n1 = vec4(N, 1.0);
+    vec4 vB = N.xyzz * N.yzzx;
+    vec3 x1 = vec3(
+        dot(uShData[0], n1),
+        dot(uShData[1], n1),
+        dot(uShData[2], n1)
+    );
+    vec3 x2 = vec3(
+        dot(uShData[3], vB),
+        dot(uShData[4], vB),
+        dot(uShData[5], vB)
+    );
+    float vC = N.x * N.x - N.y * N.y;
+    return max(x1 + x2 + uShData[6].rgb * vC, vec3(0.0));
+}
 
 float Hash31(vec3 p) {
     p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -712,14 +732,20 @@ void main() {
             }
         }
 
-        // [OPT-454] Paridad IBL fisico real PC <-> Wii U (envSpec + envIrr + roughness^2 + F_ibl + kD_ibl)
-        vec3 ambient = albedoLin * max(uMatParams.w, 0.08);
+        // [OPT-454 + OPT-482] Paridad IBL fisico real PC <-> Wii U + Light Probe SH L2 opcional
+        float shW = clamp(uShData[6].w, 0.0, 1.0);
+        vec3 shIrr = (shW > 0.001) ? EvalSHIrradianceL2(N) : vec3(0.0);
+        vec3 indirectAmb = max(uMatParams.w, 0.08) * mix(vec3(1.0), shIrr, shW);
+        vec3 ambient = albedoLin * indirectAmb;
         if (uHasEnvTex != 0 && uMatParams.x > 0.01) {
             vec3 R = reflect(-V, N);
             vec3 envSpec = SampleSkyAtlas(R);
             envSpec = envSpec * envSpec;
             vec3 envIrr = SampleSkyAtlas(N);
             envIrr = envIrr * envIrr;
+            if (shW > 0.001) {
+                envIrr = mix(envIrr, shIrr, shW);
+            }
             vec3 envColor = mix(envSpec, envIrr, rough * rough);
             vec3 F_ibl = FresnelSchlick(max(dot(N, V), 0.0), F0);
             vec3 kD_ibl = (vec3(1.0) - F_ibl) * (1.0 - metal);
@@ -731,7 +757,9 @@ void main() {
         float halfLam = dot(N, Ldir) * 0.5 + 0.5;
         vec3 H = normalize(V + Ldir);
         float spec = pow(max(dot(N, H), 0.0), max(uDirLightColor.w, 4.0)) * 0.35 * shadowFactor;
-        color = albedoLin * (max(uMatParams.w, 0.08) + uDirLightColor.rgb * (halfLam * 0.85 * shadowFactor)) + uDirLightColor.rgb * spec;
+        float shW = clamp(uShData[6].w, 0.0, 1.0);
+        vec3 indirectAmb = max(uMatParams.w, 0.08) * mix(vec3(1.0), EvalSHIrradianceL2(N), shW);
+        color = albedoLin * (indirectAmb + uDirLightColor.rgb * (halfLam * 0.85 * shadowFactor)) + uDirLightColor.rgb * spec;
         if (uHasEnvTex != 0 && uMatParams.x > 0.01) {
             vec3 R = reflect(-V, N);
             vec3 envSpec = SampleSkyAtlas(R);
@@ -1070,7 +1098,8 @@ void DrawMeshInternal(const GX2RBuffer& vbo,
                       uint32_t& drawCalls,
                       uint32_t& triangles,
                       const LightBlockUBO* overrideLights = nullptr,
-                      uint32_t maxPointLights = 8u) noexcept {
+                      uint32_t maxPointLights = 8u,
+                      const SHProbeUniformBlock* shProbe = nullptr) noexcept {
     if (!IsLoaded() || g_state.meshProgram == 0u || vbo.glBufferId == 0u || ibo.glBufferId == 0u ||
         indexCount == 0u || vertexStride < sizeof(MeshVertex)) {
         return;
@@ -1107,6 +1136,14 @@ void DrawMeshInternal(const GX2RBuffer& vbo,
     gl.Uniform1f(g_state.mMetallic, mat.ubo.pbrParams[1]);
     gl.Uniform3f(g_state.mEmissive, mat.ubo.emissive[0], mat.ubo.emissive[1], mat.ubo.emissive[2]);
     gl.Uniform1i(g_state.mShadingMode, static_cast<GLint>(shadingMode));
+    if (g_state.mShData >= 0) {
+        if (shProbe) {
+            gl.Uniform4fv(g_state.mShData, 7, reinterpret_cast<const float*>(shProbe));
+        } else {
+            const float zeroSh[28]{};
+            gl.Uniform4fv(g_state.mShData, 7, zeroSh);
+        }
+    }
 
     const LightBlockUBO& activeLights = overrideLights ? *overrideLights : MaterialRegistry::Instance().GetActiveLightBlock();
     UploadLightUniformsMesh(activeLights,
@@ -1195,6 +1232,7 @@ bool ForwardRendererGX2::Initialize() {
     g_state.mSpotDirInner  = gl.GetUniformLocation(mp, "uSpotDirInner");
     g_state.mSpotColOuter  = gl.GetUniformLocation(mp, "uSpotColorOuter");
     g_state.mSpotInt       = gl.GetUniformLocation(mp, "uSpotIntensity");
+    g_state.mShData        = gl.GetUniformLocation(mp, "uShData");
 
     const GLuint ip = g_state.instProgram;
     g_state.iViewProj      = gl.GetUniformLocation(ip, "uViewProj");
@@ -1225,6 +1263,7 @@ bool ForwardRendererGX2::Initialize() {
     g_state.iSpotDirInner  = gl.GetUniformLocation(ip, "uSpotDirInner");
     g_state.iSpotColOuter  = gl.GetUniformLocation(ip, "uSpotColorOuter");
     g_state.iSpotInt       = gl.GetUniformLocation(ip, "uSpotIntensity");
+    g_state.iShData        = gl.GetUniformLocation(ip, "uShData");
 
     const GLuint sp = g_state.skelProgram;
     g_state.sModel         = gl.GetUniformLocation(sp, "uModel");
@@ -1335,6 +1374,7 @@ void ForwardRendererGX2::BeginFrame(const Point3D& camPos, const Matrix4x4& view
     m_instancedDrawCalls = 0u;
     m_instancedCount = 0u;
     m_shadowMode = 0u;
+    ClearActiveSHProbe();
     g_state.inDepthPrePass = false;
     m_renderQueue.Clear();
 
@@ -1604,7 +1644,7 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
                      static_cast<const GX2Texture*>(material.envCubeMap),
                      material, shadingMode, mesh.GetHeader().indexFormat == 1u, RHI_COMPARE_LEQUAL,
                      m_activeFilterMode, m_activeWrapMode, m_activeMipFilterMode,
-                     m_drawCallsCount, m_trianglesCount, lightsPtr, maxPts);
+                     m_drawCallsCount, m_trianglesCount, lightsPtr, maxPts, &m_activeShProbe);
 }
 
 void ForwardRendererGX2::SetDirectionalShadowState(const Matrix4x4& lightVP,
@@ -1617,6 +1657,14 @@ void ForwardRendererGX2::SetDirectionalShadowState(const Matrix4x4& lightVP,
     m_shadowDepthBias = depthBias;
     m_shadowTexelSize = (texelSize > 0.0f) ? texelSize : (1.0f / 1024.0f);
     m_shadowMinLit = minLitFactor;
+}
+
+void ForwardRendererGX2::SetActiveSHProbe(const SHProbeUniformBlock& block) noexcept {
+    m_activeShProbe = block;
+}
+
+void ForwardRendererGX2::ClearActiveSHProbe() noexcept {
+    std::memset(&m_activeShProbe, 0, sizeof(m_activeShProbe));
 }
 
 void ForwardRendererGX2::RenderMeshBuffers(GX2RBuffer& vbo,
@@ -1704,6 +1752,14 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
                  material ? material->ubo.emissive[1] : 0.0f,
                  material ? material->ubo.emissive[2] : 0.0f);
     gl.Uniform1i(g_state.iShadingMode, usePbrShading ? 0 : 1);
+    if (g_state.iShData >= 0) {
+        if (usePbrShading) {
+            gl.Uniform4fv(g_state.iShData, 7, reinterpret_cast<const float*>(&m_activeShProbe));
+        } else {
+            const float zeroSh[28]{};
+            gl.Uniform4fv(g_state.iShData, 7, zeroSh);
+        }
+    }
 
     UploadLightUniformsMesh(lights,
                             g_state.iDirLightDir, g_state.iDirLightColor,

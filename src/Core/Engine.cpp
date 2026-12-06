@@ -35,6 +35,9 @@
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include "Graphics/UI/UIToolkit.hpp"
 #include "Platform/PlatformClock.hpp"
+#include "Framework/Debug/DebugConsole.hpp"
+#include "Framework/Debug/DebugFreeCamera.hpp"
+#include "Framework/Debug/ScreenshotCapture.hpp"
 #if defined(__WIIU__) || defined(__wiiu__)
 #include <gx2/event.h>
 #include <proc_ui/procui.h>
@@ -164,6 +167,14 @@ bool Engine::Init(std::unique_ptr<IScene> initialScene) {
     }
 #endif
 
+    // [Fase 4a] Reserva de bufer de captura TGA en MEM2 (~3.51 MiB); no bloquea arranque si falla
+    (void)ScreenshotCapture::Instance().Initialize();
+    DebugFreeCamera::Instance().Reset();
+    m_debugClock.Reset();
+    m_debugPaused = false;
+    m_debugStepRequested = false;
+    m_resettingTriggerCvar = false;
+
     // Autodiagnóstico del pipeline de modelos 3D y formato binario .wmesh (OPT-293)
     if (!StaticMesh::VerifyMeshIntegrity()) {
         Shutdown();
@@ -200,6 +211,47 @@ bool Engine::Init(std::unique_ptr<IScene> initialScene) {
     LocalizationManager::Instance().Initialize(LocalizationManager::DEFAULT_FALLBACK_LANG);
     CVarRegistry::Instance().RegisterDefaultEngineCVars();
     CVarRegistry::Instance().BindEngineConfig(EngineConfig::Instance());
+
+    // [Fase 4a] Registro DIP de CVars de depuracion in-game (sin acoplar engine_core -> engine_framework)
+    auto& cvars = CVarRegistry::Instance();
+    cvars.RegisterBool("cam.free", false, "Activa camara libre universal de depuracion",
+        [](std::string_view /*name*/, void* /*userData*/) {
+            DebugFreeCamera::Instance().SetActive(CVarRegistry::Instance().GetBool("cam.free", false));
+        }, this);
+    cvars.RegisterBool("sys.pause", false, "Pausa de depuracion sin modal",
+        [](std::string_view /*name*/, void* userData) {
+            auto* eng = static_cast<Engine*>(userData);
+            if (!eng) return;
+            eng->m_debugPaused = CVarRegistry::Instance().GetBool("sys.pause", false);
+            eng->m_debugClock.SetPaused(eng->m_debugPaused);
+        }, this);
+    cvars.RegisterBool("sys.step", false, "Avanza exactamente 1 paso fijo (16.67 ms) estando en pausa",
+        [](std::string_view /*name*/, void* userData) {
+            auto* eng = static_cast<Engine*>(userData);
+            if (!eng || eng->m_resettingTriggerCvar) return;
+            if (CVarRegistry::Instance().GetBool("sys.step", false)) {
+                eng->m_debugPaused = true;
+                eng->m_debugStepRequested = true;
+                eng->m_debugClock.RequestSingleStep();
+                eng->m_resettingTriggerCvar = true;
+                CVarRegistry::Instance().SetBool("sys.pause", true);
+                CVarRegistry::Instance().SetBool("sys.step", false);
+                eng->m_resettingTriggerCvar = false;
+            }
+        }, this);
+    cvars.RegisterBool("sys.screenshot", false, "Captura framebuffer actual a save:/screenshots/shot_NNNN.tga",
+        [](std::string_view /*name*/, void* userData) {
+            auto* eng = static_cast<Engine*>(userData);
+            if (!eng || eng->m_resettingTriggerCvar) return;
+            if (CVarRegistry::Instance().GetBool("sys.screenshot", false)) {
+                (void)ScreenshotCapture::Instance().RequestCapture();
+                eng->m_resettingTriggerCvar = true;
+                CVarRegistry::Instance().SetBool("sys.screenshot", false);
+                eng->m_resettingTriggerCvar = false;
+            }
+        }, this);
+
+    DebugConsole::Instance().Initialize();
     ApplicationLifecycle::Instance().Initialize();
 
     // [Hito 124 - Jason Gregory Cap. 5.3] Suscripción pasiva de subsistemas a EngineConfig (DIP desacoplado)
@@ -308,6 +360,8 @@ void Engine::Run() {
 }
 
 void Engine::Update(float dt) {
+    m_debugClock.Tick(dt);
+
     if (InputManager::Instance().IsResourceMonitorRequested()) {
         ResourceMonitor::Instance().Toggle();
         EngineConfig::Instance().graphics.showOSDTelemetry = ResourceMonitor::Instance().IsVisible();
@@ -315,9 +369,25 @@ void Engine::Update(float dt) {
     }
     ResourceMonitor::Instance().Update(dt);
     AudioManager::Instance().UpdateStreaming();
-    {
+
+    // [Fase 4a] Consola In-Game, Captura F12 y Camara Libre (activos aun durante pausa de depuracion)
+    DebugConsole::Instance().Update(dt);
+    if (InputManager::Instance().WasScreenshotRequested()) {
+        (void)ScreenshotCapture::Instance().RequestCapture();
+        InputManager::Instance().ConsumeScreenshotRequest();
+    }
+    if (DebugFreeCamera::Instance().IsActive() && !DebugConsole::Instance().IsOpen()) {
+        DebugFreeCamera::Instance().Update(dt, InputManager::Instance().GetGamepad(0));
+    }
+
+    const bool isTransitioning = SceneManager::Instance().IsTransitioning();
+    if (!m_debugPaused || isTransitioning) {
         NELEO_PROFILE_SCOPE(ProfileZone::FrameUpdate);
         SceneManager::Instance().Update(dt);
+    } else if (m_debugStepRequested) {
+        m_debugStepRequested = false;
+        NELEO_PROFILE_SCOPE(ProfileZone::FrameUpdate);
+        SceneManager::Instance().Update(GameClock::FIXED_PHYSICS_DT);
     }
 }
 
@@ -350,6 +420,14 @@ void Engine::Render() {
         ResourceMonitor::Instance().Render();
     }
 
+    // [Fase 4a] Renderizar Consola In-Game sobre cualquier escena
+    if (DebugConsole::Instance().IsOpen()) {
+        DebugConsole::Instance().Render();
+    }
+
+    // [Fase 4a] Captura de framebuffer antes de presentar scanbuffers / SwapBuffers
+    ScreenshotCapture::Instance().ProcessPendingCapture();
+
 #if defined(__WIIU__) || defined(__wiiu__)
     Render2DGX2::Instance().NextFrame();
 #endif
@@ -368,7 +446,13 @@ void Engine::Shutdown() {
     InputManager::Instance().SetActionSoundCallback(nullptr, nullptr);
     KinematicCharacterSystem::SetFootstepCallback(nullptr, nullptr);
     RumbleManager::Instance().Shutdown(); // [AUDITORÍA SILICIO]: Apagado inmediato y seguro de hápticos
+    CVarRegistry::Instance().RegisterBool("cam.free", false, "Activa camara libre universal de depuracion", nullptr, nullptr);
+    CVarRegistry::Instance().RegisterBool("sys.pause", false, "Pausa de depuracion sin modal", nullptr, nullptr);
+    CVarRegistry::Instance().RegisterBool("sys.step", false, "Avanza exactamente 1 paso fijo (16.67 ms) estando en pausa", nullptr, nullptr);
+    CVarRegistry::Instance().RegisterBool("sys.screenshot", false, "Captura framebuffer actual a save:/screenshots/shot_NNNN.tga", nullptr, nullptr);
     CVarRegistry::Instance().UnbindEngineConfig();
+    DebugConsole::Instance().Shutdown();
+    ScreenshotCapture::Instance().Shutdown();
     if (s_engineConfigObserverId != 0) {
         EngineConfig::Instance().UnregisterChangeCallback(s_engineConfigObserverId);
         s_engineConfigObserverId = 0;

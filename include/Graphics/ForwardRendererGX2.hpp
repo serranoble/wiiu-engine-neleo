@@ -7,6 +7,7 @@
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include "Graphics/ShaderVariantKey.hpp"
 #include "Graphics/RenderQueuePBR.hpp"
+#include "Graphics/LightProbeGrid.hpp"
 #include "Core/Config/EngineConfig.hpp"
 #include <cstdint>
 #include <string_view>
@@ -218,6 +219,12 @@ public:
                                    float texelSize,
                                    float minLitFactor = 0.14f) noexcept;
 
+    // [OPT-482 / Fase 6] Light Probe SH L2 activo para irradiancia indirecta difusa en shaders PBR
+    void SetActiveSHProbe(const SHProbeUniformBlock& block) noexcept;
+    void ClearActiveSHProbe() noexcept;
+    [[nodiscard]] bool HasActiveSHProbe() const noexcept { return m_activeShProbe.shC[3] > 0.001f; }
+    [[nodiscard]] const SHProbeUniformBlock& GetActiveSHProbe() const noexcept { return m_activeShProbe; }
+
     // [OPT-20 / OPT-319] Hardware Geometry Instancing (Multi-Frame Ring Buffer + stream divisor=1)
     static constexpr uint32_t MAX_FRAMES_IN_FLIGHT     = 3;
     static constexpr uint32_t MAX_INSTANCES_PER_FRAME  = 1024;
@@ -365,6 +372,7 @@ private:
     bool m_autoBatchingEnabled{true};
     uint32_t m_frustumCulledCount{0u};
     uint32_t m_autoBatchedDraws{0u};
+    SHProbeUniformBlock m_activeShProbe{};
 
 #if defined(__WIIU__) || defined(__wiiu__)
     // 1. Pipeline Skydome

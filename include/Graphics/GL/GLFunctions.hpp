@@ -47,6 +47,7 @@ inline constexpr GLenum GL_BLEND_VAL                    = 0x0BE2u;
 inline constexpr GLenum GL_SCISSOR_TEST_VAL             = 0x0C11u;
 inline constexpr GLenum GL_TEXTURE_BORDER_COLOR_VAL     = 0x1004u;
 inline constexpr GLenum GL_UNPACK_ALIGNMENT_VAL         = 0x0CF5u;
+inline constexpr GLenum GL_PACK_ALIGNMENT_VAL           = 0x0D05u;
 inline constexpr GLenum GL_TEXTURE_2D_VAL               = 0x0DE1u;
 inline constexpr GLenum GL_UNSIGNED_BYTE_VAL            = 0x1401u;
 inline constexpr GLenum GL_UNSIGNED_SHORT_VAL           = 0x1403u;
@@ -171,6 +172,7 @@ struct Functions {
     void (WIIU_GL_APIENTRY* TexParameteri)(GLenum target, GLenum pname, GLint param){nullptr};
     void (WIIU_GL_APIENTRY* TexParameterfv)(GLenum target, GLenum pname, const GLfloat* params){nullptr};
     void (WIIU_GL_APIENTRY* PixelStorei)(GLenum pname, GLint param){nullptr};
+    void (WIIU_GL_APIENTRY* ReadPixels)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void* data){nullptr};
     void (WIIU_GL_APIENTRY* ActiveTexture)(GLenum texture){nullptr};
     void (WIIU_GL_APIENTRY* GenerateMipmap)(GLenum target){nullptr};
 

@@ -8,6 +8,7 @@
 #include <atomic>
 #include <thread>
 #include <mutex>
+#include "Audio/AdaptiveMusicMixer.hpp"
 
 struct AXVoice;
 
@@ -60,6 +61,9 @@ public:
     void SetMusicEnabled(bool enabled);
     [[nodiscard]] bool IsMusicEnabled() const noexcept { return m_musicEnabled.load(std::memory_order_relaxed); }
     void ToggleMusic();
+
+    [[nodiscard]] AdaptiveMusicMixer& GetAdaptiveMixer() noexcept { return m_adaptiveMixer; }
+    [[nodiscard]] const AdaptiveMusicMixer& GetAdaptiveMixer() const noexcept { return m_adaptiveMixer; }
 
     // Control de Pausa Global (Silenciamiento y Congelación de Cursores BGM / 3D)
     void SetPaused(bool paused);
@@ -131,6 +135,7 @@ private:
     std::atomic<bool> m_isPaused{false};
 
     std::atomic<bool> m_audioOpened{false};
+    AdaptiveMusicMixer m_adaptiveMixer{};
     int m_actualFreq{48000};
     int m_actualChannels{2};
     uint16_t m_actualFormat{0x9010};

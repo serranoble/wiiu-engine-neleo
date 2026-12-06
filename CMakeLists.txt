@@ -69,13 +69,16 @@ add_library(engine_core STATIC
     src/Core/Math/PRNG.cpp
     src/Core/Spatial/SpatialBVH.cpp
     src/Core/ECS/ECSWorld.cpp
+    src/Core/ECS/ECSConcurrentScheduler.cpp
     src/Core/ECS/SceneSerializer.cpp
+    src/Core/ECS/WorldChunkManager.cpp
     src/Core/ECS/Systems/TransformSystem.cpp
     src/Core/ECS/Systems/CameraSystem.cpp
     src/Core/ECS/Systems/CullingSystem.cpp
     src/Core/ECS/Systems/SpringArmSystem.cpp
     src/Core/ECS/Systems/StudioTurntableSystem.cpp
     src/Core/ECS/Systems/AnimationSystem.cpp
+    src/Core/ECS/Systems/MotionMatchingSystem.cpp
     src/Core/ECS/Systems/IKSystem.cpp
 )
 target_include_directories(engine_core PUBLIC
@@ -93,6 +96,7 @@ add_library(engine_physics STATIC
     src/Core/ECS/Systems/KinematicCharacterSystem.cpp
     src/Core/ECS/Systems/CameraRelativeMovementSystem.cpp
     src/Core/ECS/Systems/RigidBodyPhysicsSystem.cpp
+    src/Core/ECS/Systems/ClothSimulationSystem.cpp
 )
 target_link_libraries(engine_physics PUBLIC engine_core)
 
@@ -104,6 +108,7 @@ endif()
 add_library(engine_audio STATIC
     src/Audio/AudioManager.cpp
     src/Audio/AudioEngine3D.cpp
+    src/Audio/AdaptiveMusicMixer.cpp
     src/Audio/AudioSelfTest.cpp
     src/Core/ECS/Systems/AudioSpatialSystem.cpp
     ${ENGINE_AUDIO_PLATFORM_SOURCES}
@@ -156,6 +161,7 @@ add_library(engine_graphics STATIC
     ${ENGINE_GRAPHICS_BACKEND_SOURCES}
     src/Graphics/DebugDraw3D.cpp
     src/Graphics/MaterialSystem.cpp
+    src/Graphics/LightProbeGrid.cpp
     src/Graphics/RenderQueue.cpp
     src/Graphics/ShadowSystem.cpp
     src/Graphics/SkyboxRenderPass.cpp
@@ -172,12 +178,22 @@ add_library(engine_graphics STATIC
 target_link_libraries(engine_graphics PUBLIC engine_core)
 
 # 6. FRAMEWORK DE JUEGOS Y GESTIÓN DE ESCENAS
+set(ENGINE_FRAMEWORK_DEBUG_SOURCES
+    src/Framework/Debug/DebugConsole.cpp
+    src/Framework/Debug/ScreenshotCaptureCommon.cpp
+)
+if(WUT)
+    list(APPEND ENGINE_FRAMEWORK_DEBUG_SOURCES src/Framework/Debug/ScreenshotCaptureGX2.cpp)
+else()
+    list(APPEND ENGINE_FRAMEWORK_DEBUG_SOURCES src/Framework/Debug/ScreenshotCaptureGL.cpp)
+endif()
 add_library(engine_framework STATIC
     src/Core/Engine.cpp
     src/Core/ResourceMonitor.cpp
     src/Core/Diagnostics/EngineSelfTestSuite.cpp
     src/Core/ECS/Systems/OrbitCameraSystem.cpp
     src/Input/SoftwareKeyboard.cpp
+    ${ENGINE_FRAMEWORK_DEBUG_SOURCES}
     src/Scene/ModalStack.cpp
     src/Scene/SceneManager.cpp
     src/Scene/GameScene3D.cpp
@@ -241,6 +257,8 @@ set(DEMO_SOURCES
     src/Scene/SceneQA_ProceduralNPR.cpp
     src/Scene/SceneQA_RaytracingBVH.cpp
     src/Scene/SceneQA_GameplaySystems.cpp
+    src/Scene/SceneQA_PhysicsAudioStreaming.cpp
+    src/Scene/SceneQA_LightProbesAnim4thEd.cpp
     src/Scene/SceneModelHouse.cpp
     src/Scene/SceneModelBird.cpp
 )

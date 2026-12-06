@@ -675,7 +675,93 @@ void RigidBodyPhysicsSystem::IntegratePositions(float dt) noexcept {
         RigidBodyComponent& rb = *p.rigidBody;
         TransformComponent& tf = *p.transform;
 
-        tf.position = tf.position + (rb.linearVelocity * dt);
+        const Point3D prevPos = tf.position;
+        Point3D nextPos = prevPos + (rb.linearVelocity * dt);
+
+        if (rb.enableCCD && p.collider && p.collider->shape == ColliderShape::Sphere && p.collider->radius > 0.0f) {
+            const Point3D delta = nextPos - prevPos;
+            const float distSq = Point3D::Dot(delta, delta);
+            const float thresh = (std::isfinite(rb.ccdMotionThreshold) && rb.ccdMotionThreshold >= 0.0f)
+                                     ? rb.ccdMotionThreshold
+                                     : 0.25f;
+            if (distSq > thresh * thresh) {
+                const Point3D startCenter = prevPos + p.collider->localOffset;
+                const Point3D endCenter = nextPos + p.collider->localOffset;
+                const float sphereRadius = p.collider->radius;
+
+                bool hasBestHit = false;
+                SweptSphereHit bestHit{};
+                bestHit.toi = 1.0f;
+
+                for (size_t j = 0; j < m_proxyCount; ++j) {
+                    if (j == i) continue;
+                    const BodyProxy& other = m_proxies[j];
+                    if (other.isDynamic || !other.collider || !other.collider->isSolid || !other.transform) {
+                        continue;
+                    }
+                    if ((p.collider->layer & other.collider->collisionMask) == 0u ||
+                        (other.collider->layer & p.collider->collisionMask) == 0u) {
+                        continue;
+                    }
+
+                    const Point3D otherCenter = other.transform->position + other.collider->localOffset;
+                    SweptSphereHit hit{};
+                    bool hitOk = false;
+                    if (other.collider->shape == ColliderShape::AABB) {
+                        const Point3D bMin = otherCenter - other.collider->halfExtents;
+                        const Point3D bMax = otherCenter + other.collider->halfExtents;
+                        hitOk = CollisionSystem::SweepSphereAABB(startCenter, endCenter, sphereRadius, bMin, bMax, hit);
+                    } else if (other.collider->shape == ColliderShape::OBB) {
+                        const Quaternion otherOrient = ResolveProxyOrientation(other.collider, other.rigidBody);
+                        hitOk = CollisionSystem::SweepSphereOBB(startCenter, endCenter, sphereRadius,
+                                                                otherCenter, other.collider->halfExtents,
+                                                                otherOrient, hit);
+                    } else if (other.collider->shape == ColliderShape::Sphere && other.collider->radius > 0.0f) {
+                        const float sumR = sphereRadius + other.collider->radius;
+                        const Point3D m = startCenter - otherCenter;
+                        const float b = Point3D::Dot(m, delta);
+                        const float c = Point3D::Dot(m, m) - sumR * sumR;
+                        const float a = distSq;
+                        if (c <= 0.0f) {
+                            Point3D n{0.0f, 1.0f, 0.0f};
+                            float pen = 0.0f;
+                            (void)CollisionSystem::IntersectSphereSphere(startCenter, sphereRadius, otherCenter, other.collider->radius, n, pen);
+                            hit = {true, 0.0f, startCenter - (n * std::max(0.0f, sphereRadius - pen)), n};
+                            hitOk = true;
+                        } else if (b < 0.0f && a > 1e-10f) {
+                            const float discr = b * b - a * c;
+                            if (discr >= 0.0f) {
+                                const float t = (-b - std::sqrt(discr)) / a;
+                                if (t >= 0.0f && t <= 1.0f) {
+                                    const Point3D hc = startCenter + (delta * t);
+                                    const Point3D diff = hc - otherCenter;
+                                    const float len = diff.Length();
+                                    const Point3D n = (len > 1e-6f) ? (diff * (1.0f / len)) : Point3D{0.0f, 1.0f, 0.0f};
+                                    hit = {true, t, hc - (n * sphereRadius), n};
+                                    hitOk = true;
+                                }
+                            }
+                        }
+                    }
+                    if (hitOk && hit.toi < bestHit.toi) {
+                        bestHit = hit;
+                        hasBestHit = true;
+                    }
+                }
+
+                if (hasBestHit) {
+                    const float clampedToi = std::max(0.0f, bestHit.toi - 1e-3f);
+                    nextPos = prevPos + (delta * clampedToi);
+                    const float vn = Point3D::Dot(rb.linearVelocity, bestHit.contactNormal);
+                    if (vn < 0.0f) {
+                        const float e = std::clamp(rb.restitution, 0.0f, 1.0f);
+                        rb.linearVelocity = rb.linearVelocity - (bestHit.contactNormal * ((1.0f + e) * vn));
+                    }
+                }
+            }
+        }
+
+        tf.position = nextPos;
         rb.orientation = IntegrateQuaternion(rb.orientation, rb.angularVelocity, dt);
         if (p.collider && p.collider->shape == ColliderShape::OBB) {
             p.collider->orientation = rb.orientation;

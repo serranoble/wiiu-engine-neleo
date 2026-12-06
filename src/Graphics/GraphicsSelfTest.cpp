@@ -1,4 +1,5 @@
 #include "Graphics/GraphicsSelfTest.hpp"
+#include "Graphics/LightProbeGrid.hpp"
 #include "Graphics/RenderGraph.hpp"
 #include "Core/Config/EngineConfig.hpp"
 #include "Core/Diagnostics/EngineProfiler.hpp"
@@ -838,6 +839,114 @@ void GraphicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
         const bool ok = hierarchyOk && recordedOk && metricsOk;
         outReport.Record("GFX", "HIERARCHICAL_PASS_PROFILER", ok,
                          ok ? "PROFILER JERARQUICO 6 PASES + OSD OK" : "FALLO PROFILER JERARQUICO");
+    }
+
+    // T32: [Fase 6 / OPT-482] LightProbeGrid SH L2 (256 B Sloan UBO, BVH+PCG32 Bake 1/frame, Paridad CPU/GPU)
+    {
+        static_assert(sizeof(SHProbeUniformBlock) == 256u, "SHProbeUniformBlock debe ser 256 B");
+        static_assert(alignof(SHProbeUniformBlock) == 256u, "SHProbeUniformBlock debe alinearse a 256 B");
+
+        PRNG rng(0x123456789ABCDEF0ULL);
+
+        // 1) Proyeccion direccional asimetrica + paridad exacta EvaluateIrradiance <-> EvaluatePackedBlock
+        SHProbeL2 skyProbe{};
+        constexpr uint32_t kSamples = 512u;
+        constexpr float kFourPi = 12.566370614f;
+        const float wSample = kFourPi / static_cast<float>(kSamples);
+        for (uint32_t i = 0u; i < kSamples; ++i) {
+            const Point3D dir = rng.NextPointOnSphere(1.0f);
+            const Point3D rad = (dir.y >= 0.0f)
+                ? Point3D{1.4f, 1.2f, 1.0f}
+                : Point3D{0.15f, 0.18f, 0.22f};
+            skyProbe.AccumulateRadianceSample(dir, rad, wSample);
+        }
+
+        SHProbeUniformBlock packed{};
+        skyProbe.PackToUniformBlock(packed, 1.0f);
+        const Point3D dirs[6] = {
+            Point3D{ 1.0f, 0.0f, 0.0f}, Point3D{-1.0f, 0.0f, 0.0f},
+            Point3D{ 0.0f, 1.0f, 0.0f}, Point3D{ 0.0f,-1.0f, 0.0f},
+            Point3D{ 0.0f, 0.0f, 1.0f}, Point3D{ 0.0f, 0.0f,-1.0f}
+        };
+        bool parityOk = (packed.shC[3] == 1.0f);
+        for (uint32_t d = 0u; d < 6u; ++d) {
+            const Point3D a = skyProbe.EvaluateIrradiance(dirs[d]);
+            const Point3D b = SHProbeL2::EvaluatePackedBlock(packed, dirs[d]);
+            if (!std::isfinite(a.x) || !std::isfinite(b.x) ||
+                std::fabs(a.x - b.x) > 1e-3f ||
+                std::fabs(a.y - b.y) > 1e-3f ||
+                std::fabs(a.z - b.z) > 1e-3f) {
+                parityOk = false;
+                break;
+            }
+        }
+        const Point3D upIrr = SHProbeL2::EvaluatePackedBlock(packed, Point3D{0.0f, 1.0f, 0.0f});
+        const Point3D downIrr = SHProbeL2::EvaluatePackedBlock(packed, Point3D{0.0f, -1.0f, 0.0f});
+        const bool hemiOk = (upIrr.x > downIrr.x + 0.35f) && (upIrr.y > downIrr.y + 0.30f);
+
+        // 2) Muestreo estocastico progresivo en CPU (1 sonda/frame via StacklessBVH + PCG32) e interpolacion
+        StacklessBVHBuilder::SpherePrim prims[2]{};
+        prims[0].center = Point3D{0.0f, 2.0f, 0.0f};
+        prims[0].radius = 1.0f;
+        prims[0].color[0] = 0.85f; prims[0].color[1] = 0.35f; prims[0].color[2] = 0.20f; prims[0].color[3] = 0.25f;
+        prims[1].center = Point3D{2.2f, 1.5f, -1.0f};
+        prims[1].radius = 0.75f;
+        prims[1].color[0] = 0.25f; prims[1].color[1] = 0.65f; prims[1].color[2] = 0.85f; prims[1].color[3] = 0.25f;
+        StacklessBVHBuilder::BuildResult bvh{};
+        StacklessBVHBuilder::Build(prims, 2u, bvh);
+
+        LightProbeGrid grid{};
+        const bool cfgOk = grid.Configure(Point3D{-4.0f, 0.0f, -4.0f}, Point3D{4.0f, 4.0f, 4.0f}, 2u, 2u, 2u);
+        bool bakeOrderOk = cfgOk && (grid.GetProbeCount() == 8u);
+        for (uint32_t step = 0u; step < 8u; ++step) {
+            const uint32_t bakedIdx = grid.StepStochasticBake(
+                bvh,
+                Point3D{0.55f, 0.72f, 0.95f},
+                Point3D{0.18f, 0.16f, 0.14f},
+                Point3D{-0.4f, -0.8f, -0.3f},
+                Point3D{1.0f, 0.95f, 0.88f},
+                rng,
+                32u);
+            if (bakedIdx != step) {
+                bakeOrderOk = false;
+            }
+        }
+
+        SHProbeUniformBlock trilinearBlock{};
+        const bool trilinearOk = grid.SampleTrilinearBlock(Point3D{0.5f, 2.2f, 0.3f}, trilinearBlock, 0.85f);
+        const Point3D sampleIrr = SHProbeL2::EvaluatePackedBlock(trilinearBlock, Point3D{0.0f, 1.0f, 0.0f});
+        const bool sampleFinite = std::isfinite(sampleIrr.x) && std::isfinite(sampleIrr.y) &&
+                                  std::isfinite(sampleIrr.z) && (sampleIrr.z > 0.05f);
+
+        // 3) Round-trip binario Little-Endian sin heap + enlace con ForwardRendererGX2
+        uint8_t serBuf[2048]{};
+        size_t written = 0u;
+        const bool serOk = grid.SerializeToBuffer(serBuf, sizeof(serBuf), written) && (written > 44u);
+        LightProbeGrid restored{};
+        const bool deserOk = serOk && restored.DeserializeFromBuffer(serBuf, written) &&
+                             (restored.GetProbeCount() == 8u);
+        SHProbeUniformBlock restoredBlock{};
+        const bool restoredSampleOk = deserOk &&
+            restored.SampleTrilinearBlock(Point3D{0.5f, 2.2f, 0.3f}, restoredBlock, 0.85f);
+        const Point3D restoredIrr = SHProbeL2::EvaluatePackedBlock(restoredBlock, Point3D{0.0f, 1.0f, 0.0f});
+        const bool serParityOk = restoredSampleOk &&
+            (std::fabs(sampleIrr.x - restoredIrr.x) < 1e-4f) &&
+            (std::fabs(sampleIrr.y - restoredIrr.y) < 1e-4f) &&
+            (std::fabs(sampleIrr.z - restoredIrr.z) < 1e-4f);
+
+        auto& fwd = ForwardRendererGX2::Instance();
+        const SHProbeUniformBlock prevSh = fwd.GetActiveSHProbe();
+        fwd.SetActiveSHProbe(trilinearBlock);
+        const bool fwdSetOk = fwd.HasActiveSHProbe();
+        fwd.ClearActiveSHProbe();
+        const bool fwdClearOk = !fwd.HasActiveSHProbe();
+        fwd.SetActiveSHProbe(prevSh);
+
+        const bool ok = parityOk && hemiOk && bakeOrderOk && trilinearOk &&
+                        sampleFinite && serParityOk && fwdSetOk && fwdClearOk;
+        outReport.Record("GFX", "SH_LIGHT_PROBE_EVAL", ok,
+                         ok ? "SH L2 256B UBO + BVH/PCG32 BAKE + TRILINEAR OK"
+                            : "FALLO SH_LIGHT_PROBE_EVAL");
     }
 }
 

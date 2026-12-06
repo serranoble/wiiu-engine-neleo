@@ -8,20 +8,25 @@
 
 #if (defined(_M_X64) || defined(__x86_64__) || defined(__SSE2__)) && !defined(__WIIU__) && !defined(__wiiu__)
 #define NELEO_SIMD_SSE2 1
+#define NELEO_SIMD_PAIRED_SINGLES 0
 #include <emmintrin.h>
 #include <xmmintrin.h>
+#elif defined(__WIIU__) || defined(__wiiu__)
+#define NELEO_SIMD_SSE2 0
+#define NELEO_SIMD_PAIRED_SINGLES 1
 #else
 #define NELEO_SIMD_SSE2 0
+#define NELEO_SIMD_PAIRED_SINGLES 0
 #endif
 
 namespace Neleo {
 
 /**
- * @brief [Jason Gregory Cap. 4.7] Vector de 4 floats alineado a 16 bytes para cómputo SIMD.
+ * @brief [Jason Gregory Cap. 4.7 / 4.10] Vector de 4 floats alineado a 16 bytes para cómputo SIMD.
  *
  * - En PC x64 utiliza intrínsecos SSE/SSE2 (__m128).
- * - En Nintendo Wii U (IBM Espresso PPC750CL) mantiene alineación de 16 bytes y aritmética
- *   plana optimizada para -ffast-math (Paired Singles / fmadds / frsqrte).
+ * - En Nintendo Wii U (IBM Espresso PPC750CL) utiliza instrucciones vectoriales nativas
+ *   Paired Singles (psq_l, psq_st, ps_add, ps_sub, ps_mul, ps_madd, ps_sel, ps_sum0, ps_rsqrte).
  */
 struct alignas(16) SimdVec4 {
 #if NELEO_SIMD_SSE2
@@ -110,6 +115,272 @@ struct alignas(16) SimdVec4 {
     [[nodiscard]] SimdVec4 SplatY() const noexcept { return SimdVec4{_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(1, 1, 1, 1))}; }
     [[nodiscard]] SimdVec4 SplatZ() const noexcept { return SimdVec4{_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(2, 2, 2, 2))}; }
     [[nodiscard]] SimdVec4 SplatW() const noexcept { return SimdVec4{_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(3, 3, 3, 3))}; }
+#elif NELEO_SIMD_PAIRED_SINGLES
+    alignas(16) float v[4]{0.0f, 0.0f, 0.0f, 0.0f};
+
+    constexpr SimdVec4() noexcept = default;
+    constexpr SimdVec4(float vx, float vy, float vz, float vw) noexcept : v{vx, vy, vz, vw} {}
+    explicit constexpr SimdVec4(float splat) noexcept : v{splat, splat, splat, splat} {}
+
+    [[nodiscard]] static SimdVec4 LoadAligned(const float ptr[4]) noexcept {
+        return SimdVec4{ptr[0], ptr[1], ptr[2], ptr[3]};
+    }
+    [[nodiscard]] static SimdVec4 LoadUnaligned(const float ptr[4]) noexcept {
+        return SimdVec4{ptr[0], ptr[1], ptr[2], ptr[3]};
+    }
+
+    void Store(float out[4]) const noexcept {
+        out[0] = v[0];
+        out[1] = v[1];
+        out[2] = v[2];
+        out[3] = v[3];
+    }
+    void StoreAligned(float out[4]) const noexcept { Store(out); }
+
+    [[nodiscard]] constexpr float x() const noexcept { return v[0]; }
+    [[nodiscard]] constexpr float y() const noexcept { return v[1]; }
+    [[nodiscard]] constexpr float z() const noexcept { return v[2]; }
+    [[nodiscard]] constexpr float w() const noexcept { return v[3]; }
+
+    [[nodiscard]] SimdVec4 operator+(const SimdVec4& o) const noexcept {
+        SimdVec4 out{};
+        double a0, a1, b0, b1, c0, c1;
+        asm volatile(
+            "psq_l %0, 0(%6), 0, 0\n\t"
+            "psq_l %1, 8(%6), 0, 0\n\t"
+            "psq_l %2, 0(%7), 0, 0\n\t"
+            "psq_l %3, 8(%7), 0, 0\n\t"
+            "ps_add %4, %0, %2\n\t"
+            "ps_add %5, %1, %3\n\t"
+            "psq_st %4, 0(%8), 0, 0\n\t"
+            "psq_st %5, 8(%8), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(b0), "=&f"(b1), "=&f"(c0), "=&f"(c1)
+            : "b"(v), "b"(o.v), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] SimdVec4 operator-(const SimdVec4& o) const noexcept {
+        SimdVec4 out{};
+        double a0, a1, b0, b1, c0, c1;
+        asm volatile(
+            "psq_l %0, 0(%6), 0, 0\n\t"
+            "psq_l %1, 8(%6), 0, 0\n\t"
+            "psq_l %2, 0(%7), 0, 0\n\t"
+            "psq_l %3, 8(%7), 0, 0\n\t"
+            "ps_sub %4, %0, %2\n\t"
+            "ps_sub %5, %1, %3\n\t"
+            "psq_st %4, 0(%8), 0, 0\n\t"
+            "psq_st %5, 8(%8), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(b0), "=&f"(b1), "=&f"(c0), "=&f"(c1)
+            : "b"(v), "b"(o.v), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] SimdVec4 operator*(const SimdVec4& o) const noexcept {
+        SimdVec4 out{};
+        double a0, a1, b0, b1, c0, c1;
+        asm volatile(
+            "psq_l %0, 0(%6), 0, 0\n\t"
+            "psq_l %1, 8(%6), 0, 0\n\t"
+            "psq_l %2, 0(%7), 0, 0\n\t"
+            "psq_l %3, 8(%7), 0, 0\n\t"
+            "ps_mul %4, %0, %2\n\t"
+            "ps_mul %5, %1, %3\n\t"
+            "psq_st %4, 0(%8), 0, 0\n\t"
+            "psq_st %5, 8(%8), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(b0), "=&f"(b1), "=&f"(c0), "=&f"(c1)
+            : "b"(v), "b"(o.v), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] SimdVec4 operator*(float s) const noexcept {
+        SimdVec4 out{};
+        double a0, a1, sv, c0, c1;
+        asm volatile(
+            "psq_l %0, 0(%5), 0, 0\n\t"
+            "psq_l %1, 8(%5), 0, 0\n\t"
+            "psq_l %2, 0(%6), 1, 0\n\t"
+            "ps_muls0 %3, %0, %2\n\t"
+            "ps_muls0 %4, %1, %2\n\t"
+            "psq_st %3, 0(%7), 0, 0\n\t"
+            "psq_st %4, 8(%7), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(sv), "=&f"(c0), "=&f"(c1)
+            : "b"(v), "b"(&s), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] static SimdVec4 MulAdd(const SimdVec4& a, const SimdVec4& b, const SimdVec4& c) noexcept {
+        SimdVec4 out{};
+        double a0, a1, b0, b1, c0, c1;
+        asm volatile(
+            "psq_l %0, 0(%6), 0, 0\n\t"
+            "psq_l %1, 8(%6), 0, 0\n\t"
+            "psq_l %2, 0(%7), 0, 0\n\t"
+            "psq_l %3, 8(%7), 0, 0\n\t"
+            "psq_l %4, 0(%8), 0, 0\n\t"
+            "psq_l %5, 8(%8), 0, 0\n\t"
+            "ps_madd %4, %0, %2, %4\n\t"
+            "ps_madd %5, %1, %3, %5\n\t"
+            "psq_st %4, 0(%9), 0, 0\n\t"
+            "psq_st %5, 8(%9), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(b0), "=&f"(b1), "=&f"(c0), "=&f"(c1)
+            : "b"(a.v), "b"(b.v), "b"(c.v), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] static SimdVec4 Min(const SimdVec4& a, const SimdVec4& b) noexcept {
+        SimdVec4 out{};
+        double a0, a1, b0, b1, d0, d1;
+        asm volatile(
+            "psq_l %0, 0(%6), 0, 0\n\t"
+            "psq_l %1, 8(%6), 0, 0\n\t"
+            "psq_l %2, 0(%7), 0, 0\n\t"
+            "psq_l %3, 8(%7), 0, 0\n\t"
+            "ps_sub %4, %0, %2\n\t"
+            "ps_sub %5, %1, %3\n\t"
+            "ps_sel %4, %4, %2, %0\n\t"
+            "ps_sel %5, %5, %3, %1\n\t"
+            "psq_st %4, 0(%8), 0, 0\n\t"
+            "psq_st %5, 8(%8), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(b0), "=&f"(b1), "=&f"(d0), "=&f"(d1)
+            : "b"(a.v), "b"(b.v), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] static SimdVec4 Max(const SimdVec4& a, const SimdVec4& b) noexcept {
+        SimdVec4 out{};
+        double a0, a1, b0, b1, d0, d1;
+        asm volatile(
+            "psq_l %0, 0(%6), 0, 0\n\t"
+            "psq_l %1, 8(%6), 0, 0\n\t"
+            "psq_l %2, 0(%7), 0, 0\n\t"
+            "psq_l %3, 8(%7), 0, 0\n\t"
+            "ps_sub %4, %0, %2\n\t"
+            "ps_sub %5, %1, %3\n\t"
+            "ps_sel %4, %4, %0, %2\n\t"
+            "ps_sel %5, %5, %1, %3\n\t"
+            "psq_st %4, 0(%8), 0, 0\n\t"
+            "psq_st %5, 8(%8), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(b0), "=&f"(b1), "=&f"(d0), "=&f"(d1)
+            : "b"(a.v), "b"(b.v), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] static SimdVec4 Abs(const SimdVec4& a) noexcept {
+        SimdVec4 out{};
+        double a0, a1, r0, r1;
+        asm volatile(
+            "psq_l %0, 0(%4), 0, 0\n\t"
+            "psq_l %1, 8(%4), 0, 0\n\t"
+            "ps_abs %2, %0\n\t"
+            "ps_abs %3, %1\n\t"
+            "psq_st %2, 0(%5), 0, 0\n\t"
+            "psq_st %3, 8(%5), 0, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(r0), "=&f"(r1)
+            : "b"(a.v), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] static float Dot4(const SimdVec4& a, const SimdVec4& b) noexcept {
+        float res = 0.0f;
+        double a0, a1, b0, b1, acc, sum;
+        asm volatile(
+            "psq_l %0, 0(%6), 0, 0\n\t"
+            "psq_l %1, 8(%6), 0, 0\n\t"
+            "psq_l %2, 0(%7), 0, 0\n\t"
+            "psq_l %3, 8(%7), 0, 0\n\t"
+            "ps_mul %4, %0, %2\n\t"
+            "ps_madd %4, %1, %3, %4\n\t"
+            "ps_sum0 %5, %4, %4, %4\n\t"
+            "psq_st %5, 0(%8), 1, 0"
+            : "=&f"(a0), "=&f"(a1), "=&f"(b0), "=&f"(b1), "=&f"(acc), "=&f"(sum)
+            : "b"(a.v), "b"(b.v), "b"(&res)
+            : "memory");
+        return res;
+    }
+
+    [[nodiscard]] static float Dot3(const SimdVec4& a, const SimdVec4& b) noexcept {
+        float res = 0.0f;
+        double a0, b0, p0, s01, az, bz, sum;
+        asm volatile(
+            "psq_l %0, 0(%7), 0, 0\n\t"
+            "psq_l %1, 0(%8), 0, 0\n\t"
+            "ps_mul %2, %0, %1\n\t"
+            "ps_sum0 %3, %2, %2, %2\n\t"
+            "psq_l %4, 8(%7), 1, 0\n\t"
+            "psq_l %5, 8(%8), 1, 0\n\t"
+            "ps_madd %6, %4, %5, %3\n\t"
+            "psq_st %6, 0(%9), 1, 0"
+            : "=&f"(a0), "=&f"(b0), "=&f"(p0), "=&f"(s01), "=&f"(az), "=&f"(bz), "=&f"(sum)
+            : "b"(a.v), "b"(b.v), "b"(&res)
+            : "memory");
+        return res;
+    }
+
+    /**
+     * @brief Raíz inversa rápida 2x2-wide con ps_rsqrte + 2 pasos Newton-Raphson y suelo >= 1e-12f.
+     */
+    [[nodiscard]] static SimdVec4 ReciprocalSqrtFast(const SimdVec4& a) noexcept {
+        SimdVec4 out{};
+        alignas(8) static constexpr float kConsts[6] = {
+            1e-12f, 1e-12f,
+            0.5f,   0.5f,
+            3.0f,   3.0f
+        };
+        double v0, v1, kMin, kHalf, kThree, y0, y1, t0, t1, h0, h1;
+        asm volatile(
+            "psq_l %0, 0(%11), 0, 0\n\t"
+            "psq_l %1, 8(%11), 0, 0\n\t"
+            "psq_l %2, 0(%12), 0, 0\n\t"
+            "psq_l %3, 8(%12), 0, 0\n\t"
+            "psq_l %4, 16(%12), 0, 0\n\t"
+            "ps_sub %7, %0, %2\n\t"
+            "ps_sub %8, %1, %2\n\t"
+            "ps_sel %0, %7, %0, %2\n\t"
+            "ps_sel %1, %8, %1, %2\n\t"
+            "ps_rsqrte %5, %0\n\t"
+            "ps_rsqrte %6, %1\n\t"
+            "ps_mul %7, %5, %5\n\t"
+            "ps_mul %8, %6, %6\n\t"
+            "ps_mul %7, %0, %7\n\t"
+            "ps_mul %8, %1, %8\n\t"
+            "ps_sub %7, %4, %7\n\t"
+            "ps_sub %8, %4, %8\n\t"
+            "ps_mul %9, %3, %5\n\t"
+            "ps_mul %10, %3, %6\n\t"
+            "ps_mul %5, %9, %7\n\t"
+            "ps_mul %6, %10, %8\n\t"
+            "ps_mul %7, %5, %5\n\t"
+            "ps_mul %8, %6, %6\n\t"
+            "ps_mul %7, %0, %7\n\t"
+            "ps_mul %8, %1, %8\n\t"
+            "ps_sub %7, %4, %7\n\t"
+            "ps_sub %8, %4, %8\n\t"
+            "ps_mul %9, %3, %5\n\t"
+            "ps_mul %10, %3, %6\n\t"
+            "ps_mul %5, %9, %7\n\t"
+            "ps_mul %6, %10, %8\n\t"
+            "psq_st %5, 0(%13), 0, 0\n\t"
+            "psq_st %6, 8(%13), 0, 0"
+            : "=&f"(v0), "=&f"(v1), "=&f"(kMin), "=&f"(kHalf), "=&f"(kThree),
+              "=&f"(y0), "=&f"(y1), "=&f"(t0), "=&f"(t1), "=&f"(h0), "=&f"(h1)
+            : "b"(a.v), "b"(kConsts), "b"(out.v)
+            : "memory");
+        return out;
+    }
+
+    [[nodiscard]] SimdVec4 SplatX() const noexcept { return SimdVec4{v[0]}; }
+    [[nodiscard]] SimdVec4 SplatY() const noexcept { return SimdVec4{v[1]}; }
+    [[nodiscard]] SimdVec4 SplatZ() const noexcept { return SimdVec4{v[2]}; }
+    [[nodiscard]] SimdVec4 SplatW() const noexcept { return SimdVec4{v[3]}; }
 #else
     float v[4]{0.0f, 0.0f, 0.0f, 0.0f};
 
@@ -216,6 +487,35 @@ namespace SimdKernel {
  * @brief Multiplica una matriz column-major (Matrix4x4) por un SimdVec4 mediante 4 broadcasts y MulAdd.
  */
 [[nodiscard]] inline SimdVec4 TransformVec4(const Matrix4x4& m, const SimdVec4& vec) noexcept {
+#if NELEO_SIMD_PAIRED_SINGLES
+    SimdVec4 out{};
+    double vxy, vzw, cLo, cHi, accLo, accHi;
+    asm volatile(
+        "psq_l %0, 0(%6), 0, 0\n\t"
+        "psq_l %1, 8(%6), 0, 0\n\t"
+        "psq_l %2, 0(%7), 0, 0\n\t"
+        "psq_l %3, 8(%7), 0, 0\n\t"
+        "ps_muls0 %4, %2, %0\n\t"
+        "ps_muls0 %5, %3, %0\n\t"
+        "psq_l %2, 16(%7), 0, 0\n\t"
+        "psq_l %3, 24(%7), 0, 0\n\t"
+        "ps_madds1 %4, %2, %0, %4\n\t"
+        "ps_madds1 %5, %3, %0, %5\n\t"
+        "psq_l %2, 32(%7), 0, 0\n\t"
+        "psq_l %3, 40(%7), 0, 0\n\t"
+        "ps_madds0 %4, %2, %1, %4\n\t"
+        "ps_madds0 %5, %3, %1, %5\n\t"
+        "psq_l %2, 48(%7), 0, 0\n\t"
+        "psq_l %3, 56(%7), 0, 0\n\t"
+        "ps_madds1 %4, %2, %1, %4\n\t"
+        "ps_madds1 %5, %3, %1, %5\n\t"
+        "psq_st %4, 0(%8), 0, 0\n\t"
+        "psq_st %5, 8(%8), 0, 0"
+        : "=&f"(vxy), "=&f"(vzw), "=&f"(cLo), "=&f"(cHi), "=&f"(accLo), "=&f"(accHi)
+        : "b"(vec.v), "b"(m.m), "b"(out.v)
+        : "memory");
+    return out;
+#else
     const SimdVec4 c0 = SimdVec4::LoadUnaligned(&m.m[0]);
     const SimdVec4 c1 = SimdVec4::LoadUnaligned(&m.m[4]);
     const SimdVec4 c2 = SimdVec4::LoadUnaligned(&m.m[8]);
@@ -226,6 +526,7 @@ namespace SimdKernel {
     acc = SimdVec4::MulAdd(c2, vec.SplatZ(), acc);
     acc = SimdVec4::MulAdd(c3, vec.SplatW(), acc);
     return acc;
+#endif
 }
 
 /**
@@ -275,6 +576,48 @@ inline void TransformSphereBatch4(const Matrix4x4& vp,
         visibleMask = _mm_and_ps(visibleMask, insidePlane);
     }
     return static_cast<uint32_t>(_mm_movemask_ps(visibleMask)) & 0x0Fu;
+#elif NELEO_SIMD_PAIRED_SINGLES
+    uint32_t mask = 0x0Fu;
+    for (int p = 0; p < 6; ++p) {
+        alignas(8) const float pVals[4] = {
+            planes[p].normal.x,
+            planes[p].normal.y,
+            planes[p].normal.z,
+            planes[p].distance
+        };
+        alignas(16) float dVals[4]{};
+        double pxy, pzd, dd, x01, x23, y01, y23, z01, z23, d01, d23;
+        asm volatile(
+            "psq_l %0, 0(%11), 0, 0\n\t"
+            "psq_l %1, 8(%11), 0, 0\n\t"
+            "ps_merge11 %2, %1, %1\n\t"
+            "psq_l %3, 0(%12), 0, 0\n\t"
+            "psq_l %4, 8(%12), 0, 0\n\t"
+            "psq_l %5, 0(%13), 0, 0\n\t"
+            "psq_l %6, 8(%13), 0, 0\n\t"
+            "psq_l %7, 0(%14), 0, 0\n\t"
+            "psq_l %8, 8(%14), 0, 0\n\t"
+            "ps_madds0 %9, %3, %0, %2\n\t"
+            "ps_madds0 %10, %4, %0, %2\n\t"
+            "ps_madds1 %9, %5, %0, %9\n\t"
+            "ps_madds1 %10, %6, %0, %10\n\t"
+            "ps_madds0 %9, %7, %1, %9\n\t"
+            "ps_madds0 %10, %8, %1, %10\n\t"
+            "psq_st %9, 0(%15), 0, 0\n\t"
+            "psq_st %10, 8(%15), 0, 0"
+            : "=&f"(pxy), "=&f"(pzd), "=&f"(dd),
+              "=&f"(x01), "=&f"(x23), "=&f"(y01), "=&f"(y23),
+              "=&f"(z01), "=&f"(z23), "=&f"(d01), "=&f"(d23)
+            : "b"(pVals), "b"(cx), "b"(cy), "b"(cz), "b"(dVals)
+            : "memory");
+
+        for (int i = 0; i < 4; ++i) {
+            if (!(dVals[i] >= -radii[i])) {
+                mask &= ~(1u << i);
+            }
+        }
+    }
+    return mask;
 #else
     const SimdVec4 vx = SimdVec4::LoadUnaligned(cx);
     const SimdVec4 vy = SimdVec4::LoadUnaligned(cy);

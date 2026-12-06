@@ -1,8 +1,8 @@
 # ANEXO DE OPTIMIZACIONES PENDIENTES POR ABORDAR
 **Proyecto:** WiiU Demos - Motor Gráfico y Computación de Alto Rendimiento 3D  
 **Plataforma:** Nintendo Wii U (Espresso PPC 750CL Tri-Core @ 1.24 GHz, AMD Latte GX2 GPU @ 550 MHz, Cafe OS)  
-**Última Actualización:** 4 de Diciembre de 2026 (Hito 171 — Suite QA G9 `SceneQA_GameplaySystems`, Selector `QualityTier` en `SceneOptions` y Sonda 24 B + `ClientPredictionBuffer<64>` en `NetTestModal` [`OPT-475`])  
-**Propósito:** Este documento registra de manera viva, continua y estructurada todas las técnicas, algoritmos y optimizaciones investigadas y aplicadas en el motor (`OPT-01` a `OPT-475`), sirviendo como bitácora técnica e inventario para el roadmap multi-consola.
+**Última Actualización:** 5 de Diciembre de 2026 (Hito 178 — Fase 6 *Game Engine Architecture* 4.ª Ed.: `LightProbeGrid` SH L2 256 B + Integración PBR GX2/GL + Auditoría 4.ª Ed. [`OPT-482`])  
+**Propósito:** Este documento registra de manera viva, continua y estructurada todas las técnicas, algoritmos y optimizaciones investigadas y aplicadas en el motor (`OPT-01` a `OPT-482`), sirviendo como bitácora técnica e inventario para el roadmap multi-consola.
 
 ---
 
@@ -474,10 +474,17 @@
 | **OPT-473** | Redes / Smallest-Three & Client-Side Prediction | Cuantización de cuaterniones **Smallest-Three** (`2 + 3×10 = 32 bits`), `SerializeSnapshotCompact`/`DeserializeSnapshotCompact` (**24 B** paralelos a legacy 50 B), `ClientPredictionBuffer<64>` Zero-Alloc con reconciliación modular y guardas anti-`NaN`/paquete obsoleto + `NetSelfTest` (4/4 `NET` PASS) | Jason Gregory (Caps. 20.3, 20.4) | **IMPLEMENTADO** | Hito 169 / Fase 5 (4 Dic 2026) |
 | **OPT-474** | Gráficos Multi-Tier & Perfilado Jerárquico | Integración de `TierBudgetProfile` (`sys.tier`) en `ShadowMapRendererGX2/GL` (`1024`/`2048` + `1`/`3` cascadas CSM), `PostProcessHDRGX2/GL` (`960×540`/`1280×720`) y `ForwardRendererGX2/GL` (anisotropía `4x`/`16x` + luces `4`/`8`), y Profiler Jerárquico por Pases (`EngineProfiler` + `RenderGraph` + `ResourceMonitor` OSD + `HUDOverlay`) + `T30`–`T31` | Jason Gregory (Caps. 9.8, 10, 11) | **IMPLEMENTADO** | Hito 170 / Fase 6 (4 Dic 2026) |
 | **OPT-475** | Escenas QA / Opciones & Redes Interactivo | Nueva escena integradora **`SceneQA_GameplaySystems` (Suite G9)**: `.wscene` + `ComponentReflection`, OBB SAT/`RaycastOBB` + `Hinge Joint` XPBD ±60° y `BlendSpace1D` + *Additive Pose Blending* SQT; selector en vivo de `QualityTier` en `SceneOptions` y sonda Smallest-Three 24 B + `ClientPredictionBuffer<64>` en `NetTestModal` | Jason Gregory (Caps. 5, 12–16, 20) | **IMPLEMENTADO** | Hito 171 (4 Dic 2026) |
+| **OPT-476** | Framework / Debug Tools In-Game (Fase 4a) | `DebugConsole` in-game Zero-Alloc (ring 16 × `StackString<128>`, `º`/`~` y `ZL+ZR+Menos` + `SoftwareKeyboard`), `DebugFreeCamera` universal (`GameScene3D` + `GraphicsQASceneBase`), pausa/single-step `GameClock` (`sys.pause`/`sys.step`) y `ScreenshotCapture` TGA 24-bit asíncrono en MEM2 (`GX2CopySurface`+`DCInvalidateRange` / `glReadPixels`, `F12` y `sys.screenshot`) + `DEBUG_CONSOLE_AND_CAPTURE` + `DEBUG_TOOLS_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 10.4, 10.5, 10.7) | **IMPLEMENTADO** | Hito 172 / Fase 4a (4 Dic 2026) |
+| **OPT-477** | Core / World Chunk Streaming `.wchunk` (Fase 4b) | `WorldChunkManager` Zero-Alloc (32 celdas / 64 entidades por celda), formato binario `.wchunk` alineado a 256 B en Little-Endian explícito + CRC-32 IEEE 802.3, lectura asíncrona en Core 2 vía `VirtualFileSystem` (`DCFlushRange` en Wii U), histéresis espacial sin stalls en Core 1 y rastreo de entidades en `SceneSerializer` + `WORLD_CHUNK_STREAMING` + `WORLD_CHUNK_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 17.3, 17.4) | **IMPLEMENTADO** | Hito 173 / Fase 4b (5 Dic 2026) |
+| **OPT-478** | Core / SIMD Paired Singles & Contenedores 32 B (Fase 1) | Backend `NELEO_SIMD_PAIRED_SINGLES` PPC750CL en `SimdMath.hpp` (`psq_l`/`ps_madd`/`ps_rsqrte`), contenedores Zero-Alloc 32 B (`FixedVector`, `RingBuffer`, `FlatHashMap`), migración de `GameplayEventBus` + `SIMD_PAIRED_SINGLES_PARITY`/`CORE_FIXED_CONTAINERS` + `SIMD_CONTAINERS_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 4.10, 6.3) | **IMPLEMENTADO** | Hito 174 / Fase 1 (5 Dic 2026) |
+| **OPT-479** | Core / Animación Comprimida, ASM & Blend Space 2D (Fase 2) | `CompressedAnimationClip` (Smallest-Three 4 B + cuantización 16-bit + decimación), `AnimationStateMachine` Zero-Alloc (16 estados / 32 transiciones / `Float`/`Bool`/`Trigger`), `BlendSpace2D` bilineal + *phase sync* + `ANIM_COMPRESSION_ACCURACY` / `ANIM_STATE_MACHINE_TRANSITIONS` / `ANIM_BLEND_SPACE_2D` + `ANIMATION_4TH_ED_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 13.6, 13.8, 13.10) | **IMPLEMENTADO** | Hito 175 / Fase 2 (5 Dic 2026) |
+| **OPT-480** | Core / Motion Matching & Scheduler Concurrente ECS (Fase 3) | `MotionMatchingDatabase` (2,048 frames × 64 B alineado a 32 B, Z-score + `SimdVec4::Dot4`), `MotionMatchingSystem` con histéresis + `ECSConcurrentScheduler` sobre `JobSystem` (`HasDataHazard` 64-bit, `alignas(32)` + barrera Core 1) + `ANIM_MOTION_MATCHING_QUERY` / `ECS_CONCURRENT_PHASE_UPDATE` + `PHASE3_MOTION_ECS_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 13.12, 17.7) | **IMPLEMENTADO** | Hito 176 / Fase 3 (5 Dic 2026) |
+| **OPT-481** | Físicas Avanzadas (CCD + Cloth XPBD) y Audio Adaptativo por Stems (Fase 5) | `SweepSphereAABB` (*Conservative Advancement* 24 it.) + `SweepSphereOBB` + `Sphere` CCD en `RigidBodyPhysicsSystem`; `ClothComponent`/`ClothSimulationSystem` XPBD 8×8 (64 vértices / 256 constraints en pila); `AdaptiveMusicMixer` (4 stems con 3 seqlocks 32-bit `alignas(32)` + cierre seguro Win32 en `AudioManager`); `PHYSICS_CCD_SWEPT_SPHERE`/`PHYSICS_CLOTH_XPBD`/`AUDIO_STEM_SYNC` + `PHASE5_PHYSICS_AUDIO_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 14.6, 15.6) | **IMPLEMENTADO** | Hito 177 / Fase 5 (5 Dic 2026) |
+| **OPT-482** | Gráficos / Light Probe Grid SH L2 & Auditoría 4.ª Edición (Fase 6) | `LightProbeGrid` Zero-Alloc (64 sondas SH L2, `SHProbeUniformBlock` 256 B Sloan, horneado progresivo 1 sonda/frame vía `StacklessBVH` + `PRNG` PCG32, interpolación trilineal y serialización LE), `EvalSHIrradianceL2` en shaders PBR GX2 y OpenGL 3.3 Core, `SH_LIGHT_PROBE_EVAL`, `JASON_GREGORY_COMPLETION_AUDIT.md` 4.ª Ed. + `PHASE6_LIGHT_PROBE_GUARDS` | Jason Gregory 4.ª Ed. (Cap. 12.6) | **IMPLEMENTADO** | Hito 178 / Fase 6 (5 Dic 2026) |
 
 ---
 
-## 🟢 1. OPTIMIZACIONES IMPLEMENTADAS Y BACKLOG DETALLADO (`OPT-01` a `OPT-475`)
+## 🟢 1. OPTIMIZACIONES IMPLEMENTADAS Y BACKLOG DETALLADO (`OPT-01` a `OPT-476`)
 
 ### [OPT-01] Multiprocesamiento Simétrico en 2 Cores (Cores 1 y 2)
 - **Implementado en:** [Hito 24](file:///g:/Mi%20unidad/wiiu_demo/HANDOFF_ANTIGRAVITY.md#L669) (6 de Octubre de 2026).
@@ -5598,6 +5605,108 @@ ales y curvas de respuesta anal�tica apilables din�micamente (`PushContext`,
 - **PROS:** Permite verificar visualmente e interactivamente todas las capacidades de Fases 1–6 tanto en Wii U GX2 como en Windows OpenGL 3.3 Core.
 - **CONTRAS:** Añade una novena fila en `GraphicsQAModal` (ajustada a `kRowH = 42` para encajar holgadamente en 720p).
 - **Recomendación Técnica:** Usar la Suite G9 como prueba de humo interactiva al modificar serialización `.wscene`, colisiones OBB/Hinge o animación SQT.
+
+---
+
+### [OPT-476] Herramientas de Depuración In-Game Zero-Alloc: Consola, Cámara Libre Universal, Single-Step y Captura TGA (Fase 4a)
+- **Área:** Framework / Herramientas de Depuración & PAL (Caps. 10.4, 10.5, 10.7 — 4.ª Ed.).
+- **Estado:** **IMPLEMENTADO** (Hito 172 / Fase 4a — 4 Dic 2026).
+- **Referencia:** Jason Gregory (*Game Engine Architecture*, 4.ª Ed., Caps. 10.4 *In-Game Console*, 10.5 *Debug Cameras*, 10.7 *Screenshots*).
+- **Problema:** `CVarRegistry::ExecuteCommand` y `GameClock` existían sin interfaz in-game ni atajos universales; tampoco existía cámara libre desacoplada ni captura de pantalla en MEM2.
+- **Mecanismo:**
+  1. [`DebugConsole.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Framework/Debug/DebugConsole.cpp): historial circular de 16 líneas `StackString<128>`, entrada editable por teclado físico (`º`/`~`) o `SoftwareKeyboard` (`ZL+ZR+Menos`), contexto `InputContext::DebugConsole` y `ClearFrameTriggers()` anti bleed-through.
+  2. [`DebugFreeCamera.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Framework/Debug/DebugFreeCamera.hpp) + [`GameScene3D.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/GameScene3D.cpp) + [`GraphicsQASceneBase.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/GraphicsQASceneBase.cpp) + [`Engine.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Engine.cpp): cámara libre universal que sigue operando mientras `GameClock` pausa la simulación (`sys.pause` / `sys.step`), enlazada por DIP vía `CVarRegistry` (`cam.free`).
+  3. [`ScreenshotCapture.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Framework/Debug/ScreenshotCapture.hpp) + `ScreenshotCaptureCommon/GX2/GL.cpp`: buffer fijo ~3.51 MiB en MEM2 reservado una vez en `Initialize()`, captura `GX2CopySurface` con guarda ProcUI + `GX2DrawDone()` + `DCInvalidateRange` en Wii U y `glReadPixels` en OpenGL 3.3 Core, escritura TGA 24-bit en Core 2 con atómicos `alignas(32)` hacia `save:/screenshots/shot_NNNN.tga`.
+- **Reusabilidad:** `10/10` (funciona en todas las escenas del motor sin modificar cada escena).
+- **PROS:** Depuración en vivo de CVars, inspección libre de escenas congeladas y captura de evidencia visual en Wii U y PC con 0 alocaciones en caliente.
+- **CONTRAS:** Reserva fija de ~3.51 MiB en MEM2 durante la vida de `Engine`.
+- **Recomendación Técnica:** Mantener `DEBUG_TOOLS_GUARDS` activo en `agent_harness.py check` para proteger las guardas ProcUI y la disciplina Zero-Alloc de la consola.
+
+---
+
+### [OPT-477] World Chunk Streaming y Formato Binario `.wchunk` Alineado a 256 B (Fase 4b GEA 4.ª Ed.)
+- **Área:** Core / ECS / Streaming de Mundo (`engine_core`).
+- **Estado:** **IMPLEMENTADO** (Hito 173 — Fase 4b *Game Engine Architecture* 4.ª Ed., 5 Dic 2026).
+- **Referencia:** Jason Gregory, *Game Engine Architecture*, 4.ª Ed. (Vol. II, 2026), Caps. 17.3–17.4 (*World Chunks & Streaming*).
+- **Problema:** `SceneSerializer::LoadFromText` no devolvía los handles de entidades instanciadas y no existía un gestor espacial para cargar/descargar celdas del mundo en segundo plano con alineación de 256 B y portabilidad Endian entre Wii U (PowerPC BE) y PC Windows x64.
+- **Mecanismo:**
+  1. [`SceneSerializer.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/SceneSerializer.cpp): parámetros opcionales `outCreatedEntities` / `maxCreatedEntities` / `outCreatedCount` y bandera `entityBudgetExceeded` para impedir la creación de entidades huérfanas al exceder el presupuesto del chunk.
+  2. [`WorldChunkManager.hpp/.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/WorldChunkManager.cpp): cabecera `WorldChunkHeader` de 256 B (`static_assert(sizeof(WorldChunkHeader) == 256)`) serializada en Little-Endian explícito (`std::memcpy`), CRC-32 IEEE 802.3, pool fijo Zero-Alloc (`MAX_TRACKED_CHUNKS = 32`, `MAX_ENTITIES_PER_CHUNK = 64`), streaming asíncrono en Core 2 vía `VirtualFileSystem::ReadFileAsync` (`WCHUNK_ALIGNMENT = 256`, `DCFlushRange` en Wii U), histéresis (`loadRadius` / `unloadRadius`), descarte diferido sin stalls de Core 1 y guardas numéricas `SafeFloorCellCoord`.
+  3. [`CoreSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Diagnostics/CoreSelfTest.cpp) & [`agent_harness.py`](file:///g:/Mi%20unidad/wiiu_demo/scripts/agent_harness.py): prueba `CORE/WORLD_CHUNK_STREAMING` y gate estático `WORLD_CHUNK_GUARDS`.
+- **Reusabilidad:** `10/10` (módulo genérico en `engine_core` utilizable por cualquier escena o juego sobre `ECSWorld`).
+- **PROS:** Carga progresiva de mundos en Core 2 sin asignaciones dinámicas ni bloqueos a 60 FPS y formato binario portable bit a bit entre Wii U y PC.
+- **CONTRAS:** Pool acotado a `32` celdas activas/registradas y `64` entidades por celda (ampliable mediante constantes en compilación).
+- **Recomendación Técnica:** Mantener `WORLD_CHUNK_GUARDS` activo en `agent_harness.py check` para preservar la alineación de 256 B, la liberación de buffers VFS y el invariante Zero-Alloc.
+
+---
+
+### [OPT-478] SIMD *Paired Singles* PPC750CL y Contenedores Zero-Alloc Alineados a 32 B (Fase 1 GEA 4.ª Ed.)
+- **Área:** Core / Matemáticas SIMD / Contenedores (`engine_core`).
+- **Estado:** **IMPLEMENTADO** (Hito 174 — Fase 1 *Game Engine Architecture* 4.ª Ed., 5 Dic 2026).
+- **Referencia:** Jason Gregory, *Game Engine Architecture*, 4.ª Ed. (Vol. I, 2026), Caps. 4.10 (*SIMD/Vector Processing*) y 6.3 (*Containers*).
+- **Problema:** La ruta `__WIIU__` de `SimdMath.hpp` caía en aritmética escalar sin emitir instrucciones *Paired Singles* de IBM Espresso, y el motor carecía de contenedores estándar Zero-Alloc alineados a línea de caché L1D (32 B).
+- **Mecanismo:**
+  1. [`SimdMath.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Math/SimdMath.hpp): backend `NELEO_SIMD_PAIRED_SINGLES` para `__WIIU__` con ensamblador inline PowerPC 750CL (`psq_l`/`psq_st`, `ps_add`, `ps_sub`, `ps_mul`, `ps_muls0`, `ps_madd`, `ps_madds0`/`ps_madds1`, `ps_abs`, `ps_sel`, `ps_sum0`, `ps_merge11`, `ps_rsqrte` + 2× Newton-Raphson con suelo `>= 1e-12f`) en `SimdVec4`, `TransformVec4` y `TestSpheresAgainstFrustumSOA4`.
+  2. [`FixedVector.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Containers/FixedVector.hpp), [`RingBuffer.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Containers/RingBuffer.hpp) y [`FlatHashMap.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Containers/FlatHashMap.hpp): contenedores alineados a 32 B con ciclo de vida C++20 estricto (`RawPtr` + `std::construct_at`/`std::destroy_at` + `std::launder`), migrando `GameplayEventBus` a `RingBuffer`.
+  3. [`CoreSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Diagnostics/CoreSelfTest.cpp) & [`agent_harness.py`](file:///g:/Mi%20unidad/wiiu_demo/scripts/agent_harness.py): pruebas `SIMD_PAIRED_SINGLES_PARITY` / `CORE_FIXED_CONTAINERS` y gate `SIMD_CONTAINERS_GUARDS`.
+- **Reusabilidad:** `10/10` (primitivas matemáticas y contenedores base reutilizables en las 8 librerías del motor).
+- **PROS:** Cómputo vectorial 2-wide nativo en Wii U con paridad SSE2 y contenedores deterministas Zero-Alloc alineados a L1D.
+- **CONTRAS:** Capacidades fijas decididas en tiempo de compilación (`N`).
+- **Recomendación Técnica:** Mantener `SIMD_CONTAINERS_GUARDS` activo en `agent_harness.py check` para preservar los intrínsecos *Paired Singles*, la alineación a 32 B y la ausencia de alocaciones en heap.
+
+---
+
+### [OPT-479] Compresión de Animaciones, Action State Machine y Blend Space 2D (Fase 2 GEA 4.ª Ed.)
+- **Área:** Core / Animación Esquelética (`engine_core` + `engine_graphics`).
+- **Estado:** **IMPLEMENTADO** (Hito 175 — Fase 2 *Game Engine Architecture* 4.ª Ed., 5 Dic 2026).
+- **Referencia:** Jason Gregory, *Game Engine Architecture*, 4.ª Ed. (Vol. II, 2026), Caps. 13.6 (*Animation Blending*), 13.8 (*Compression Techniques*) y 13.10 (*Action State Machines*).
+- **Problema:** Los clips almacenaban `JointKeyframe` sin comprimir (44 B/keyframe) sin decimación de redundancias, y `AnimatorComponent` carecía de una máquina de estados formal y de mezcla bilineal 2D.
+- **Mecanismo:**
+  1. [`AnimationClip.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Animation/AnimationClip.hpp): `PackSmallestThreeQuat`/`UnpackSmallestThreeQuat` (4 B/cuaternión), `CompressedJointKeyframe` (20 B) y `CompressedAnimationClip::CompressFrom()` con decimación de keyframes redundantes, cuantización 16-bit `[min, extent]` y guardas `std::isfinite`.
+  2. [`AnimatorComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/AnimatorComponent.hpp) & [`AnimationSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/AnimationSystem.cpp): `AnimationStateMachine` Zero-Alloc (`16` estados, `32` transiciones, parámetros `Float`/`Bool`/`Trigger`, `minNormalizedExitTime` evaluado sobre el clip activo con proyección de `dt`), `BlendSpace2D` bilineal 2×2 con *phase sync* y exclusión mutua limpia entre modos base.
+  3. [`CoreSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Diagnostics/CoreSelfTest.cpp) & [`agent_harness.py`](file:///g:/Mi%20unidad/wiiu_demo/scripts/agent_harness.py): pruebas `ANIM_COMPRESSION_ACCURACY`, `ANIM_STATE_MACHINE_TRANSITIONS`, `ANIM_BLEND_SPACE_2D` y gate `ANIMATION_4TH_ED_GUARDS`.
+- **Reusabilidad:** `10/10` (sistema de animación genérico orientado a datos para cualquier personaje o escena).
+- **PROS:** Reducción >2× en memoria de clips esqueléticos y control declarativo de estados/locomoción 2D con 0 alocaciones a 60 FPS.
+- **CONTRAS:** Límites fijos por componente (`16` estados / `32` transiciones / `64` keyframes por pista).
+- **Recomendación Técnica:** Mantener `ANIMATION_4TH_ED_GUARDS` activo en `agent_harness.py check` para preservar los tamaños comprimidos y la regla Zero-Alloc en `AnimationSystem`.
+
+---
+
+### [OPT-480] Motion Matching Ligero y Planificador Concurrente ECS por Fases (Fase 3 GEA 4.ª Ed.)
+- **Área:** Core / Animación & Concurrencia ECS (`engine_core`).
+- **Estado:** **IMPLEMENTADO** (Hito 176 — Fase 3 *Game Engine Architecture* 4.ª Ed., 5 Dic 2026).
+- **Referencia:** Jason Gregory, *Game Engine Architecture*, 4.ª Ed. (Vol. II, 2026), Caps. 13.12 (*Motion Matching*) y 17.7 (*Concurrent Game Object Updates*).
+- **Problema:** Faltaba selección automática de poses basada en características cinemáticas/trayectoria y un mecanismo formal para paralelizar sistemas ECS sin conflictos de escritura/lectura ni locks en caliente.
+- **Mecanismo:**
+  1. [`MotionMatchingComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/MotionMatchingComponent.hpp) & [`MotionMatchingSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/MotionMatchingSystem.cpp): `MotionFeatureVector` (64 B, `alignas(32)`), `MotionMatchingDatabase` contigua (2,048 frames, Z-score en `double` y consulta SIMD `SimdVec4::Dot4`), histéresis de coste y transición automática sobre `AnimatorComponent`.
+  2. [`ECSConcurrentScheduler.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/ECSConcurrentScheduler.hpp) & [`ECSConcurrentScheduler.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/ECSConcurrentScheduler.cpp): hasta 8 fases × 8 tareas, validación estática `HasDataHazard` por máscaras de 64 bits, despacho `JobSystem::DispatchBatch` con `alignas(32)` (`TaskDispatchContext` y `m_phaseCounter`) y ejecución cooperativa en Core 1.
+  3. [`CoreSelfTest.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Diagnostics/CoreSelfTest.cpp) & [`agent_harness.py`](file:///g:/Mi%20unidad/wiiu_demo/scripts/agent_harness.py): pruebas `ANIM_MOTION_MATCHING_QUERY`, `ECS_CONCURRENT_PHASE_UPDATE` y gate `PHASE3_MOTION_ECS_GUARDS`.
+- **Reusabilidad:** `10/10` (componentes y planificador genéricos reutilizables en cualquier juego/escena del motor).
+- **PROS:** Selección fluida de locomoción en caché L2 + paralelismo ECS determinista sin *data races* ni heap a 60 FPS.
+- **CONTRAS:** Base de datos de Motion Matching acotada a `2,048` frames / `16` clips y planificador acotado a `64` tipos de componentes.
+- **Recomendación Técnica:** Mantener `PHASE3_MOTION_ECS_GUARDS` activo en `agent_harness.py check` para garantizar alineación L1D, guardas `std::isfinite` y cero asignaciones en caliente.
+
+---
+
+### [OPT-481] CCD *Swept Sphere*, `ClothSimulationSystem` XPBD y `AdaptiveMusicMixer` 4 Stems Lock-Free (Fase 5 GEA 4.ª Ed.)
+- **Subsistemas:** `engine_physics` (`RigidBodyComponent.hpp`, `CollisionSystem.{hpp,cpp}`, `RigidBodyPhysicsSystem.cpp`, `ClothComponent.hpp`, `ClothSimulationSystem.{hpp,cpp}`, `PhysicsSelfTest.cpp`), `engine_audio` (`AdaptiveMusicMixer.{hpp,cpp}`, `AudioManager.{hpp,cpp}`, `AudioSelfTest.cpp`) y `scripts/agent_harness.py`.
+- **Implementación:**
+  - **CCD Anti-Tunneling:** `SweepSphereAABB` por *Conservative Advancement* (24 iteraciones), `SweepSphereOBB` y `Sphere` analítico integrados en `RigidBodyPhysicsSystem::IntegratePositions()` mediante `ResolveProxyOrientation` para proxies estáticos/cinemáticos.
+  - **Cloth XPBD Zero-Alloc:** Malla acotada hasta 8×8 (`64` partículas, `256` constraints) resuelta con `lambdas[256]` en pila, viento, pines y guardas `std::isfinite`.
+  - **Audio Adaptativo Lock-Free:** `AdaptiveMusicMixer` de 4 stems con sincronización exacta a muestra (`m_cursor64` exclusivo del hilo consumidor), cuantización `NextBeat`/`NextBar` y 3 buzones seqlock independientes de 32 bits alineados a 32 B (`alignas(32)`), sin atómicos de 64 bits en PPC 750CL y con cierre ordenado Win32 antes de `Reset()`.
+- **Validación:** `PHYSICS_CCD_SWEPT_SPHERE`, `PHYSICS_CLOTH_XPBD`, `AUDIO_STEM_SYNC` y gate `PHASE5_PHYSICS_AUDIO_GUARDS` (`16/16 PASS` en `agent_harness.py check`).
+- **Recomendación Técnica:** Mantener `PHASE5_PHYSICS_AUDIO_GUARDS` activo para blindar los seqlocks de 32 bits en Wii U, el orden de cierre `AudioDeviceWin32` y las cotas Zero-Alloc del solver XPBD.
+
+---
+
+### [OPT-482] `LightProbeGrid` SH L2 (UBO 256 B, Horneado BVH+PCG32) e Integración PBR GX2 / OpenGL 3.3 Core (Fase 6 GEA 4.ª Ed.)
+- **Subsistemas:** `engine_graphics` (`LightProbeGrid.{hpp,cpp}`, `ForwardRendererGX2.{hpp,cpp}`, `ForwardRendererGL.cpp`, `GraphicsSelfTest.cpp`, `assets/shaders/pbr_template_gx2.frag`, `PBRVariantsShaderBinary.hpp`) y `scripts/agent_harness.py`.
+- **Implementación:**
+  - **Sondas SH L2 y Bloques Sloan 256 B:** `SHProbeUniformBlock` (`alignas(256)`, 256 B exactos) con 7 `vec4` polinomiales (`shAr..shC`) para irradiancia lineal difusa sin texturas extra.
+  - **Grilla Progresiva Zero-Alloc:** `LightProbeGrid` (`MAX_PROBES = 64`) hornea 1 sonda/frame vía `StepStochasticBake()` trazando rayos PCG32 contra `StacklessBVHBuilder::BuildResult`, interpola trilinealmente (`SampleTrilinearBlock`) e implementa serialización Little-Endian atómica ante fallos/truncamientos.
+  - **Paridad GX2 ↔ OpenGL 3.3 Core:** `EvalSHIrradianceL2(N)` integrado en las 7 variantes PBR GX2 (`PS_GPR` entre 12 y 22, dentro de `shader_budgets.json`) y en `ForwardRendererGL.cpp` (`uShData[7]` guardado por `usePbrShading`) preservando espacio lineal en IBL.
+- **Validación:** `SH_LIGHT_PROBE_EVAL` (`GraphicsSelfTest.cpp`), `SHADER_BUDGET_CHECK` y `PHASE6_LIGHT_PROBE_GUARDS` (`17/17 PASS` en `agent_harness.py check`).
+- **Recomendación Técnica:** Mantener `PHASE6_LIGHT_PROBE_GUARDS` activo para garantizar alineación de 256 B, cero alocaciones en CPU y paridad lineal SH/IBL entre Wii U y Windows.
 
 ---
 

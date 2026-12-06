@@ -19,6 +19,29 @@ struct StickState {
 };
 
 /**
+ * @brief Búfer Zero-Alloc de entrada de texto y teclas de control para la Consola In-Game.
+ */
+struct DebugTextInputState {
+    static constexpr size_t MAX_CHARS = 16u;
+    std::array<char, MAX_CHARS> chars{};
+    uint8_t charCount{0u};
+    bool enterPressed{false};
+    bool backspacePressed{false};
+    bool escapePressed{false};
+    bool upPressed{false};
+    bool downPressed{false};
+
+    void Reset() noexcept {
+        charCount = 0u;
+        enterPressed = false;
+        backspacePressed = false;
+        escapePressed = false;
+        upPressed = false;
+        downPressed = false;
+    }
+};
+
+/**
  * @brief [Jason Gregory Cap. 8: "Human Interface Devices - HID"]
  * Gestor Central de Entrada de Hardware y Capa de Abstracción Multi-Mando (HAL).
  * 
@@ -131,6 +154,13 @@ public:
     void ConsumePauseRequest() noexcept { m_pauseRequested = false; }
     [[nodiscard]] bool IsResourceMonitorRequested() const noexcept { return m_resourceMonitorRequested; }
     void ConsumeResourceMonitorRequest() noexcept { m_resourceMonitorRequested = false; }
+    [[nodiscard]] bool WasConsoleToggleRequested() const noexcept { return m_consoleToggleRequested; }
+    void ConsumeConsoleToggleRequest() noexcept { m_consoleToggleRequested = false; }
+    [[nodiscard]] bool WasScreenshotRequested() const noexcept { return m_screenshotRequested; }
+    void ConsumeScreenshotRequest() noexcept { m_screenshotRequested = false; }
+    void SetDebugTextCapture(bool enabled) noexcept { m_debugTextCapture = enabled; }
+    [[nodiscard]] bool IsDebugTextCaptureEnabled() const noexcept { return m_debugTextCapture; }
+    [[nodiscard]] const DebugTextInputState& GetDebugTextInput() const noexcept { return m_debugTextInput; }
     [[nodiscard]] bool IsExitRequested() const noexcept { return m_exitRequested.load(std::memory_order_acquire); }
     void RequestExit() noexcept { m_exitRequested.store(true, std::memory_order_release); }
     void ConsumeExitRequest() noexcept { m_exitRequested.store(false, std::memory_order_release); }
@@ -151,6 +181,9 @@ public:
         m_actionTriggeredThisFrame = false;
         m_backRequested = false;
         m_pauseRequested = false;
+        m_consoleToggleRequested = false;
+        m_screenshotRequested = false;
+        m_debugTextInput.Reset();
     }
 
 private:
@@ -176,6 +209,10 @@ private:
     bool m_backRequested{false};
     bool m_pauseRequested{false};
     bool m_resourceMonitorRequested{false};
+    bool m_consoleToggleRequested{false};
+    bool m_screenshotRequested{false};
+    bool m_debugTextCapture{false};
+    DebugTextInputState m_debugTextInput{};
     std::atomic<bool> m_exitRequested{false};
     uint32_t m_buttonsHold{0};
     uint32_t m_buttonsTrigger{0};

@@ -191,6 +191,7 @@ struct AnimationClip {
     JointTrack tracks[MAX_SKELETON_JOINTS]{};
 
     [[nodiscard]] float ResolveSampleTime(float time) const noexcept {
+        if (!std::isfinite(time)) return 0.0f;
         if (isLooping && duration > 0.0f) {
             float animTime = std::fmod(time, duration);
             return (animTime < 0.0f) ? (animTime + duration) : animTime;
@@ -220,6 +221,373 @@ struct AnimationClip {
             tracks[i].Sample(animTime, t, r, s);
             outLocalPoses[i] = Matrix4x4::FromTRS(t, r, s);
         }
+    }
+};
+
+/**
+ * @brief [GEA 4a Ed. Cap. 13.8] Cuantiza un cuaternion unitario en 32 bits (Smallest-Three: 2 + 3x10 bits).
+ */
+[[nodiscard]] inline uint32_t PackSmallestThreeQuat(const Quaternion& qIn) noexcept {
+    Quaternion q = qIn;
+    if (!std::isfinite(q.x) || !std::isfinite(q.y) || !std::isfinite(q.z) || !std::isfinite(q.w)) {
+        q = Quaternion::Identity();
+    } else {
+        q = q.Normalized();
+    }
+
+    const float c[4] = {q.x, q.y, q.z, q.w};
+    uint32_t largestIdx = 0u;
+    float maxAbs = std::fabs(c[0]);
+    for (uint32_t i = 1u; i < 4u; ++i) {
+        const float a = std::fabs(c[i]);
+        if (a > maxAbs) {
+            maxAbs = a;
+            largestIdx = i;
+        }
+    }
+
+    const float sign = (c[largestIdx] < 0.0f) ? -1.0f : 1.0f;
+    constexpr float kInvSqrt2 = 0.7071067811865475244f;
+    uint32_t packed = (largestIdx << 30u);
+    uint32_t shift = 20u;
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        if (i == largestIdx) continue;
+        const float v = std::clamp((c[i] * sign) / kInvSqrt2, -1.0f, 1.0f);
+        const float norm = (v + 1.0f) * 0.5f;
+        const uint32_t qVal = static_cast<uint32_t>(std::clamp(std::lround(norm * 1023.0f), 0L, 1023L));
+        packed |= (qVal << shift);
+        shift -= 10u;
+    }
+    return packed;
+}
+
+/**
+ * @brief [GEA 4a Ed. Cap. 13.8] Reconstruye un cuaternion unitario desde 32 bits Smallest-Three.
+ */
+[[nodiscard]] inline Quaternion UnpackSmallestThreeQuat(uint32_t packed) noexcept {
+    const uint32_t largestIdx = (packed >> 30u) & 0x3u;
+    constexpr float kInvSqrt2 = 0.7071067811865475244f;
+
+    float c[4]{};
+    float sumSq = 0.0f;
+    uint32_t shift = 20u;
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        if (i == largestIdx) continue;
+        const uint32_t qVal = (packed >> shift) & 0x3FFu;
+        const float norm = static_cast<float>(qVal) / 1023.0f;
+        const float val = (norm * 2.0f - 1.0f) * kInvSqrt2;
+        c[i] = val;
+        sumSq += val * val;
+        shift -= 10u;
+    }
+
+    c[largestIdx] = std::sqrt(std::max(0.0f, 1.0f - sumSq));
+    return Quaternion{c[0], c[1], c[2], c[3]}.Normalized();
+}
+
+/**
+ * @brief Keyframe comprimido de 20 B: rotacion Smallest-Three (4 B) + tiempo y canales 16-bit.
+ */
+struct CompressedJointKeyframe {
+    uint32_t rotSmallestThree{0u};
+    uint16_t timeNorm{0u};
+    uint16_t trans[3]{0u, 0u, 0u};
+    uint16_t scale[3]{0u, 0u, 0u};
+    uint16_t flags{0u};
+};
+
+static_assert(sizeof(CompressedJointKeyframe) == 20, "CompressedJointKeyframe must be 20 bytes");
+
+/**
+ * @brief Pista comprimida por hueso con rangos [min, extent] de traslacion y escala.
+ */
+struct CompressedJointTrack {
+    Point3D transMin{0.0f, 0.0f, 0.0f};
+    Point3D transExtent{0.0f, 0.0f, 0.0f};
+    Point3D scaleMin{1.0f, 1.0f, 1.0f};
+    Point3D scaleExtent{0.0f, 0.0f, 0.0f};
+    uint16_t keyframeCount{0u};
+    uint16_t reserved{0u};
+    CompressedJointKeyframe keyframes[MAX_KEYFRAMES_PER_TRACK]{};
+
+    [[nodiscard]] static float Dequant16(uint16_t q, float minVal, float extent) noexcept {
+        return minVal + (static_cast<float>(q) / 65535.0f) * extent;
+    }
+
+    [[nodiscard]] static uint16_t Quant16(float val, float minVal, float extent) noexcept {
+        if (!std::isfinite(val) || !std::isfinite(minVal) || !std::isfinite(extent) || extent <= 1e-6f) {
+            return 0u;
+        }
+        const float norm = std::clamp((val - minVal) / extent, 0.0f, 1.0f);
+        return static_cast<uint16_t>(std::clamp(std::lround(norm * 65535.0f), 0L, 65535L));
+    }
+
+    void DecodeKeyframe(uint32_t idx,
+                        float clipDuration,
+                        float& outTime,
+                        Point3D& outTrans,
+                        Quaternion& outRot,
+                        Point3D& outScale) const noexcept {
+        const CompressedJointKeyframe& kf = keyframes[idx];
+        const float safeDur = (clipDuration > 1e-5f) ? clipDuration : 1.0f;
+        outTime = (static_cast<float>(kf.timeNorm) / 65535.0f) * safeDur;
+        outTrans = Point3D{
+            Dequant16(kf.trans[0], transMin.x, transExtent.x),
+            Dequant16(kf.trans[1], transMin.y, transExtent.y),
+            Dequant16(kf.trans[2], transMin.z, transExtent.z)
+        };
+        outScale = Point3D{
+            Dequant16(kf.scale[0], scaleMin.x, scaleExtent.x),
+            Dequant16(kf.scale[1], scaleMin.y, scaleExtent.y),
+            Dequant16(kf.scale[2], scaleMin.z, scaleExtent.z)
+        };
+        outRot = UnpackSmallestThreeQuat(kf.rotSmallestThree);
+    }
+
+    void Sample(float time, float clipDuration, Point3D& outTrans, Quaternion& outRot, Point3D& outScale) const noexcept {
+        if (keyframeCount == 0u) {
+            outTrans = Point3D{0.0f, 0.0f, 0.0f};
+            outRot = Quaternion::Identity();
+            outScale = Point3D{1.0f, 1.0f, 1.0f};
+            return;
+        }
+
+        float t0 = 0.0f;
+        DecodeKeyframe(0u, clipDuration, t0, outTrans, outRot, outScale);
+        if (keyframeCount == 1u || time <= t0) {
+            return;
+        }
+
+        const uint32_t lastIdx = static_cast<uint32_t>(keyframeCount - 1u);
+        float tLast = 0.0f;
+        Point3D lastT{};
+        Quaternion lastR{};
+        Point3D lastS{};
+        DecodeKeyframe(lastIdx, clipDuration, tLast, lastT, lastR, lastS);
+        if (time >= tLast) {
+            outTrans = lastT;
+            outRot = lastR;
+            outScale = lastS;
+            return;
+        }
+
+        const float safeDur = (clipDuration > 1e-5f) ? clipDuration : 1.0f;
+        uint32_t nextIdx = 1u;
+        while (nextIdx < keyframeCount) {
+            const float kt = (static_cast<float>(keyframes[nextIdx].timeNorm) / 65535.0f) * safeDur;
+            if (kt >= time) break;
+            ++nextIdx;
+        }
+        if (nextIdx >= keyframeCount) {
+            nextIdx = lastIdx;
+        }
+        const uint32_t prevIdx = nextIdx - 1u;
+
+        float prevTime = 0.0f;
+        Point3D prevT{};
+        Quaternion prevR{};
+        Point3D prevS{};
+        DecodeKeyframe(prevIdx, clipDuration, prevTime, prevT, prevR, prevS);
+
+        float nextTime = 0.0f;
+        Point3D nextT{};
+        Quaternion nextR{};
+        Point3D nextS{};
+        DecodeKeyframe(nextIdx, clipDuration, nextTime, nextT, nextR, nextS);
+
+        const float span = nextTime - prevTime;
+        const float factor = (span > 1e-5f) ? std::clamp((time - prevTime) / span, 0.0f, 1.0f) : 0.0f;
+
+        outTrans = Point3D{
+            prevT.x + (nextT.x - prevT.x) * factor,
+            prevT.y + (nextT.y - prevT.y) * factor,
+            prevT.z + (nextT.z - prevT.z) * factor
+        };
+        outScale = Point3D{
+            prevS.x + (nextS.x - prevS.x) * factor,
+            prevS.y + (nextS.y - prevS.y) * factor,
+            prevS.z + (nextS.z - prevS.z) * factor
+        };
+        outRot = Quaternion::Slerp(prevR, nextR, factor);
+    }
+};
+
+/**
+ * @brief [GEA 4a Ed. Cap. 13.8] Clip de Animacion Comprimido Zero-Alloc.
+ *
+ * Combina decimacion de keyframes redundantes, rotaciones Smallest-Three (4 B)
+ * y cuantizacion 16-bit normalizada por pista.
+ */
+struct CompressedAnimationClip {
+    char name[32]{};
+    float duration{1.0f};
+    float frameRate{30.0f};
+    bool isLooping{true};
+    uint32_t jointCount{0u};
+    CompressedJointTrack tracks[MAX_SKELETON_JOINTS]{};
+
+    [[nodiscard]] float ResolveSampleTime(float time) const noexcept {
+        if (!std::isfinite(time)) return 0.0f;
+        if (isLooping && duration > 0.0f) {
+            float animTime = std::fmod(time, duration);
+            return (animTime < 0.0f) ? (animTime + duration) : animTime;
+        }
+        return std::clamp(time, 0.0f, duration);
+    }
+
+    void SampleSQTPose(float time, JointTransform* outPoses, uint32_t maxPoses) const noexcept {
+        if (!outPoses || maxPoses == 0u) return;
+        const float animTime = ResolveSampleTime(time);
+        const uint32_t count = std::min(jointCount, maxPoses);
+        for (uint32_t i = 0u; i < count; ++i) {
+            tracks[i].Sample(animTime, duration, outPoses[i].translation, outPoses[i].rotation, outPoses[i].scale);
+        }
+    }
+
+    void CompressFrom(const AnimationClip& src,
+                      float posTolerance = 1e-3f,
+                      float rotToleranceRad = 2e-3f,
+                      float scaleTolerance = 1e-3f) noexcept {
+        std::memcpy(name, src.name, sizeof(name));
+        duration = (src.duration > 1e-5f) ? src.duration : 1.0f;
+        frameRate = src.frameRate;
+        isLooping = src.isLooping;
+        jointCount = std::min(src.jointCount, MAX_SKELETON_JOINTS);
+
+        const float pTol = std::max(0.0f, posTolerance);
+        const float rTol = std::max(0.0f, rotToleranceRad);
+        const float sTol = std::max(0.0f, scaleTolerance);
+
+        for (uint32_t j = 0u; j < jointCount; ++j) {
+            const JointTrack& srcTrack = src.tracks[j];
+            CompressedJointTrack& dstTrack = tracks[j];
+            dstTrack = CompressedJointTrack{};
+
+            const uint32_t srcCount = std::min(srcTrack.keyframeCount, MAX_KEYFRAMES_PER_TRACK);
+            if (srcCount == 0u) continue;
+
+            uint32_t keptIndices[MAX_KEYFRAMES_PER_TRACK]{};
+            uint32_t keptCount = 0u;
+            keptIndices[keptCount++] = 0u;
+
+            uint32_t lastKept = 0u;
+            for (uint32_t k = 1u; k + 1u < srcCount; ++k) {
+                const JointKeyframe& kfA = srcTrack.keyframes[lastKept];
+                const JointKeyframe& kfB = srcTrack.keyframes[k + 1u];
+                const float span = kfB.time - kfA.time;
+
+                bool spanValid = true;
+                for (uint32_t m = lastKept + 1u; m <= k; ++m) {
+                    const JointKeyframe& kfM = srcTrack.keyframes[m];
+                    const float alpha = (span > 1e-5f) ? std::clamp((kfM.time - kfA.time) / span, 0.0f, 1.0f) : 0.0f;
+
+                    const Point3D interpT{
+                        kfA.translation.x + (kfB.translation.x - kfA.translation.x) * alpha,
+                        kfA.translation.y + (kfB.translation.y - kfA.translation.y) * alpha,
+                        kfA.translation.z + (kfB.translation.z - kfA.translation.z) * alpha
+                    };
+                    const Point3D interpS{
+                        kfA.scale.x + (kfB.scale.x - kfA.scale.x) * alpha,
+                        kfA.scale.y + (kfB.scale.y - kfA.scale.y) * alpha,
+                        kfA.scale.z + (kfB.scale.z - kfA.scale.z) * alpha
+                    };
+                    const Quaternion interpR = Quaternion::Slerp(kfA.rotation, kfB.rotation, alpha);
+
+                    const float errT = std::max({
+                        std::fabs(interpT.x - kfM.translation.x),
+                        std::fabs(interpT.y - kfM.translation.y),
+                        std::fabs(interpT.z - kfM.translation.z)
+                    });
+                    const float errS = std::max({
+                        std::fabs(interpS.x - kfM.scale.x),
+                        std::fabs(interpS.y - kfM.scale.y),
+                        std::fabs(interpS.z - kfM.scale.z)
+                    });
+                    const float dotR = std::clamp(std::fabs(Quaternion::Dot(interpR, kfM.rotation.Normalized())), 0.0f, 1.0f);
+                    const float errR = 2.0f * std::acos(dotR);
+
+                    if (errT > pTol || errS > sTol || errR > rTol) {
+                        spanValid = false;
+                        break;
+                    }
+                }
+
+                if (!spanValid) {
+                    keptIndices[keptCount++] = k;
+                    lastKept = k;
+                }
+            }
+
+            if (srcCount > 1u) {
+                keptIndices[keptCount++] = srcCount - 1u;
+            }
+
+            Point3D tMin = srcTrack.keyframes[keptIndices[0]].translation;
+            Point3D tMax = tMin;
+            Point3D sMin = srcTrack.keyframes[keptIndices[0]].scale;
+            Point3D sMax = sMin;
+
+            for (uint32_t i = 1u; i < keptCount; ++i) {
+                const JointKeyframe& kf = srcTrack.keyframes[keptIndices[i]];
+                tMin.x = std::min(tMin.x, kf.translation.x);
+                tMin.y = std::min(tMin.y, kf.translation.y);
+                tMin.z = std::min(tMin.z, kf.translation.z);
+                tMax.x = std::max(tMax.x, kf.translation.x);
+                tMax.y = std::max(tMax.y, kf.translation.y);
+                tMax.z = std::max(tMax.z, kf.translation.z);
+
+                sMin.x = std::min(sMin.x, kf.scale.x);
+                sMin.y = std::min(sMin.y, kf.scale.y);
+                sMin.z = std::min(sMin.z, kf.scale.z);
+                sMax.x = std::max(sMax.x, kf.scale.x);
+                sMax.y = std::max(sMax.y, kf.scale.y);
+                sMax.z = std::max(sMax.z, kf.scale.z);
+            }
+
+            dstTrack.transMin = tMin;
+            dstTrack.transExtent = tMax - tMin;
+            dstTrack.scaleMin = sMin;
+            dstTrack.scaleExtent = sMax - sMin;
+            dstTrack.keyframeCount = static_cast<uint16_t>(keptCount);
+
+            for (uint32_t i = 0u; i < keptCount; ++i) {
+                const JointKeyframe& kf = srcTrack.keyframes[keptIndices[i]];
+                CompressedJointKeyframe& outKf = dstTrack.keyframes[i];
+                const float safeTime = std::isfinite(kf.time) ? kf.time : 0.0f;
+                const float timeNorm = std::clamp(safeTime / duration, 0.0f, 1.0f);
+                outKf.timeNorm = static_cast<uint16_t>(std::clamp(std::lround(timeNorm * 65535.0f), 0L, 65535L));
+                outKf.trans[0] = CompressedJointTrack::Quant16(kf.translation.x, dstTrack.transMin.x, dstTrack.transExtent.x);
+                outKf.trans[1] = CompressedJointTrack::Quant16(kf.translation.y, dstTrack.transMin.y, dstTrack.transExtent.y);
+                outKf.trans[2] = CompressedJointTrack::Quant16(kf.translation.z, dstTrack.transMin.z, dstTrack.transExtent.z);
+                outKf.scale[0] = CompressedJointTrack::Quant16(kf.scale.x, dstTrack.scaleMin.x, dstTrack.scaleExtent.x);
+                outKf.scale[1] = CompressedJointTrack::Quant16(kf.scale.y, dstTrack.scaleMin.y, dstTrack.scaleExtent.y);
+                outKf.scale[2] = CompressedJointTrack::Quant16(kf.scale.z, dstTrack.scaleMin.z, dstTrack.scaleExtent.z);
+                outKf.rotSmallestThree = PackSmallestThreeQuat(kf.rotation);
+                outKf.flags = 0u;
+            }
+        }
+    }
+
+    [[nodiscard]] uint32_t GetTotalKeyframeCount() const noexcept {
+        uint32_t total = 0u;
+        const uint32_t count = std::min(jointCount, MAX_SKELETON_JOINTS);
+        for (uint32_t j = 0u; j < count; ++j) {
+            total += tracks[j].keyframeCount;
+        }
+        return total;
+    }
+
+    [[nodiscard]] float GetCompressionRatio(const AnimationClip& src) const noexcept {
+        uint32_t srcTotal = 0u;
+        const uint32_t srcJoints = std::min(src.jointCount, MAX_SKELETON_JOINTS);
+        for (uint32_t j = 0u; j < srcJoints; ++j) {
+            srcTotal += std::min(src.tracks[j].keyframeCount, MAX_KEYFRAMES_PER_TRACK);
+        }
+        const uint32_t dstTotal = GetTotalKeyframeCount();
+        if (srcTotal == 0u || dstTotal == 0u) return 1.0f;
+        const float srcBytes = static_cast<float>(srcTotal) * static_cast<float>(sizeof(JointKeyframe));
+        const float dstBytes = static_cast<float>(dstTotal) * static_cast<float>(sizeof(CompressedJointKeyframe));
+        return srcBytes / dstBytes;
     }
 };
 

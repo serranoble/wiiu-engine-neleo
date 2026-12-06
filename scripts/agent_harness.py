@@ -552,6 +552,219 @@ def check_shader_budgets() -> tuple[int, list[str]]:
     return len(gsh_files), issues
 
 
+def _check_no_hot_allocs(path: Path, label: str, forbid_mutex: bool = False) -> list[str]:
+    issues: list[str] = []
+    txt = path.read_text(encoding="utf-8", errors="replace")
+    forbidden = ["new ", "malloc(", "std::vector"]
+    if forbid_mutex:
+        forbidden.append("std::mutex")
+    for pat in forbidden:
+        if pat in txt:
+            issues.append(f"{label}: forbidden pattern '{pat.strip()}'")
+    if re.search(r"\bstd::string\b", txt):
+        issues.append(f"{label}: forbidden pattern 'std::string'")
+    return issues
+
+
+def check_debug_tools_guards() -> list[str]:
+    issues: list[str] = []
+    cap_cpp = ROOT / "src" / "Framework" / "Debug" / "ScreenshotCaptureGX2.cpp"
+    cap_hpp = ROOT / "include" / "Framework" / "Debug" / "ScreenshotCapture.hpp"
+    con_cpp = ROOT / "src" / "Framework" / "Debug" / "DebugConsole.cpp"
+    for p in (cap_cpp, cap_hpp, con_cpp):
+        if not p.exists():
+            issues.append(f"{p.relative_to(ROOT)}: missing file")
+            return issues
+    sc_txt = cap_cpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("HasForeground", "IsExitingProcUI", "GX2DrawDone", "DCInvalidateRange"):
+        if req not in sc_txt:
+            issues.append(f"ScreenshotCaptureGX2.cpp: missing '{req}'")
+    if "TGA_HEADER_BYTES = 18" not in cap_hpp.read_text(encoding="utf-8", errors="replace"):
+        issues.append("ScreenshotCapture.hpp: missing 'TGA_HEADER_BYTES = 18'")
+    issues.extend(_check_no_hot_allocs(con_cpp, "DebugConsole.cpp"))
+    return issues
+
+
+def check_world_chunk_guards() -> list[str]:
+    issues: list[str] = []
+    wc_hpp = ROOT / "include" / "Core" / "ECS" / "WorldChunkManager.hpp"
+    wc_cpp = ROOT / "src" / "Core" / "ECS" / "WorldChunkManager.cpp"
+    if not wc_hpp.exists() or not wc_cpp.exists():
+        issues.append("WorldChunkManager.{hpp,cpp}: missing file(s)")
+        return issues
+    htext = wc_hpp.read_text(encoding="utf-8", errors="replace")
+    ctext = wc_cpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("sizeof(WorldChunkHeader) == 256", "WCHUNK_ALIGNMENT = 256"):
+        if req not in htext:
+            issues.append(f"WorldChunkManager.hpp: missing '{req}'")
+    for req in ("ReadFileAsync", "FreeAlignedBuffer", "ReleaseRequest"):
+        if req not in ctext:
+            issues.append(f"WorldChunkManager.cpp: missing '{req}'")
+    issues.extend(_check_no_hot_allocs(wc_cpp, "WorldChunkManager.cpp"))
+    return issues
+
+
+def check_simd_containers_guards() -> list[str]:
+    issues: list[str] = []
+    simd_hpp = ROOT / "include" / "Core" / "Math" / "SimdMath.hpp"
+    if not simd_hpp.exists():
+        issues.append("include/Core/Math/SimdMath.hpp: missing file")
+    else:
+        stext = simd_hpp.read_text(encoding="utf-8", errors="replace")
+        for req in ("NELEO_SIMD_PAIRED_SINGLES", "psq_l", "ps_madd", "ps_rsqrte"):
+            if req not in stext:
+                issues.append(f"SimdMath.hpp: missing '{req}'")
+        issues.extend(_check_no_hot_allocs(simd_hpp, "SimdMath.hpp"))
+
+    for cname in ("FixedVector.hpp", "RingBuffer.hpp", "FlatHashMap.hpp"):
+        cp = ROOT / "include" / "Core" / "Containers" / cname
+        if not cp.exists():
+            issues.append(f"include/Core/Containers/{cname}: missing file")
+            continue
+        ctxt = cp.read_text(encoding="utf-8", errors="replace")
+        if "Alignment = 32" not in ctxt or "alignas(Alignment)" not in ctxt:
+            issues.append(f"{cname}: missing Alignment = 32 / alignas(Alignment)")
+        issues.extend(_check_no_hot_allocs(cp, cname))
+    return issues
+
+
+def check_animation_4th_ed_guards() -> list[str]:
+    issues: list[str] = []
+    clip_hpp = ROOT / "include" / "Graphics" / "Animation" / "AnimationClip.hpp"
+    anim_hpp = ROOT / "include" / "Core" / "ECS" / "Components" / "AnimatorComponent.hpp"
+    anim_cpp = ROOT / "src" / "Core" / "ECS" / "Systems" / "AnimationSystem.cpp"
+    for p in (clip_hpp, anim_hpp, anim_cpp):
+        if not p.exists():
+            issues.append(f"{p.relative_to(ROOT)}: missing file")
+            return issues
+    ctext = clip_hpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("CompressedAnimationClip", "PackSmallestThreeQuat", "sizeof(CompressedJointKeyframe) == 20"):
+        if req not in ctext:
+            issues.append(f"AnimationClip.hpp: missing '{req}'")
+    atext = anim_hpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("BlendSpace2D", "AnimationStateMachine", "MAX_STATES = 16"):
+        if req not in atext:
+            issues.append(f"AnimatorComponent.hpp: missing '{req}'")
+    stext = anim_cpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("stateMachine", "blendSpace2D"):
+        if req not in stext:
+            issues.append(f"AnimationSystem.cpp: missing '{req}'")
+    issues.extend(_check_no_hot_allocs(anim_cpp, "AnimationSystem.cpp"))
+    return issues
+
+
+def check_phase3_motion_ecs_guards() -> list[str]:
+    issues: list[str] = []
+    mm_hpp = ROOT / "include" / "Core" / "ECS" / "Components" / "MotionMatchingComponent.hpp"
+    mm_cpp = ROOT / "src" / "Core" / "ECS" / "Systems" / "MotionMatchingSystem.cpp"
+    sched_hpp = ROOT / "include" / "Core" / "ECS" / "ECSConcurrentScheduler.hpp"
+    sched_cpp = ROOT / "src" / "Core" / "ECS" / "ECSConcurrentScheduler.cpp"
+    for p in (mm_hpp, mm_cpp, sched_hpp, sched_cpp):
+        if not p.exists():
+            issues.append(f"{p.relative_to(ROOT)}: missing file")
+            return issues
+    mht = mm_hpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("sizeof(MotionFeatureVector) == 64", "alignof(MotionFeatureVector) == 32", "SimdVec4"):
+        if req not in mht:
+            issues.append(f"MotionMatchingComponent.hpp: missing '{req}'")
+    if "std::isfinite(dt)" not in mm_cpp.read_text(encoding="utf-8", errors="replace"):
+        issues.append("MotionMatchingSystem.cpp: missing 'std::isfinite(dt)'")
+    sht = sched_hpp.read_text(encoding="utf-8", errors="replace")
+    sct = sched_cpp.read_text(encoding="utf-8", errors="replace")
+    if "HasDataHazard" not in sht or "alignas(32)" not in sht:
+        issues.append("ECSConcurrentScheduler.hpp: missing HasDataHazard / alignas(32)")
+    if "JobSystem::Instance()" not in sct:
+        issues.append("ECSConcurrentScheduler.cpp: missing JobSystem::Instance()")
+    issues.extend(_check_no_hot_allocs(sched_cpp, "ECSConcurrentScheduler.cpp"))
+    return issues
+
+
+def check_phase5_physics_audio_guards() -> list[str]:
+    issues: list[str] = []
+    rb_hpp = ROOT / "include" / "Core" / "ECS" / "Components" / "RigidBodyComponent.hpp"
+    col_hpp = ROOT / "include" / "Core" / "ECS" / "Systems" / "CollisionSystem.hpp"
+    rb_sys = ROOT / "src" / "Core" / "ECS" / "Systems" / "RigidBodyPhysicsSystem.cpp"
+    cloth_hpp = ROOT / "include" / "Core" / "ECS" / "Components" / "ClothComponent.hpp"
+    cloth_cpp = ROOT / "src" / "Core" / "ECS" / "Systems" / "ClothSimulationSystem.cpp"
+    mix_hpp = ROOT / "include" / "Audio" / "AdaptiveMusicMixer.hpp"
+    mix_cpp = ROOT / "src" / "Audio" / "AdaptiveMusicMixer.cpp"
+    aud_mgr = ROOT / "src" / "Audio" / "AudioManager.cpp"
+    aud_test = ROOT / "src" / "Audio" / "AudioSelfTest.cpp"
+    for p in (rb_hpp, col_hpp, rb_sys, cloth_hpp, cloth_cpp, mix_hpp, mix_cpp, aud_mgr, aud_test):
+        if not p.exists():
+            issues.append(f"{p.relative_to(ROOT)}: missing file")
+            return issues
+
+    if "enableCCD" not in rb_hpp.read_text(encoding="utf-8", errors="replace"):
+        issues.append("RigidBodyComponent.hpp: missing enableCCD")
+    col_t = col_hpp.read_text(encoding="utf-8", errors="replace")
+    if "SweepSphereAABB" not in col_t or "SweepSphereOBB" not in col_t:
+        issues.append("CollisionSystem.hpp: missing SweepSphereAABB / SweepSphereOBB")
+    if "ResolveProxyOrientation" not in rb_sys.read_text(encoding="utf-8", errors="replace"):
+        issues.append("RigidBodyPhysicsSystem.cpp: missing ResolveProxyOrientation")
+
+    ch_t = cloth_hpp.read_text(encoding="utf-8", errors="replace")
+    cc_t = cloth_cpp.read_text(encoding="utf-8", errors="replace")
+    if "MAX_PARTICLES = 64" not in ch_t or "MAX_CONSTRAINTS = 256" not in ch_t:
+        issues.append("ClothComponent.hpp: missing MAX_PARTICLES=64 / MAX_CONSTRAINTS=256")
+    if "std::isfinite(dt)" not in cc_t:
+        issues.append("ClothSimulationSystem.cpp: missing std::isfinite(dt)")
+    issues.extend(_check_no_hot_allocs(cloth_hpp, "ClothComponent.hpp"))
+    issues.extend(_check_no_hot_allocs(cloth_cpp, "ClothSimulationSystem.cpp"))
+
+    mh_t = mix_hpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("alignas(32)", "MixAdditive", "QueueStemGainOnNextBeat"):
+        if req not in mh_t:
+            issues.append(f"AdaptiveMusicMixer.hpp: missing '{req}'")
+    if "std::atomic<uint64_t>" in mh_t or "std::atomic<int64_t>" in mh_t:
+        issues.append("AdaptiveMusicMixer.hpp: forbidden 64-bit atomic for PPC32")
+    issues.extend(_check_no_hot_allocs(mix_hpp, "AdaptiveMusicMixer.hpp", forbid_mutex=True))
+    issues.extend(_check_no_hot_allocs(mix_cpp, "AdaptiveMusicMixer.cpp", forbid_mutex=True))
+    if "CloseWin32AudioDevice" not in aud_mgr.read_text(encoding="utf-8", errors="replace"):
+        issues.append("AudioManager.cpp: missing CloseWin32AudioDevice")
+    if "AUDIO_STEM_SYNC" not in aud_test.read_text(encoding="utf-8", errors="replace"):
+        issues.append("AudioSelfTest.cpp: missing AUDIO_STEM_SYNC")
+    return issues
+
+
+def check_phase6_light_probe_guards() -> list[str]:
+    issues: list[str] = []
+    lp_hdr = ROOT / "include" / "Graphics" / "LightProbeGrid.hpp"
+    lp_cpp = ROOT / "src" / "Graphics" / "LightProbeGrid.cpp"
+    if not lp_hdr.exists() or not lp_cpp.exists():
+        issues.append("include/Graphics/LightProbeGrid.{hpp,cpp}: missing file(s)")
+        return issues
+
+    htext = lp_hdr.read_text(encoding="utf-8", errors="replace")
+    ctext = lp_cpp.read_text(encoding="utf-8", errors="replace")
+    for req in ("alignas(256)", "sizeof(SHProbeUniformBlock) == 256", "MAX_PROBES = 64", "StepStochasticBake"):
+        if req not in htext:
+            issues.append(f"LightProbeGrid.hpp: missing '{req}'")
+    for req in ("TraceRayBVH", "NextPointOnSphere", "SampleTrilinearBlock"):
+        if req not in ctext:
+            issues.append(f"LightProbeGrid.cpp: missing '{req}'")
+    issues.extend(_check_no_hot_allocs(lp_hdr, "LightProbeGrid.hpp"))
+    issues.extend(_check_no_hot_allocs(lp_cpp, "LightProbeGrid.cpp"))
+
+    pbr_frag = ROOT / "assets" / "shaders" / "pbr_template_gx2.frag"
+    gl_fwd = ROOT / "src" / "Graphics" / "GL" / "ForwardRendererGL.cpp"
+    gfx_test = ROOT / "src" / "Graphics" / "GraphicsSelfTest.cpp"
+    fwd_hpp = ROOT / "include" / "Graphics" / "ForwardRendererGX2.hpp"
+    fwd_cpp = ROOT / "src" / "Graphics" / "ForwardRendererGX2.cpp"
+    for path, symbol in (
+        (pbr_frag, "EvalSHIrradianceL2"),
+        (gl_fwd, "EvalSHIrradianceL2"),
+        (gfx_test, "SH_LIGHT_PROBE_EVAL"),
+        (fwd_hpp, "SetActiveSHProbe"),
+        (fwd_cpp, "copySHProbe"),
+    ):
+        if not path.exists():
+            issues.append(f"{path.relative_to(ROOT)}: missing file")
+        elif symbol not in path.read_text(encoding="utf-8", errors="replace"):
+            issues.append(f"{path.relative_to(ROOT)}: missing '{symbol}'")
+    return issues
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     crlf = check_crlf(fix=args.fix_lf)
     leaks = check_core_leaks()
@@ -563,6 +776,13 @@ def cmd_check(args: argparse.Namespace) -> int:
     sdl_status, sdl_count = check_sdl_symbols()
     dll_status, dll_unexpected = check_win_dlls()
     lang_count, loc_issues = check_localization_parity()
+    debug_tools_issues = check_debug_tools_guards()
+    world_chunk_issues = check_world_chunk_guards()
+    simd_containers_issues = check_simd_containers_guards()
+    anim_4th_ed_issues = check_animation_4th_ed_guards()
+    phase3_issues = check_phase3_motion_ecs_guards()
+    phase5_issues = check_phase5_physics_audio_guards()
+    phase6_issues = check_phase6_light_probe_guards()
 
     print(f"CRLF_CHECK: {'PASS (0)' if not crlf else f'FAIL ({len(crlf)})'}")
     for f in crlf[:15]:
@@ -596,6 +816,34 @@ def cmd_check(args: argparse.Namespace) -> int:
     for li in loc_issues[:15]:
         print(f"  LOC: {li}")
 
+    print(f"DEBUG_TOOLS_GUARDS: {'PASS (0)' if not debug_tools_issues else f'FAIL ({len(debug_tools_issues)})'}")
+    for dti in debug_tools_issues[:15]:
+        print(f"  DBG: {dti}")
+
+    print(f"WORLD_CHUNK_GUARDS: {'PASS (0)' if not world_chunk_issues else f'FAIL ({len(world_chunk_issues)})'}")
+    for wci in world_chunk_issues[:15]:
+        print(f"  WCHUNK: {wci}")
+
+    print(f"SIMD_CONTAINERS_GUARDS: {'PASS (0)' if not simd_containers_issues else f'FAIL ({len(simd_containers_issues)})'}")
+    for sci in simd_containers_issues[:15]:
+        print(f"  SIMD/CONT: {sci}")
+
+    print(f"ANIMATION_4TH_ED_GUARDS: {'PASS (0)' if not anim_4th_ed_issues else f'FAIL ({len(anim_4th_ed_issues)})'}")
+    for ai in anim_4th_ed_issues[:15]:
+        print(f"  ANIM: {ai}")
+
+    print(f"PHASE3_MOTION_ECS_GUARDS: {'PASS (0)' if not phase3_issues else f'FAIL ({len(phase3_issues)})'}")
+    for pi in phase3_issues[:15]:
+        print(f"  PH3:  {pi}")
+
+    print(f"PHASE5_PHYSICS_AUDIO_GUARDS: {'PASS (0)' if not phase5_issues else f'FAIL ({len(phase5_issues)})'}")
+    for p5i in phase5_issues[:15]:
+        print(f"  PH5:  {p5i}")
+
+    print(f"PHASE6_LIGHT_PROBE_GUARDS: {'PASS (0)' if not phase6_issues else f'FAIL ({len(phase6_issues)})'}")
+    for p6i in phase6_issues[:15]:
+        print(f"  PH6:  {p6i}")
+
     print(f"ELF_SDL_SYMBOLS: {sdl_status} ({sdl_count})")
     print(f"WIN_DLL_CHECK: {dll_status} ({len(dll_unexpected)})")
     for du in dll_unexpected[:15]:
@@ -612,6 +860,13 @@ def cmd_check(args: argparse.Namespace) -> int:
         or bool(wmesh_issues)
         or bool(shader_budget_issues)
         or bool(loc_issues)
+        or bool(debug_tools_issues)
+        or bool(world_chunk_issues)
+        or bool(simd_containers_issues)
+        or bool(anim_4th_ed_issues)
+        or bool(phase3_issues)
+        or bool(phase5_issues)
+        or bool(phase6_issues)
         or (sdl_count > 0)
         or bool(dll_unexpected)
         or dll_status.startswith("ERROR")

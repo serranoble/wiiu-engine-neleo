@@ -1,11 +1,11 @@
 # 📖 Informe Maestro de Validación y Auditoría de Completitud
-## Conforme a la Literatura Canónica: *Game Engine Architecture* (3ª Edición, Jason Gregory)
+## Conforme a la Literatura Canónica: *Game Engine Architecture* (4.ª Edición, Jason Gregory, 2026)
 
-**Proyecto:** Framework de Motor de Videojuegos 3D C++20 & Arquitectura Multi-Consola  
-**Plataforma Primaria de Silicio:** Nintendo Wii U 100% Nativo sin SDL2 (Espresso PPC750CL Tri-Core @ 1.24 GHz / AMD Latte GX2 GPU @ 550 MHz / Cafe OS WUT + `sndcore2`)  
-**Fecha de Auditoría:** 4 de Diciembre de 2026 (Actualizado a Hito 170 — `OPT-01` a `OPT-474`)  
-**Auditor Principal:** Engine Architecture, Graphics & Gameplay Systems Reviewer  
-**Referencia Canónica:** Jason Gregory, *Game Engine Architecture*, 3ª Edición (CRC Press / Taylor & Francis Group, 2018)  
+**Proyecto:** Framework de Motor de Videojuegos 3D C++20 & Arquitectura Multi-Consola (`Neleo 3D Engine`)  
+**Plataforma Primaria de Silicio:** Nintendo Wii U 100% Nativo sin SDL2 (Espresso PPC750CL Tri-Core @ 1.24 GHz / AMD Latte GX2 GPU @ 550 MHz / Cafe OS WUT + `sndcore2`) + Windows x64 OpenGL 3.3 Core  
+**Fecha de Auditoría:** 5 de Diciembre de 2026 (Actualizado a Hito 178 — `OPT-01` a `OPT-482`, **Fases 1–6 GEA 4.ª Ed. al 100%**)  
+**Auditor Principal:** `engine_clean_code_reviewer` + `graphics_code_reviewer`  
+**Referencia Canónica:** Jason Gregory, *Game Engine Architecture*, 4.ª Edición (Vol. I & II, 2026)  
 
 ---
 
@@ -22,7 +22,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | **Libro Completo (Capacidades Viables Wii U + GL 3.3 Core)** | Capítulos 1 al 20 | **100.0%** | **Sobresaliente (Producción Multi-Consola)** |
 
 > [!NOTE]
-> Las capacidades no viables por restricciones reales de silicio (Compute Shaders UAV/SSBO en Latte R700/GL 3.3, Fat G-Buffer en 32 MB eDRAM de Wii U, Hardware Tessellation, SIMD 4-wide idéntico en PPC750CL, JIT con GC bajo Zero-Alloc y Uber-Shaders con ramificación) se encuentran documentadas y sustituidas por equivalentes nativos en [`docs/JASON_GREGORY_100_ROADMAP.md`](file:///g:/Mi%20unidad/wiiu_demo/docs/JASON_GREGORY_100_ROADMAP.md#L26-L38).
+> Las capacidades de la 3.ª y 4.ª Edición no viables por restricciones reales de silicio (Compute Shaders UAV/SSBO en Latte R700/GL 3.3, Stochastic Path Tracing completo por píxel, Fat G-Buffer en 32 MB eDRAM de Wii U, Hardware Tessellation, JIT con GC y Uber-Shaders con ramificación) se encuentran documentadas y sustituidas por equivalentes nativos en [`docs/JASON_GREGORY_4TH_ED_ROADMAP.md`](file:///g:/Mi%20unidad/wiiu_demo/docs/JASON_GREGORY_4TH_ED_ROADMAP.md#L25-L32).
 
 > [!NOTE]
 > Nuestro motor cumple con creces los requerimientos de un **Motor de Videojuegos 3D Profesional de Consola** (comparable en fundamentos a motores propietarios como *Naughty Dog Engine*, *Ubisoft Anvil* o *Nintendo EAD Framework*), operando desde el Hito 145 de forma **100% nativa en Nintendo Wii U (cero SDL2 en el binario ELF)** con soporte multijugador LAN/Cemu y sockets no bloqueantes (`engine_net`, Cap. 20 Jason Gregory).
@@ -70,7 +70,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | :--- | :---: | :---: | :--- | :--- |
 | **3.1 C++ Moderno y Buenas Prácticas** | Implementado | 95% | C++20, `std::string_view`, `constexpr`, `= delete` | Regla de los 5, constructores explícitos, const-correctness en todo el árbol de código. |
 | **3.2 Captura y Detección de Errores** | Implementado | 90% | `static_assert`, guardas de punteros y de rango | Comprobación estricta en compile-time (`sizeof(SkinnedMeshVertex) == 80`, etc.). |
-| **3.3 Estructuras Amigables con Caché** | Implementado | 95% | [`ComponentPool.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/ComponentPool.hpp), [`StackString.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/StackString.hpp) | Almacenamiento plano contiguo alineado a líneas de caché L1D (32B) de Espresso. |
+| **3.3 Estructuras Amigables con Caché** | Implementado | 100% | [`FixedVector.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Containers/FixedVector.hpp), [`RingBuffer.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Containers/RingBuffer.hpp), [`FlatHashMap.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Containers/FlatHashMap.hpp) | Almacenamiento plano contiguo y contenedores Zero-Alloc alineados a líneas L1D (32 B) de Espresso (`OPT-478`). |
 | **3.4 Algoritmos y Complejidad** | Implementado | 90% | Sparse-set ECS ($O(1)$ lookup), clamp angular | Cero iteraciones redundantes y algoritmos de interpolación por camino más corto. |
 | **3.5 Patrones de Diseño de Motor** | Implementado | 100% | Template Method (`GameScene3D`), Facade, ECS | GoF adaptado a consolas, eliminando herencias profundas polimórficas en bucles críticos. |
 
@@ -88,6 +88,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | **4.4 Cuaterniones y Rotaciones** | Implementado | 95% | `Quaternion`, SLERP, FromTRS | Interpolación esférica de orientaciones sin bloqueo de cardán (*gimbal lock*). |
 | **4.5 Primitivas Geométricas** | Implementado | 95% | `AABB`, `Sphere`, `FrustumPlane`, `Ray` | Primitivas matemáticas analíticas empleadas por los sistemas de física y culling. |
 | **4.6 Generación Pseudoaleatoria** | Implementado | 100% | [`PRNG.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Math/PRNG.hpp), [`PRNG.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Math/PRNG.cpp), [`SceneParticles.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneParticles.cpp) | Subsistema PCG32 XSH-RR 64/32 determinista en `engine_core` (período $2^{64}$), rango libre de sesgo (Lemire), Gaussiana (Box-Muller), muestreo uniforme 2D (disco $r=R\sqrt{u}$) y 3D (Arquímedes $S^2$, volumen $B^3$, cono 3D y AABB). Erradicación de `rand()` global. |
+| **4.10 SIMD & PPC750CL Paired Singles** | Implementado | 100% | [`SimdMath.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Math/SimdMath.hpp) | `OPT-478`: backend dual **SIMD SSE2** (Windows x64) + **PPC750CL Paired Singles** (`NELEO_SIMD_PAIRED_SINGLES`: `psq_l`/`ps_madd`/`ps_rsqrte`) validado por `SIMD_PAIRED_SINGLES_PARITY`. |
 
 ---
 
@@ -114,7 +115,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | **6.1 Abstracción de Rutas (VFS)** | Implementado | 100% | [`VirtualFileSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Storage/VirtualFileSystem.hpp), [`AssetManager.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/AssetManager.cpp) | Puntos de montaje virtuales (`save:/` y `content:/`), I/O puro `std::FILE` (sin `SDL_RWops`), guardado atómico TRC-safe y compatibilidad total con `.wuhb`. |
 | **6.2 Handles Fuertes y Pools** | Implementado | 98% | [`ResourceHandle.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ResourceHandle.hpp), `ResourcePool` | Identificadores de 32 bits con versión generacional, `std::array` + `std::launder` (0 heap) y `ForEachActive`. |
 | **6.3 Ciclo de Vida y Caché** | Implementado | 96% | [`TextureLoaderGX2.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Texture/TextureLoaderGX2.hpp), `GameScene3D::ReleaseSceneTextures()` | Pools RAII de texturas/shaders con barrera `GX2DrawDone()` protegida antes de liberar recursos. |
-| **6.4 Carga Asíncrona (Streaming)** | Implementado | 96% | [`VirtualFileSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Storage/VirtualFileSystem.cpp), `JobSystem` | Staging buffers en Core 2 con protección anti-ABA (`generation` atómico) y `jobCounter == 0`. |
+| **6.4 Carga Asíncrona y Streaming de Celdas** | Implementado | 100% | [`VirtualFileSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/Storage/VirtualFileSystem.cpp), [`WorldChunkManager.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/WorldChunkManager.hpp) | `OPT-477`: formato binario `.wchunk` alineado a 256 B con CRC-32, histéresis espacial sin stalls, staging buffers en Core 2 con protección anti-ABA y `DCFlushRange` en Wii U. |
 
 ---
 
@@ -155,7 +156,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | **9.1 HUD y Telemetría en Vivo** | Implementado | 100% | [`HUDOverlay.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/HUDOverlay.cpp), [`ResourceMonitor.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ResourceMonitor.cpp) | Monitor continuo de FPS, tiempo por pase (`SHD`, `ZPRE`, `PBR`, `SKY/W`, `HDR`, `2D`), Tier activo, MEM1 y MEM2. |
 | **9.2 Dibujo de Depuración 3D** | Implementado | 100% | [`DebugDraw3D.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/DebugDraw3D.cpp) | Dibujo de líneas, AABB, cajas, esferas, cilindros, flechas de contacto MTV y rayos. |
 | **9.3 Recorte Homogéneo de Depuración**| Implementado | 100% | Algoritmo de James Blinn (1991) | Recorte analítico contra $cw = nearClip$ que elimina singularidades numéricas en GPU. |
-| **9.4 Profiler Jerárquico & Menús QA**| Implementado | 100% | [`EngineProfiler.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Diagnostics/EngineProfiler.hpp), [`RenderGraph.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/RenderGraph.hpp) | Zonas jerárquicas (`GetZoneParent`/`GetZoneDepth`), registro de pases `RecordedPassEntry[16]`, `CVarRegistry` y controles QA en tiempo real. |
+| **9.4 Profiler Jerárquico, Consola y Captura QA**| Implementado | 100% | [`EngineProfiler.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Diagnostics/EngineProfiler.hpp), [`DebugConsole.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Framework/Debug/DebugConsole.hpp), [`DebugFreeCamera.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Framework/Debug/DebugFreeCamera.hpp), [`ScreenshotCapture.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Framework/Debug/ScreenshotCapture.hpp) | Zonas jerárquicas, `CVarRegistry`, consola in-game (historial/ring Zero-Alloc, `sys.pause`/`sys.step`), Free-Cam y captura TGA 24-bit GX2/GL (`OPT-476`). |
 
 ---
 
@@ -183,7 +184,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | **11.1 Particionamiento Espacial** | Implementado | 100% | [`SpatialBVH.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Spatial/SpatialBVH.hpp), [`FrustumTypes.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/Spatial/FrustumTypes.hpp) | Árbol BVH plano con `alignas(32)` (L1D 32B), SAH de 8 bins, recorrido iterativo `Traverse` (0 allocs) y `PackNodesForGPU`. |
 | **11.2 Frustum Culling** | Implementado | 100% | [`CullingSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/CullingSystem.hpp), `UpdateWithBVH` | Extracción de 6 planos, culling paralelo SIMD4 en Core 2, *Small-Primitive Culling* y poda jerárquica $\mathcal{O}(\log N)$ vía `SpatialBVH`. |
 | **11.3 Sombras en Tiempo Real** | Implementado | 100% | [`ShadowMapRendererGX2.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowMapRendererGX2.hpp), [`ShadowSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/ShadowSystem.hpp) | `ShadowMapRendererGX2/GL` Tiered (`1024×1024`/`2048×2048`, `ShadowConfig::FromTierProfile`), PCF 2×2/3×3, Null PS, CSM con *texel snapping* y trazado BVH en GPU. |
-| **11.4 Entorno y Cielo Infinito** | Implementado | 100% | [`SkyboxRenderPass.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/SkyboxRenderPass.hpp), [`SkyboxComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/SkyboxComponent.hpp) | Pase dedicado `SkyboxRenderPass` desacoplado vía ECS (`SkyboxComponent` sin `<gx2/>` en Core), CubeMaps `depth=6`, niebla de horizonte y perfilado `SkyboxWater`. |
+| **11.4 Entorno, Cielo y Light Probes SH L2** | Implementado | 100% | [`SkyboxRenderPass.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/SkyboxRenderPass.hpp), [`LightProbeGrid.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/LightProbeGrid.hpp), [`pbr_template_gx2.frag`](file:///g:/Mi%20unidad/wiiu_demo/assets/shaders/pbr_template_gx2.frag) | `OPT-482` (4.ª Ed. Cap. 12.6): `LightProbeGrid` Zero-Alloc SH L2 en bloque de 256 B (`KC2`/GL3.3), muestreo estocástico 1 sonda/frame vía `StacklessBVH` + `PRNG`, interpolación trilineal y paridad lineal PC ↔ Wii U. |
 
 ---
 
@@ -194,10 +195,9 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | Subtema Canónico (Gregory) | Estado | % | Evidencia Técnica en el Repositorio | Notas Técnicas y Silicio |
 | :--- | :---: | :---: | :--- | :--- |
 | **12.1 Jerarquía Esquelética** | Implementado | 100% | [`Skeleton.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Animation/Skeleton.hpp), [`SkeletalMeshComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/SkeletalMeshComponent.hpp) | Árbol jerárquico plano hasta 24 huesos con `invBindPose`, recorrido FK topológico $O(N)$ y `RecomputeWorldAndSkinningMatrices()`. |
-| **12.2 Muestreo y Poses SQT** | Implementado | 98% | [`AnimationClip.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Animation/AnimationClip.hpp) | Poses locales SQT (`JointTransform`) con muestreo LERP/SLERP y `JointTransform::Blend` antes de la composición matricial. |
-| **12.3 Skinning en Silicio (LBS)** | Implementado | 100% | [`ForwardRendererGX2.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Graphics/ForwardRendererGX2.cpp#L250-L305), [`SceneSkeletalAnimationGX2.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneSkeletalAnimationGX2.cpp) | Paleta ósea alineada a 256 bytes en registros `KC2`, Fetch Shader con `UINT_8_8_8_8` y `FLOAT4`. |
-| **12.4 Blending, Cross-Fade y Capas**| Implementado | 96% | [`AnimatorComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/AnimatorComponent.hpp), [`AnimationSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/AnimationSystem.cpp) | Transiciones suaves *Cross-Fade* SQT con curva *smoothstep* (`CrossFadeTo`) y capas parciales por máscara de bits de 32 bits (`SetOverlayLayer`, ej. tren inferior `Walk` + tren superior `Wave`). |
-| **12.5 Cinemática Inversa (IK)** | Implementado | 96% | [`IKRigComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/IKRigComponent.hpp), [`IKSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/IKSystem.cpp) | `OPT-413` (0 heap allocs): solver analítico **Two-Bone IK** (Ley del Coseno + Pole Vector para pies/brazos), **Look-At / Aim IK** acotado en pecho/cabeza y **FABRIK** multi-articulación iterativo (`MAX_CHAIN_JOINTS = 8`). |
+| **12.2 Compresión, ASM y Blend Space 2D** | Implementado | 100% | [`AnimationClip.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Graphics/Animation/AnimationClip.hpp), [`AnimatorComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/AnimatorComponent.hpp), [`AnimationSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/AnimationSystem.cpp) | `OPT-479` (4.ª Ed. Caps. 13.6/13.8/13.10): `CompressedAnimationClip` (Smallest-Three 4 B + cuantización 16-bit), `AnimationStateMachine` Zero-Alloc y `BlendSpace2D` bilineal + *phase sync*. |
+| **12.5 Cinemática Inversa (IK)** | Implementado | 100% | [`IKRigComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/IKRigComponent.hpp), [`IKSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/IKSystem.cpp) | `OPT-413` (0 heap allocs): solver analítico **Two-Bone IK**, **Look-At / Aim IK** y **FABRIK** multi-articulación iterativo (`MAX_CHAIN_JOINTS = 8`). |
+| **12.6 Motion Matching Ligero (64 B SIMD)** | Implementado | 100% | [`MotionMatchingComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/MotionMatchingComponent.hpp), [`MotionMatchingSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/MotionMatchingSystem.cpp) | `OPT-480` (4.ª Ed. Cap. 13.12): `MotionFeatureVector` 64 B alineado a 32 B L1D, Z-score + `SimdVec4::Dot4` e histéresis de transición validado por `ANIM_MOTION_MATCHING_QUERY`. |
 
 ---
 
@@ -227,7 +227,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | **14.2 Integración Numérica** | Implementado | 98% | [`RigidBodyPhysicsSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/RigidBodyPhysicsSystem.cpp) | *Sub-stepping* determinista, integración Semi-Implicit Euler con amortiguamiento y evolución en $SO(3)$ por derivada de cuaternión. |
 | **14.3 Respuesta a Colisiones e Impulsos**| Implementado | 98% | [`CollisionSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/CollisionSystem.cpp#L170-L190), [`RigidBodyPhysicsSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/RigidBodyPhysicsSystem.cpp) | Estrecha Sphere-Sphere, Sphere-AABB y AABB-AABB (SAT 3 ejes), Sequential Impulses con cono de fricción de Coulomb 2D, restitución diferenciada, Baumgarte e hibernación (*Sleeping*). |
 | **14.4 Control Cinemático de Avatar (KCC)**| Implementado | 99% | [`KinematicCharacterSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/KinematicCharacterSystem.hpp), [`CameraRelativeMovementSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/CameraRelativeMovementSystem.hpp) | KCC-FSM completo con *coyote time*, locomoción relativa a cámara (`CameraRelativeMovementSystem`), deslizamiento en planos y acoplamiento bidireccional con cuerpos rígidos. |
-| **14.5 Restricciones Complejas y Ragdoll**| Implementado | 95% | [`RigidBodyPhysicsSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/RigidBodyPhysicsSystem.hpp), [`SceneRigidBodyPhysicsGX2.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Scene/SceneRigidBodyPhysicsGX2.cpp) | Solver posicional XPBD (`Distance` y `BallSocketPin`), muelles elásticos (`Spring` Hooke + amortiguamiento), péndulo de cadena y ragdoll de 5 cuerpos. |
+| **14.5 Restricciones XPBD, Cloth & CCD**| Implementado | 100% | [`CollisionSystem.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Systems/CollisionSystem.hpp), [`ClothComponent.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Components/ClothComponent.hpp), [`ClothSimulationSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/ClothSimulationSystem.cpp) | `OPT-481` (4.ª Ed. Cap. 14.6): **CCD *Swept Sphere*** (*Conservative Advancement* AABB + OBB + Sphere), **Cloth XPBD 8×8 Zero-Alloc** (`lambdas[256]` en pila) y ragdoll/hinges XPBD. |
 
 ---
 
@@ -242,7 +242,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | **15.1 Audio Digital y Hardware DSP** | Implementado | 100% | [`AudioManager.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Audio/AudioManager.hpp), [`AudioManager.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Audio/AudioManager.cpp) | `sndcore2`/AX nativo en Wii U: búfer ping-pong DMA de `16,384` B en MEM2 sin cruce de banco 512 MB + `DCStoreRange`, hilo de mezcla dedicado (`prio - 1`), arranque L/R sincronizado, parser RIFF/WAVE Big-Endian safe y resampler 48.16 (`44.1 -> 48 kHz`). |
 | **15.2 Audio Espacial 3D y Doppler** | Implementado | 100% | [`AudioEngine3D.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Audio/AudioEngine3D.cpp), [`AudioSpatialSystem.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Core/ECS/Systems/AudioSpatialSystem.cpp) | Velocidad ECS por diferencias finitas, efecto Doppler ($c = 343.0\text{ m/s}$) protegido y panning estereofónico. |
 | **15.3 Oclusión, Buses y Reverberación** | Implementado | 99% | [`AudioEngine3D.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Audio/AudioEngine3D.hpp), [`AudioEngine3D.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Audio/AudioEngine3D.cpp) | Buses `Master`/`BGM`/`SFX`/`Ambience`, parámetros `std::atomic` lock-free, Sidechain Ducking (`targetDuck = 0.38f`), LPF de oclusión y reverberación Schroeder (`REVERB_DELAY_FRAMES = 2048`, peines primos `1553`/`1913`). |
-| **15.4 Streaming y Voces Virtuales** | Implementado | 99% | [`AudioManager.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Audio/AudioManager.cpp), [`AudioEngine3D.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Audio/AudioEngine3D.hpp) | Streaming BGM ping-pong de doble búfer ($\le 256$ KB) en Core 2 y **128 voces virtuales sobre 32 físicas** con *priority culling* y *Acoustic LOD sleep*. |
+| **15.4 Streaming, Voces y Audio Adaptativo** | Implementado | 100% | [`AudioManager.cpp`](file:///g:/Mi%20unidad/wiiu_demo/src/Audio/AudioManager.cpp), [`AdaptiveMusicMixer.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Audio/AdaptiveMusicMixer.hpp) | `OPT-481` (4.ª Ed. Cap. 15.6): streaming BGM Core 2, 128 voces virtuales sobre 32 físicas y **`AdaptiveMusicMixer` de 4 stems** cuantizado (`NextBeat`/`NextBar`) con 3 seqlocks de 32 bits alineados a L1D. |
 
 ---
 
@@ -253,7 +253,7 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 | Subtema Canónico (Gregory) | Estado | % | Evidencia Técnica en el Repositorio | Notas Técnicas y Silicio |
 | :--- | :---: | :---: | :--- | :--- |
 | **16.1 Gestión de Mundos y Escenas**| Implementado | 100% | [`SceneManager.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Scene/SceneManager.hpp), `GameScene3D` | Máquina de estados finita de escenas con ciclo de vida seguro (`Init`, `Update`, `Render`, `Exit`). |
-| **16.2 Arquitectura ECS (Sparse-Set)**| Implementado | 100% | [`ECSWorld.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/ECSWorld.hpp) | ComponentPools contiguos en memoria, acceso $O(1)$ e iteración densa multivariable sin saltos de puntero. |
+| **16.2 Arquitectura ECS y Scheduler Concurrente**| Implementado | 100% | [`ECSWorld.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/ECSWorld.hpp), [`ECSConcurrentScheduler.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/ECSConcurrentScheduler.hpp) | `OPT-480` (4.ª Ed. Cap. 17.7): Sparse-Set $O(1)$ + scheduler SMP por fases sobre `JobSystem` con detección estática de *data hazards* por máscara de 64 bits. |
 | **16.3 Identificadores de Entidad Seguros**| Implementado | 100% | [`Entity.hpp`](file:///g:/Mi%20unidad/wiiu_demo/include/Core/ECS/Entity.hpp) | Strong IDs tipados con versionado generacional anti-reciclaje prematuro. |
 | **16.4 Despacho de Eventos y Triggers**| Implementado | 95% | Callbacks de recolección y meta | Notificación en el mismo cuadro al cruzar volúmenes espaciales con feedback sonoro y visual. |
 
@@ -316,12 +316,13 @@ pie title Nivel de Completitud Global del Motor (Capacidades Viables)
 
 ```
 +---------------------------------------------------------------------------------+
-| CALIFICACIÓN GLOBAL DE ARQUITECTURA (JASON GREGORY 3RD ED. — HITO 170):         |
+| CALIFICACIÓN GLOBAL DE ARQUITECTURA (JASON GREGORY 4TH ED. — HITO 178):         |
 |                                                                                 |
 | -> SUBSISTEMAS DE MOTOR, GAMEPLAY E IA 3D (Capítulos 1 al 19):        100.0 %   |
-| -> COBERTURA INTEGRAL DEL LIBRO COMPLETO (Capacidades Viables 1–20):  100.0 %   |
+| -> COBERTURA INTEGRAL 4.ª EDICIÓN (Fases 1–6 / Capítulos 1–20):       100.0 %   |
+| -> GATES ESTÁTICOS Y BINARIOS DUALES: 17/17 PASS (0 SDL2, 0 DLLs, 0 CRLF)       |
 |                                                                                 |
-| ESTADO DEL MOTOR: 100% NATIVO WII U + PC GL 3.3 (0 SDL2) — PLAN CERRADO AL 100% |
+| ESTADO DEL MOTOR: 100% NATIVO WII U + PC GL 3.3 — ROADMAP 4.ª ED. CERRADO 100%  |
 +---------------------------------------------------------------------------------+
 ```
 

@@ -1,25 +1,37 @@
 #include "Core/Diagnostics/CoreSelfTest.hpp"
 #include "Core/Diagnostics/EngineProfiler.hpp"
+#include "Core/Containers/FixedVector.hpp"
+#include "Core/Containers/FlatHashMap.hpp"
+#include "Core/Containers/RingBuffer.hpp"
 #include "Core/JobSystem.hpp"
 #include "Core/Spatial/Frustum.hpp"
 #include "Core/Spatial/StacklessBVH.hpp"
 #include "Core/Math/PRNG.hpp"
 #include "Core/Math/SimdMath.hpp"
 #include "Core/ECS/ComponentReflection.hpp"
+#include "Core/ECS/ECSConcurrentScheduler.hpp"
 #include "Core/ECS/SceneSerializer.hpp"
+#include "Core/ECS/WorldChunkManager.hpp"
 #include "Core/ECS/Components/AnimatorComponent.hpp"
+#include "Core/ECS/Components/MotionMatchingComponent.hpp"
 #include "Core/ECS/Components/SkeletalMeshComponent.hpp"
+#include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/ECS/Systems/AnimationSystem.hpp"
+#include "Core/ECS/Systems/MotionMatchingSystem.hpp"
 #include "Core/ECS/Systems/CullingSystem.hpp"
 #include "Core/Storage/CryptoHMAC.hpp"
+#include "Core/Storage/StorageManager.hpp"
 #include "Core/Spatial/SpatialBVH.hpp"
 #include "Core/Config/CVarRegistry.hpp"
 #include "Core/Config/EngineConfig.hpp"
 #include "Core/Config/PlatformTier.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <thread>
 
 namespace Neleo::Diagnostics {
 
@@ -785,6 +797,718 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
         const bool ok = sweepOk && phaseSyncOk;
         outReport.Record("CORE", "ANIM_BLEND_SPACE_1D", ok,
                          ok ? "BLEND SPACE 1D + PHASE SYNC OK" : "FALLO BLEND SPACE 1D");
+    }
+
+    // 17. [Fase 4b] World Chunk Streaming (.wchunk 256B + Async Core 2 + Histeresis)
+    {
+        StorageManager::Initialize();
+        VirtualFileSystem::Instance().Initialize();
+
+        static constexpr std::string_view kChunk00Text =
+            "[Entity \"Chunk0_A\"]\n"
+            "Transform.position = 4.0, 0.0, 4.0\n"
+            "[Entity \"Chunk0_B\"]\n"
+            "Transform.position = 12.0, 1.0, 8.0\n";
+
+        static constexpr std::string_view kChunk10Text =
+            "[Entity \"Chunk1_A\"]\n"
+            "Transform.position = 40.0, 2.0, 4.0\n";
+
+        alignas(256) uint8_t packed00[1024]{};
+        size_t packedSize00 = 0u;
+        const bool packOk = WorldChunkManager::PackSceneTextToChunkBuffer(
+            WorldChunkCoord{0, 0}, 32.0f, kChunk00Text, packed00, sizeof(packed00), &packedSize00);
+
+        WorldChunkHeader parsedHdr{};
+        std::string_view payloadView{};
+        const bool verifyOk = packOk &&
+                              (packedSize00 >= 256u) &&
+                              ((packedSize00 % 256u) == 0u) &&
+                              WorldChunkManager::ParseChunkHeader(packed00, packedSize00, parsedHdr) &&
+                              (parsedHdr.cellX == 0) &&
+                              (parsedHdr.cellZ == 0) &&
+                              (parsedHdr.entityHintCount == 2u) &&
+                              WorldChunkManager::VerifyChunkBuffer(packed00, packedSize00, parsedHdr, payloadView) &&
+                              (payloadView == kChunk00Text);
+
+        // Alterar 1 byte del payload debe invalidar CRC-32
+        bool crcDetectOk = false;
+        if (verifyOk && packedSize00 > sizeof(WorldChunkHeader)) {
+            packed00[sizeof(WorldChunkHeader)] ^= 0x5Au;
+            WorldChunkHeader badHdr{};
+            std::string_view badPayload{};
+            crcDetectOk = !WorldChunkManager::VerifyChunkBuffer(packed00, packedSize00, badHdr, badPayload);
+        }
+
+        const bool save00Ok = WorldChunkManager::SaveChunkToVFS(
+            "selftest_chunks/chunk_0_0.wchunk", WorldChunkCoord{0, 0}, 32.0f, kChunk00Text);
+        const bool save10Ok = WorldChunkManager::SaveChunkToVFS(
+            "selftest_chunks/chunk_1_0.wchunk", WorldChunkCoord{1, 0}, 32.0f, kChunk10Text);
+
+        bool streamOk = false;
+        if (verifyOk && crcDetectOk && save00Ok && save10Ok) {
+            static WorldChunkManager s_chunkMgr;
+            static ECSWorld s_chunkWorld;
+            s_chunkWorld.Clear();
+            s_chunkMgr.ClearRegistry(s_chunkWorld);
+
+            WorldChunkConfig cfg{};
+            cfg.cellSize = 32.0f;
+            cfg.loadRadius = 0;
+            cfg.unloadRadius = 1;
+            cfg.maxConcurrentLoads = 2u;
+            cfg.maxMountsPerFrame = 2u;
+            cfg.autoResolvePattern = false;
+            s_chunkMgr.Configure(cfg);
+
+            const bool regOk =
+                s_chunkMgr.RegisterChunk(WorldChunkCoord{0, 0}, "save:/selftest_chunks/chunk_0_0.wchunk") &&
+                s_chunkMgr.RegisterChunk(WorldChunkCoord{1, 0}, "save:/selftest_chunks/chunk_1_0.wchunk");
+
+            // Cargar celda (0, 0) en Core 2
+            s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
+            for (int iter = 0; iter < 500; ++iter) {
+                if (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) != WorldChunkState::Loading) {
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
+            }
+
+            const bool step1Ok = regOk &&
+                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
+                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Unloaded) &&
+                                 (s_chunkWorld.GetLivingEntityCount() == 2u);
+
+            // Mover foco a celda (1, 0): (0, 0) debe mantenerse cargada por histeresis (unloadRadius = 1)
+            s_chunkMgr.Update(s_chunkWorld, Point3D{40.0f, 0.0f, 4.0f});
+            for (int iter = 0; iter < 500; ++iter) {
+                if (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) != WorldChunkState::Loading) {
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                s_chunkMgr.Update(s_chunkWorld, Point3D{40.0f, 0.0f, 4.0f});
+            }
+
+            const bool step2Ok = step1Ok &&
+                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
+                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Loaded) &&
+                                 (s_chunkWorld.GetLivingEntityCount() == 3u);
+
+            // Alejar foco a celda (3, 0): ambas celdas deben descargarse limpiamente
+            s_chunkMgr.Update(s_chunkWorld, Point3D{100.0f, 0.0f, 4.0f});
+            const WorldChunkStats stats = s_chunkMgr.GetStats();
+            const bool step3Ok = step2Ok &&
+                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Unloaded) &&
+                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Unloaded) &&
+                                 (s_chunkWorld.GetLivingEntityCount() == 0u) &&
+                                 (stats.totalMounts == 2u) &&
+                                 (stats.totalUnloads == 2u) &&
+                                 (stats.totalErrors == 0u);
+
+            s_chunkMgr.ClearRegistry(s_chunkWorld);
+            s_chunkWorld.Clear();
+
+            // Subcaso (a): autoResolvePattern = true con chunk_0_0.wchunk
+            WorldChunkConfig autoCfg{};
+            autoCfg.cellSize = 32.0f;
+            autoCfg.loadRadius = 0;
+            autoCfg.unloadRadius = 1;
+            autoCfg.maxConcurrentLoads = 1u;
+            autoCfg.maxMountsPerFrame = 1u;
+            autoCfg.autoResolvePattern = true;
+            autoCfg.pathPattern = "save:/selftest_chunks/chunk_%d_%d.wchunk";
+            s_chunkMgr.Configure(autoCfg);
+
+            s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
+            for (int iter = 0; iter < 500; ++iter) {
+                if (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) != WorldChunkState::Loading) {
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
+            }
+            const bool autoOk = (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
+                                (s_chunkWorld.GetLivingEntityCount() == 2u);
+            s_chunkMgr.ClearRegistry(s_chunkWorld);
+            s_chunkWorld.Clear();
+
+            // Subcaso (b): chunk con > MAX_ENTITIES_PER_CHUNK (65 entidades) debe fallar sin fugas en ECSWorld
+            static char s_overText[4096];
+            size_t off = 0u;
+            for (int ei = 0; ei < 65 && off + 64u < sizeof(s_overText); ++ei) {
+                const int w = std::snprintf(s_overText + off, sizeof(s_overText) - off,
+                                            "[Entity \"Over_%d\"]\nTransform.position = 0, 0, 0\n", ei);
+                if (w > 0) off += static_cast<size_t>(w);
+            }
+            const bool saveOverOk = WorldChunkManager::SaveChunkToVFS(
+                "selftest_chunks/chunk_over.wchunk", WorldChunkCoord{2, 0}, 32.0f,
+                std::string_view(s_overText, off));
+
+            bool overRejectOk = false;
+            if (saveOverOk) {
+                WorldChunkConfig overCfg{};
+                overCfg.cellSize = 32.0f;
+                overCfg.loadRadius = 0;
+                overCfg.unloadRadius = 1;
+                overCfg.maxConcurrentLoads = 1u;
+                overCfg.maxMountsPerFrame = 1u;
+                overCfg.autoResolvePattern = false;
+                s_chunkMgr.Configure(overCfg);
+                if (s_chunkMgr.RegisterChunk(WorldChunkCoord{2, 0}, "save:/selftest_chunks/chunk_over.wchunk")) {
+                    s_chunkMgr.Update(s_chunkWorld, Point3D{68.0f, 0.0f, 4.0f});
+                    for (int iter = 0; iter < 500; ++iter) {
+                        if (s_chunkMgr.GetChunkState(WorldChunkCoord{2, 0}) != WorldChunkState::Loading) {
+                            break;
+                        }
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                        s_chunkMgr.Update(s_chunkWorld, Point3D{68.0f, 0.0f, 4.0f});
+                    }
+                    const WorldChunkStats overStats = s_chunkMgr.GetStats();
+                    overRejectOk = (s_chunkMgr.GetChunkState(WorldChunkCoord{2, 0}) == WorldChunkState::Failed) &&
+                                   (s_chunkWorld.GetLivingEntityCount() == 0u) &&
+                                   (overStats.totalErrors >= 1u);
+                }
+                s_chunkMgr.ClearRegistry(s_chunkWorld);
+                s_chunkWorld.Clear();
+            }
+
+            char overPath[256]{};
+            if (StorageManager::ResolveSavePath("selftest_chunks/chunk_over.wchunk", overPath, sizeof(overPath))) {
+                std::remove(overPath);
+            }
+
+            streamOk = step3Ok && autoOk && saveOverOk && overRejectOk;
+        }
+
+        // Limpieza de archivos temporales de prueba
+        char tmpPath[256]{};
+        if (StorageManager::ResolveSavePath("selftest_chunks/chunk_0_0.wchunk", tmpPath, sizeof(tmpPath))) {
+            std::remove(tmpPath);
+        }
+        if (StorageManager::ResolveSavePath("selftest_chunks/chunk_1_0.wchunk", tmpPath, sizeof(tmpPath))) {
+            std::remove(tmpPath);
+        }
+
+        const bool ok = verifyOk && crcDetectOk && save00Ok && save10Ok && streamOk;
+        outReport.Record("CORE", "WORLD_CHUNK_STREAMING", ok,
+                         ok ? "WCHUNK 256B + CRC32 + ASYNC STREAMING OK" : "FALLO WORLD CHUNK STREAMING");
+    }
+
+    // 18. [Fase 1 - 4a Ed.] SIMD Paired Singles (PPC750CL) / SSE2 Parity
+    {
+        auto nearEq = [](float x, float y, float eps = 1e-4f) -> bool {
+            return std::isfinite(x) && std::fabs(x - y) <= eps;
+        };
+        auto vecNear4 = [&](const SimdVec4& v, float ex, float ey, float ez, float ew, float eps = 1e-4f) -> bool {
+            return nearEq(v.x(), ex, eps) && nearEq(v.y(), ey, eps) &&
+                   nearEq(v.z(), ez, eps) && nearEq(v.w(), ew, eps);
+        };
+
+        const SimdVec4 a(2.0f, -3.5f, 4.0f, 1.5f);
+        const SimdVec4 b(-1.5f, 5.0f, -2.0f, 3.0f);
+        const SimdVec4 c(0.5f, 1.0f, -1.0f, 2.0f);
+
+        const bool arithOk =
+            vecNear4(a + b, 0.5f, 1.5f, 2.0f, 4.5f) &&
+            vecNear4(a - b, 3.5f, -8.5f, 6.0f, -1.5f) &&
+            vecNear4(a * b, -3.0f, -17.5f, -8.0f, 4.5f) &&
+            vecNear4(a * 2.5f, 5.0f, -8.75f, 10.0f, 3.75f) &&
+            vecNear4(SimdVec4::MulAdd(a, b, c), -2.5f, -16.5f, -9.0f, 6.5f) &&
+            vecNear4(SimdVec4::Min(a, b), -1.5f, -3.5f, -2.0f, 1.5f) &&
+            vecNear4(SimdVec4::Max(a, b), 2.0f, 5.0f, 4.0f, 3.0f) &&
+            vecNear4(SimdVec4::Abs(b), 1.5f, 5.0f, 2.0f, 3.0f);
+
+        const float dot3 = SimdVec4::Dot3(a, b);
+        const float dot4 = SimdVec4::Dot4(a, b);
+        const bool dotOk = nearEq(dot3, -28.5f) && nearEq(dot4, -24.0f);
+
+        const SimdVec4 rsqrtPos = SimdVec4::ReciprocalSqrtFast(SimdVec4(4.0f, 9.0f, 25.0f, 0.25f));
+        const SimdVec4 rsqrtSafe = SimdVec4::ReciprocalSqrtFast(SimdVec4(0.0f, -4.0f, 1.0f, 16.0f));
+        const bool rsqrtOk =
+            vecNear4(rsqrtPos, 0.5f, 1.0f / 3.0f, 0.2f, 2.0f, 1e-3f) &&
+            std::isfinite(rsqrtSafe.x()) && rsqrtSafe.x() > 1e5f &&
+            std::isfinite(rsqrtSafe.y()) && rsqrtSafe.y() > 1e5f &&
+            nearEq(rsqrtSafe.z(), 1.0f, 1e-3f) &&
+            nearEq(rsqrtSafe.w(), 0.25f, 1e-3f);
+
+        Matrix4x4 mat = Matrix4x4::Identity();
+        // Column-major: col0=(0,1,0,0), col1=(-1,0,0,0), col2=(0,0,2,0), col3=(3,4,5,1)
+        mat.m[0] = 0.0f;  mat.m[1] = 1.0f;  mat.m[2] = 0.0f;  mat.m[3] = 0.0f;
+        mat.m[4] = -1.0f; mat.m[5] = 0.0f;  mat.m[6] = 0.0f;  mat.m[7] = 0.0f;
+        mat.m[8] = 0.0f;  mat.m[9] = 0.0f;  mat.m[10] = 2.0f; mat.m[11] = 0.0f;
+        mat.m[12] = 3.0f; mat.m[13] = 4.0f; mat.m[14] = 5.0f; mat.m[15] = 1.0f;
+        const SimdVec4 tr = SimdKernel::TransformVec4(mat, SimdVec4(2.0f, 3.0f, 4.0f, 1.0f));
+        // x = -3 + 3 = 0, y = 2 + 4 = 6, z = 8 + 5 = 13, w = 1
+        const bool matOk = vecNear4(tr, 0.0f, 6.0f, 13.0f, 1.0f);
+
+        FrustumPlane planes[6]{};
+        planes[0] = {Point3D{ 1.0f,  0.0f,  0.0f}, 10.0f}; // x >= -10
+        planes[1] = {Point3D{-1.0f,  0.0f,  0.0f}, 10.0f}; // x <= 10
+        planes[2] = {Point3D{ 0.0f,  1.0f,  0.0f}, 10.0f}; // y >= -10
+        planes[3] = {Point3D{ 0.0f, -1.0f,  0.0f}, 10.0f}; // y <= 10
+        planes[4] = {Point3D{ 0.0f,  0.0f,  1.0f}, 10.0f}; // z >= -10
+        planes[5] = {Point3D{ 0.0f,  0.0f, -1.0f}, 10.0f}; // z <= 10
+
+        const float cx[4] = {0.0f, 15.0f, 11.5f, 0.0f};
+        const float cy[4] = {0.0f,  0.0f,  0.0f, 0.0f};
+        const float cz[4] = {0.0f,  0.0f,  0.0f, -15.0f};
+        const float cr[4] = {1.0f,  1.0f,  2.0f, 1.0f};
+        const uint32_t frustumMask = SimdKernel::TestSpheresAgainstFrustumSOA4(planes, cx, cy, cz, cr);
+        const bool frustumOk = (frustumMask == 0x5u);
+
+        const bool ok = arithOk && dotOk && rsqrtOk && matOk && frustumOk;
+        outReport.Record("CORE", "SIMD_PAIRED_SINGLES_PARITY", ok,
+                         ok ? "SIMD VEC4 + MAT4 + FRUSTUM SOA4 PARITY OK" : "FALLO SIMD PARITY");
+    }
+
+    // 19. [Fase 1 - 4a Ed.] Contenedores Zero-Alloc Alineados a 32 B
+    {
+        struct TrackedItem {
+            static int& AliveCount() noexcept {
+                static int s_alive = 0;
+                return s_alive;
+            }
+            int id{0};
+            explicit TrackedItem(int v = 0) noexcept : id(v) { ++AliveCount(); }
+            TrackedItem(const TrackedItem& o) noexcept : id(o.id) { ++AliveCount(); }
+            TrackedItem(TrackedItem&& o) noexcept : id(o.id) { o.id = -1; ++AliveCount(); }
+            TrackedItem& operator=(const TrackedItem& o) noexcept { id = o.id; return *this; }
+            TrackedItem& operator=(TrackedItem&& o) noexcept { id = o.id; o.id = -1; return *this; }
+            ~TrackedItem() noexcept { --AliveCount(); }
+        };
+
+        TrackedItem::AliveCount() = 0;
+        bool fixedOk = false;
+        {
+            FixedVector<TrackedItem, 4> fv;
+            const bool alignOk = (alignof(FixedVector<TrackedItem, 4>) >= 32u);
+            const bool p1 = fv.PushBack(TrackedItem(10));
+            const bool p2 = (fv.TryEmplaceBack(20) != nullptr);
+            const bool p3 = fv.PushBack(TrackedItem(30));
+            const bool p4 = fv.PushBack(TrackedItem(40));
+            const bool p5Reject = !fv.PushBack(TrackedItem(50));
+            const bool ptrAlignOk = (reinterpret_cast<uintptr_t>(fv.Data()) % 32u) == 0u;
+            const bool eraseOk = fv.EraseSwap(1u) && fv.Size() == 3u && fv[1].id == 40 && fv[2].id == 30;
+            FixedVector<TrackedItem, 4> copyFv(fv);
+            FixedVector<TrackedItem, 4> moveFv(std::move(copyFv));
+            fixedOk = alignOk && ptrAlignOk && p1 && p2 && p3 && p4 && p5Reject && eraseOk &&
+                      (moveFv.Size() == 3u) && (copyFv.Empty());
+        }
+        fixedOk = fixedOk && (TrackedItem::AliveCount() == 0);
+
+        RingBuffer<uint32_t, 4> rb;
+        const bool rAlignOk = (alignof(RingBuffer<uint32_t, 4>) >= 32u);
+        bool rbOk = rAlignOk && rb.Push(1u) && rb.Push(2u) && rb.Push(3u) && rb.Push(4u) && !rb.Push(5u);
+        rb.PushOverwrite(5u);
+        uint32_t v0 = 0u, v1 = 0u, v2 = 0u, v3 = 0u;
+        rbOk = rbOk &&
+               (rb.PeekFront() && *rb.PeekFront() == 2u) &&
+               (rb.PeekAt(2u) && *rb.PeekAt(2u) == 4u) &&
+               rb.Pop(v0) && rb.Pop(v1) && rb.Pop(v2) && rb.Pop(v3) &&
+               (v0 == 2u && v1 == 3u && v2 == 4u && v3 == 5u) &&
+               rb.Empty();
+
+        struct CollideHash {
+            size_t operator()(uint32_t k) const noexcept { return static_cast<size_t>(k & 0x3u); }
+        };
+        FlatHashMap<uint32_t, uint32_t, 16, CollideHash> map;
+        const bool mAlignOk = (alignof(decltype(map)) >= 32u);
+        bool mapOk = mAlignOk &&
+                     map.Insert(1u, 100u) &&
+                     map.Insert(5u, 500u) &&
+                     map.Insert(9u, 900u) &&
+                     map.Insert(5u, 555u) &&
+                     (map.Size() == 3u);
+        mapOk = mapOk && map.Erase(5u) && !map.Contains(5u) &&
+                (map.Find(9u) && *map.Find(9u) == 900u) &&
+                map.Insert(13u, 1300u) &&
+                (map.TombstoneCount() == 0u) &&
+                (map.Find(13u) && *map.Find(13u) == 1300u);
+        map.Clear();
+        mapOk = mapOk && map.Empty() && (map.TombstoneCount() == 0u);
+
+        const bool ok = fixedOk && rbOk && mapOk;
+        outReport.Record("CORE", "CORE_FIXED_CONTAINERS", ok,
+                         ok ? "FIXEDVECTOR + RINGBUFFER + FLATHASHMAP 32B OK" : "FALLO CORE CONTAINERS");
+    }
+
+    // 20. [Fase 2 - 4a Ed.] Compresion de Animaciones (Smallest-Three + 16-bit + Decimacion)
+    {
+        static AnimationClip s_srcClip;
+        static CompressedAnimationClip s_cmpClip;
+        s_srcClip = AnimationClip{};
+        s_cmpClip = CompressedAnimationClip{};
+
+        s_srcClip.duration = 2.0f;
+        s_srcClip.frameRate = 30.0f;
+        s_srcClip.isLooping = false;
+        s_srcClip.jointCount = 2u;
+
+        // Track 0: 9 keyframes estrictamente lineales/colineales -> debe reducirse a 2 keyframes
+        // Track 1: 5 keyframes con cambio angular no lineal en el punto medio
+        constexpr float kPi = 3.1415926535f;
+        s_srcClip.tracks[0].keyframeCount = 9u;
+        for (uint32_t k = 0u; k < 9u; ++k) {
+            const float u = static_cast<float>(k) / 8.0f;
+            const float t = u * 2.0f;
+            const Quaternion q = Quaternion::FromAxisAngle(Point3D{0.0f, 1.0f, 0.0f}, u * (kPi * 0.5f));
+            s_srcClip.tracks[0].keyframes[k] = JointKeyframe{
+                t,
+                Point3D{u * 4.0f, -2.0f + u * 6.0f, 1.0f},
+                q,
+                Point3D{1.0f + u * 0.5f, 1.0f, 1.0f}
+            };
+        }
+
+        s_srcClip.tracks[1].keyframeCount = 5u;
+        s_srcClip.tracks[1].keyframes[0] = JointKeyframe{0.0f, Point3D{0, 0, 0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+        s_srcClip.tracks[1].keyframes[1] = JointKeyframe{0.5f, Point3D{0.5f, 0, 0}, Quaternion::FromAxisAngle(Point3D{1, 0, 0}, 0.25f), Point3D{1, 1, 1}};
+        s_srcClip.tracks[1].keyframes[2] = JointKeyframe{1.0f, Point3D{2.0f, 3.0f, 0}, Quaternion::FromAxisAngle(Point3D{0, 0, 1}, 1.2f), Point3D{1.2f, 1.2f, 1.2f}};
+        s_srcClip.tracks[1].keyframes[3] = JointKeyframe{1.5f, Point3D{1.0f, 1.5f, 0}, Quaternion::FromAxisAngle(Point3D{0, 0, 1}, 0.6f), Point3D{1.1f, 1.1f, 1.1f}};
+        s_srcClip.tracks[1].keyframes[4] = JointKeyframe{2.0f, Point3D{0, 0, 0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+
+        s_cmpClip.CompressFrom(s_srcClip, 1e-3f, 2e-3f, 1e-3f);
+
+        const bool reducedOk = (s_cmpClip.tracks[0].keyframeCount < 9u) &&
+                               (s_cmpClip.GetTotalKeyframeCount() < 14u) &&
+                               (s_cmpClip.GetCompressionRatio(s_srcClip) > 2.0f);
+
+        bool accuracyOk = true;
+        const float sampleTimes[5] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f};
+        for (float st : sampleTimes) {
+            JointTransform refPose[2]{};
+            JointTransform cmpPose[2]{};
+            s_srcClip.SampleSQTPose(st, refPose, 2u);
+            s_cmpClip.SampleSQTPose(st, cmpPose, 2u);
+            for (int j = 0; j < 2; ++j) {
+                const float errT = std::max({
+                    std::fabs(refPose[j].translation.x - cmpPose[j].translation.x),
+                    std::fabs(refPose[j].translation.y - cmpPose[j].translation.y),
+                    std::fabs(refPose[j].translation.z - cmpPose[j].translation.z)
+                });
+                const float errS = std::max({
+                    std::fabs(refPose[j].scale.x - cmpPose[j].scale.x),
+                    std::fabs(refPose[j].scale.y - cmpPose[j].scale.y),
+                    std::fabs(refPose[j].scale.z - cmpPose[j].scale.z)
+                });
+                const float dotQ = std::clamp(
+                    std::fabs(Quaternion::Dot(refPose[j].rotation.Normalized(), cmpPose[j].rotation.Normalized())),
+                    0.0f, 1.0f);
+                const float errAngle = 2.0f * std::acos(dotQ);
+                if (errT > 3e-3f || errS > 3e-3f || errAngle > 6e-3f) {
+                    accuracyOk = false;
+                }
+            }
+        }
+
+        const bool ok = reducedOk && accuracyOk;
+        outReport.Record("CORE", "ANIM_COMPRESSION_ACCURACY", ok,
+                         ok ? "SMALLEST-THREE + 16-BIT + KEYFRAME DECIMATION OK" : "FALLO ANIM COMPRESSION");
+    }
+
+    // 21. [Fase 2 - 4a Ed.] Action State Machine (float / bool / trigger + minExitTime)
+    {
+        static Skeleton s_asmSkel;
+        s_asmSkel = Skeleton{};
+        s_asmSkel.jointCount = 1u;
+        std::snprintf(s_asmSkel.joints[0].name, sizeof(s_asmSkel.joints[0].name), "Root");
+        s_asmSkel.joints[0].parentIndex = -1;
+
+        static AnimationClip s_idle;
+        static AnimationClip s_walk;
+        static AnimationClip s_jump;
+        s_idle = AnimationClip{};
+        s_walk = AnimationClip{};
+        s_jump = AnimationClip{};
+
+        s_idle.duration = 1.0f; s_idle.isLooping = true; s_idle.jointCount = 1u;
+        s_idle.tracks[0].keyframeCount = 1u;
+        s_idle.tracks[0].keyframes[0] = JointKeyframe{0.0f, Point3D{0, 0, 0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+
+        s_walk.duration = 1.0f; s_walk.isLooping = true; s_walk.jointCount = 1u;
+        s_walk.tracks[0].keyframeCount = 1u;
+        s_walk.tracks[0].keyframes[0] = JointKeyframe{0.0f, Point3D{2, 0, 0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+
+        s_jump.duration = 1.0f; s_jump.isLooping = false; s_jump.jointCount = 1u;
+        s_jump.tracks[0].keyframeCount = 1u;
+        s_jump.tracks[0].keyframes[0] = JointKeyframe{0.0f, Point3D{0, 4, 0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+
+        static ECSWorld s_asmWorld;
+        s_asmWorld.Clear();
+        const Entity ent = s_asmWorld.CreateEntity();
+        auto& skelComp = s_asmWorld.AddComponent<SkeletalMeshComponent>(ent, &s_asmSkel);
+        auto& animComp = s_asmWorld.AddComponent<AnimatorComponent>(ent);
+
+        const uint8_t stIdle = animComp.stateMachine.AddState(&s_idle, true, 1.0f, 1u);
+        const uint8_t stWalk = animComp.stateMachine.AddState(&s_walk, true, 1.0f, 2u);
+        const uint8_t stJump = animComp.stateMachine.AddState(&s_jump, false, 1.0f, 3u);
+
+        const uint8_t pSpeed = animComp.stateMachine.AddParam(ASMParamType::Float, 10u);
+        const uint8_t pJump = animComp.stateMachine.AddParam(ASMParamType::Trigger, 11u);
+        const uint8_t pGrounded = animComp.stateMachine.AddParam(ASMParamType::Bool, 12u);
+
+        const bool trOk =
+            animComp.stateMachine.AddTransition(stIdle, stWalk, pSpeed, ASMCompareOp::Greater, 0.5f, 0.2f, 0.0f) &&
+            animComp.stateMachine.AddTransition(stWalk, stJump, pJump, ASMCompareOp::TriggerSet, 0.0f, 0.1f, 0.0f, false, true) &&
+            animComp.stateMachine.AddTransition(stJump, stIdle, pGrounded, ASMCompareOp::BoolTrue, 0.0f, 0.15f, 0.5f);
+        const bool enableOk = animComp.EnableStateMachine(stIdle);
+
+        AnimationSystem::Update(s_asmWorld, 0.05f);
+        const bool stepIdleOk = (animComp.stateMachine.GetCurrentState() == stIdle) &&
+                                (std::fabs(skelComp.localSQT[0].translation.x - 0.0f) < 1e-4f);
+
+        animComp.stateMachine.SetFloat(pSpeed, 1.0f);
+        AnimationSystem::Update(s_asmWorld, 0.05f);
+        const bool stepWalkOk = (animComp.stateMachine.GetCurrentState() == stWalk) && animComp.IsCrossFading();
+
+        animComp.stateMachine.SetTrigger(pJump);
+        AnimationSystem::Update(s_asmWorld, 0.05f);
+        const bool stepJumpOk = (animComp.stateMachine.GetCurrentState() == stJump) &&
+                                (!animComp.stateMachine.params[pJump].boolValue);
+
+        // Con grounded=true pero normTime < 0.5 no debe salir aun de Jump
+        animComp.stateMachine.SetBool(pGrounded, true);
+        AnimationSystem::Update(s_asmWorld, 0.20f); // playbackTime = 0.25 < 0.5
+        const bool holdExitOk = (animComp.stateMachine.GetCurrentState() == stJump);
+
+        AnimationSystem::Update(s_asmWorld, 0.35f); // playbackTime 0.25 + 0.35 = 0.60 >= 0.5 -> sale a Idle
+        const bool exitIdleOk = (animComp.stateMachine.GetCurrentState() == stIdle);
+
+        // Transicion instantanea (crossFadeDuration = 0.0f) debe preservar stateMachine.enabled
+        const uint8_t pInstant = animComp.stateMachine.AddParam(ASMParamType::Trigger, 13u);
+        const bool instantTrOk = animComp.stateMachine.AddTransition(
+            stIdle, stWalk, pInstant, ASMCompareOp::TriggerSet, 0.0f, 0.0f, 0.0f, false, true);
+        animComp.stateMachine.SetFloat(pSpeed, 0.0f);
+        animComp.stateMachine.SetTrigger(pInstant);
+        AnimationSystem::Update(s_asmWorld, 0.02f);
+        const bool instantOk = instantTrOk &&
+                               (animComp.stateMachine.GetCurrentState() == stWalk) &&
+                               animComp.stateMachine.IsActive() &&
+                               !animComp.IsCrossFading();
+
+        s_asmWorld.Clear();
+        const bool ok = trOk && enableOk && stepIdleOk && stepWalkOk && stepJumpOk && holdExitOk && exitIdleOk && instantOk;
+        outReport.Record("CORE", "ANIM_STATE_MACHINE_TRANSITIONS", ok,
+                         ok ? "ASM FLOAT/BOOL/TRIGGER + EXIT TIME OK" : "FALLO ANIM STATE MACHINE");
+    }
+
+    // 22. [Fase 2 - 4a Ed.] Blend Space 2D bilineal + Phase Sync
+    {
+        static Skeleton s_bs2Skel;
+        s_bs2Skel = Skeleton{};
+        s_bs2Skel.jointCount = 1u;
+        std::snprintf(s_bs2Skel.joints[0].name, sizeof(s_bs2Skel.joints[0].name), "Root");
+        s_bs2Skel.joints[0].parentIndex = -1;
+
+        static AnimationClip s_c00, s_c10, s_c01, s_c11;
+        s_c00 = AnimationClip{}; s_c10 = AnimationClip{};
+        s_c01 = AnimationClip{}; s_c11 = AnimationClip{};
+
+        auto setupCorner = [](AnimationClip& c, float dur, float x0, float z0, float y1) {
+            c.duration = dur;
+            c.isLooping = true;
+            c.jointCount = 1u;
+            c.tracks[0].keyframeCount = 2u;
+            c.tracks[0].keyframes[0] = JointKeyframe{0.0f, Point3D{x0, 0.0f, z0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+            c.tracks[0].keyframes[1] = JointKeyframe{dur, Point3D{x0, y1, z0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+        };
+        setupCorner(s_c00, 1.0f, -2.0f, 0.0f, 2.0f);
+        setupCorner(s_c10, 1.0f,  2.0f, 0.0f, 2.0f);
+        setupCorner(s_c01, 0.5f, -2.0f, 4.0f, 6.0f);
+        setupCorner(s_c11, 0.5f,  2.0f, 4.0f, 6.0f);
+
+        static ECSWorld s_bs2World;
+        s_bs2World.Clear();
+        const Entity ent = s_bs2World.CreateEntity();
+        auto& skelComp = s_bs2World.AddComponent<SkeletalMeshComponent>(ent, &s_bs2Skel);
+        auto& animComp = s_bs2World.AddComponent<AnimatorComponent>(ent);
+        animComp.SetBlendSpace2D(&s_c00, &s_c10, &s_c01, &s_c11, -1.0f, 1.0f, 0.0f, 1.0f, true);
+
+        // Verificar esquinas y centro (0.0, 0.5)
+        animComp.SetBlendSpace2DParameters(-1.0f, 0.0f);
+        AnimationSystem::Update(s_bs2World, 0.0f);
+        const bool corner00Ok = (std::fabs(skelComp.localSQT[0].translation.x + 2.0f) < 1e-4f) &&
+                                (std::fabs(skelComp.localSQT[0].translation.z - 0.0f) < 1e-4f);
+
+        animComp.SetBlendSpace2DParameters(1.0f, 1.0f);
+        AnimationSystem::Update(s_bs2World, 0.0f);
+        const bool corner11Ok = (std::fabs(skelComp.localSQT[0].translation.x - 2.0f) < 1e-4f) &&
+                                (std::fabs(skelComp.localSQT[0].translation.z - 4.0f) < 1e-4f);
+
+        // En centro (0.0, 0.5): blendedDur = 0.5*1.0 + 0.5*0.5 = 0.75s -> dt = 0.375s => phase = 0.5
+        // y promedio: row0@0.5s = 1.0, row1@0.25s = 3.0 -> centro = 2.0; x = 0.0, z = 2.0
+        animComp.SetBlendSpace2DParameters(0.0f, 0.5f);
+        AnimationSystem::Update(s_bs2World, 0.375f);
+        const bool centerSyncOk = (std::fabs(animComp.blendSpace2D.normalizedPhase - 0.5f) < 1e-4f) &&
+                                  (std::fabs(skelComp.localSQT[0].translation.x - 0.0f) < 1e-4f) &&
+                                  (std::fabs(skelComp.localSQT[0].translation.y - 2.0f) < 1e-4f) &&
+                                  (std::fabs(skelComp.localSQT[0].translation.z - 2.0f) < 1e-4f);
+
+        // Esquinas parciales (solo esquina 3 presente en posicion (-1, 0) -> fallback sin division por cero)
+        animComp.SetBlendSpace2D(nullptr, nullptr, nullptr, &s_c11, -1.0f, 1.0f, 0.0f, 1.0f, true);
+        animComp.SetBlendSpace2DParameters(-1.0f, 0.0f);
+        AnimationSystem::Update(s_bs2World, 0.0f);
+        const bool partialFallbackOk = (std::fabs(skelComp.localSQT[0].translation.x - 2.0f) < 1e-4f) &&
+                                       (std::fabs(skelComp.localSQT[0].translation.z - 4.0f) < 1e-4f);
+
+        s_bs2World.Clear();
+        const bool ok = corner00Ok && corner11Ok && centerSyncOk && partialFallbackOk;
+        outReport.Record("CORE", "ANIM_BLEND_SPACE_2D", ok,
+                         ok ? "BLEND SPACE 2D BILINEAR + PHASE SYNC OK" : "FALLO BLEND SPACE 2D");
+    }
+
+    // 23. [Fase 3 - 4a Ed.] Motion Matching Ligero (Database SIMD + MotionMatchingSystem)
+    {
+        static Skeleton s_mmSkel;
+        s_mmSkel = Skeleton{};
+        s_mmSkel.jointCount = 1u;
+        std::snprintf(s_mmSkel.joints[0].name, sizeof(s_mmSkel.joints[0].name), "Root");
+        s_mmSkel.joints[0].parentIndex = -1;
+
+        static AnimationClip s_idleClip, s_walkClip, s_strafeClip;
+        s_idleClip = AnimationClip{};
+        s_walkClip = AnimationClip{};
+        s_strafeClip = AnimationClip{};
+        s_idleClip.duration = 1.0f;   s_idleClip.isLooping = true;   s_idleClip.jointCount = 1u;
+        s_walkClip.duration = 1.0f;   s_walkClip.isLooping = true;   s_walkClip.jointCount = 1u;
+        s_strafeClip.duration = 1.0f; s_strafeClip.isLooping = true; s_strafeClip.jointCount = 1u;
+
+        s_idleClip.tracks[0].keyframeCount = 1u;
+        s_idleClip.tracks[0].keyframes[0] = JointKeyframe{0.0f, Point3D{0, 0, 0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+        s_walkClip.tracks[0].keyframeCount = 1u;
+        s_walkClip.tracks[0].keyframes[0] = JointKeyframe{0.0f, Point3D{0, 0, 3}, Quaternion::Identity(), Point3D{1, 1, 1}};
+        s_strafeClip.tracks[0].keyframeCount = 1u;
+        s_strafeClip.tracks[0].keyframes[0] = JointKeyframe{0.0f, Point3D{3, 0, 0}, Quaternion::Identity(), Point3D{1, 1, 1}};
+
+        static MotionMatchingDatabase s_mmDb;
+        s_mmDb.Clear();
+        const uint16_t cIdle = s_mmDb.AddClip(&s_idleClip);
+        const uint16_t cWalk = s_mmDb.AddClip(&s_walkClip);
+        const uint16_t cStrafe = s_mmDb.AddClip(&s_strafeClip);
+
+        MotionFeatureVector fIdle{};
+        fIdle.SetTrajectoryDir(0.0f, 1.0f);
+        fIdle.SetHipVelXZ(0.0f, 0.0f);
+
+        MotionFeatureVector fWalk{};
+        fWalk.SetTrajectoryPoint(0u, 0.0f, 0.6f);
+        fWalk.SetTrajectoryPoint(1u, 0.0f, 1.2f);
+        fWalk.SetTrajectoryPoint(2u, 0.0f, 1.8f);
+        fWalk.SetTrajectoryDir(0.0f, 1.0f);
+        fWalk.SetFeetPosXZ(-0.15f, 0.25f, 0.15f, -0.20f);
+        fWalk.SetHipVelXZ(0.0f, 3.0f);
+
+        MotionFeatureVector fStrafe{};
+        fStrafe.SetTrajectoryPoint(0u, 0.5f, 0.0f);
+        fStrafe.SetTrajectoryPoint(1u, 1.0f, 0.0f);
+        fStrafe.SetTrajectoryPoint(2u, 1.5f, 0.0f);
+        fStrafe.SetTrajectoryDir(1.0f, 0.0f);
+        fStrafe.SetFeetPosXZ(0.25f, 0.0f, -0.25f, 0.0f);
+        fStrafe.SetHipVelXZ(2.5f, 0.0f);
+
+        const bool addFramesOk =
+            s_mmDb.AddFrame(cIdle, 0.0f, fIdle) &&
+            s_mmDb.AddFrame(cWalk, 0.35f, fWalk) &&
+            s_mmDb.AddFrame(cStrafe, 0.45f, fStrafe);
+        s_mmDb.ComputeNormalizationStats();
+
+        MotionPoseRef qRef{};
+        float qCost = 999.0f;
+        const MotionFeatureVector weights = MotionFeatureVector::UniformWeights(1.0f);
+        const bool directQueryOk =
+            s_mmDb.QueryBestMatch(fWalk, weights, qRef, nullptr, &qCost) &&
+            (qRef.clipIndex == cWalk) &&
+            (std::fabs(qRef.sampleTime - 0.35f) < 1e-4f) &&
+            (qCost < 1e-4f);
+
+        static ECSWorld s_mmWorld;
+        s_mmWorld.Clear();
+        const Entity ent = s_mmWorld.CreateEntity();
+        (void)s_mmWorld.AddComponent<SkeletalMeshComponent>(ent, &s_mmSkel);
+        auto& animComp = s_mmWorld.AddComponent<AnimatorComponent>(ent, &s_idleClip, true, 1.0f);
+        auto& mmComp = s_mmWorld.AddComponent<MotionMatchingComponent>(ent);
+        mmComp.Configure(&s_mmDb, 0.10f, 0.20f, 0.05f);
+        mmComp.desiredQuery = fStrafe;
+
+        MotionMatchingSystem::Update(s_mmWorld, 0.016f);
+        const bool sysTransitionOk = (animComp.nextClip == &s_strafeClip) &&
+                                     animComp.IsCrossFading() &&
+                                     (std::fabs(animComp.nextPlaybackTime - 0.45f) < 1e-4f);
+
+        // Cambiar query a WalkForward y avanzar intervalo de busqueda
+        mmComp.desiredQuery = fWalk;
+        MotionMatchingSystem::Update(s_mmWorld, 0.12f);
+        const bool sysRequeryOk = (animComp.nextClip == &s_walkClip) &&
+                                  (std::fabs(animComp.nextPlaybackTime - 0.35f) < 1e-4f);
+
+        s_mmWorld.Clear();
+        s_mmDb.Clear();
+        const bool ok = addFramesOk && directQueryOk && sysTransitionOk && sysRequeryOk;
+        outReport.Record("CORE", "ANIM_MOTION_MATCHING_QUERY", ok,
+                         ok ? "MOTION MATCHING SIMD 64B + CROSSFADE OK" : "FALLO MOTION MATCHING");
+    }
+
+    // 24. [Fase 3 - 4a Ed.] Planificador de Fases Concurrentes ECS
+    {
+        static ECSWorld s_schedWorld;
+        s_schedWorld.Clear();
+        for (int i = 0; i < 32; ++i) {
+            const Entity e = s_schedWorld.CreateEntity();
+            auto& tr = s_schedWorld.AddComponent<TransformComponent>(e);
+            tr.position = Point3D{0.0f, 0.0f, 0.0f};
+            (void)s_schedWorld.AddComponent<AnimatorComponent>(e, nullptr, true, 1.0f);
+        }
+
+        auto taskWriteTransform = [](ECSWorld& world, float /*dt*/, void* /*ud*/) {
+            world.ForEach<TransformComponent>([](Entity /*e*/, TransformComponent& tr) {
+                tr.position.x += 10.0f;
+            });
+        };
+        auto taskReadTransform = [](ECSWorld& /*world*/, float /*dt*/, void* /*ud*/) {};
+        auto taskWriteAnimator = [](ECSWorld& world, float /*dt*/, void* /*ud*/) {
+            world.ForEach<AnimatorComponent>([](Entity /*e*/, AnimatorComponent& anim) {
+                anim.playbackSpeed += 2.0f;
+            });
+        };
+
+        uint32_t observedMatches = 0u;
+        auto taskVerifyCombined = [](ECSWorld& world, float /*dt*/, void* ud) {
+            auto* outCount = static_cast<uint32_t*>(ud);
+            uint32_t count = 0u;
+            world.ForEach<TransformComponent, AnimatorComponent>(
+                [&count](Entity /*e*/, const TransformComponent& tr, const AnimatorComponent& anim) {
+                    if (tr.position.x >= 9.5f && anim.playbackSpeed >= 2.5f) {
+                        ++count;
+                    }
+                });
+            if (outCount) *outCount = count;
+        };
+
+        const uint64_t bitTr = ECSComponentBit<TransformComponent>();
+        const uint64_t bitAnim = ECSComponentBit<AnimatorComponent>();
+
+        static ECSConcurrentScheduler s_scheduler;
+        s_scheduler.Clear();
+
+        const bool addA = s_scheduler.AddTask(0u, taskWriteTransform, 0ULL, bitTr, nullptr, "WriteTransform");
+        const bool rejectRW = !s_scheduler.AddTask(0u, taskReadTransform, bitTr, 0ULL, nullptr, "HazardRW");
+        const bool rejectWW = !s_scheduler.AddTask(0u, taskWriteTransform, 0ULL, bitTr, nullptr, "HazardWW");
+        const bool addDisjoint = s_scheduler.AddTask(0u, taskWriteAnimator, 0ULL, bitAnim, nullptr, "WriteAnimator");
+        const bool addPhase1 = s_scheduler.AddTask(1u, taskVerifyCombined, bitTr | bitAnim, 0ULL, &observedMatches, "VerifyPhase1");
+
+        s_scheduler.Execute(s_schedWorld, 0.016f);
+        const ECSSchedulerStats stats = s_scheduler.GetStats();
+
+        s_scheduler.Clear();
+        s_schedWorld.Clear();
+
+        const bool ok = addA && rejectRW && rejectWW && addDisjoint && addPhase1 &&
+                        (observedMatches == 32u) &&
+                        (stats.rejectedHazardCount == 2u) &&
+                        (stats.lastExecutedTasks == 3u);
+        outReport.Record("CORE", "ECS_CONCURRENT_PHASE_UPDATE", ok,
+                         ok ? "CONCURRENT ECS PHASES + HAZARD CHECK OK" : "FALLO ECS CONCURRENT SCHEDULER");
     }
 }
 

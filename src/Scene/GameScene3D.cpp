@@ -72,6 +72,12 @@ void GameScene3D::Update(float dt) {
 
     // Invocar actualización de lógica de juego polimórfica
     OnGameUpdate(dt);
+
+    if (!DebugFreeCamera::Instance().IsActive()) {
+        const Point3D orbitPos = m_orbitCamera.GetPosition();
+        const Point3D lookDir = m_orbitCamera.GetTarget() - orbitPos;
+        DebugFreeCamera::Instance().SetStandbyPoseFromLookDir(orbitPos, lookDir);
+    }
 }
 
 Matrix4x4 GameScene3D::GetProjectionMatrix() const noexcept {
@@ -130,7 +136,9 @@ void GameScene3D::Render() {
     // Preparación de matrices de cámara y actualización del estado de DebugDraw3D
     Matrix4x4 viewMatrix = GetViewMatrix();
     Matrix4x4 projMatrix = GetProjectionMatrix();
-    Point3D camPos = m_orbitCamera.GetPosition();
+    Point3D camPos = DebugFreeCamera::Instance().IsActive()
+        ? DebugFreeCamera::Instance().GetPosition()
+        : m_orbitCamera.GetPosition();
 
     DebugDraw3D::SetMatrices(viewMatrix, projMatrix, 1280.0f, 720.0f, m_nearPlane);
 
@@ -173,7 +181,9 @@ void GameScene3D::Render() {
 
     const Matrix4x4 viewMatrix = GetViewMatrix();
     const Matrix4x4 projMatrix = GetProjectionMatrix();
-    const Point3D camPos = m_orbitCamera.GetPosition();
+    const Point3D camPos = DebugFreeCamera::Instance().IsActive()
+        ? DebugFreeCamera::Instance().GetPosition()
+        : m_orbitCamera.GetPosition();
 
     DebugDraw3D::SetMatrices(viewMatrix, projMatrix, 1280.0f, 720.0f, m_nearPlane);
 

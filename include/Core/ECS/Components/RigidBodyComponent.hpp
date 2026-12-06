@@ -47,6 +47,8 @@ struct RigidBodyComponent {
     float sleepTimer{0.0f};
     bool isSleeping{false};
     bool canSleep{true};
+    bool enableCCD{false};
+    float ccdMotionThreshold{0.25f};
 
     /**
      * @brief Despierta el cuerpo rígido e invalida el contador de hibernación.

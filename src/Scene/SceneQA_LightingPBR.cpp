@@ -1,5 +1,6 @@
 #include "Scene/SceneQA_LightingPBR.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
+#include "Graphics/DebugDraw3D.hpp"
 #include "Graphics/ForwardRendererGX2.hpp"
 #include "Graphics/Mesh/ProceduralMeshBuilder.hpp"
 #include "Graphics/Render2D.hpp"
@@ -25,6 +26,10 @@ void SceneQA_LightingPBR::OnQAEnter() {
     m_bumpPreset = 1u;
     m_lightsPaused = false;
     m_lightTime = 0.0f;
+    m_shEnabled = true;
+    m_lastBakedProbe = 0u;
+    m_lastView = Matrix4x4::Identity();
+    m_lastProj = Matrix4x4::Identity();
 
     m_savedLightBlock = MaterialRegistry::Instance().GetActiveLightBlock();
     m_lightBlockSaved = true;
@@ -36,10 +41,25 @@ void SceneQA_LightingPBR::OnQAEnter() {
 
     m_reliefTexLoaded = Graphics::TextureLoaderGX2::CreateProceduralReliefTexture(
         m_reliefTex, 256u, "QA_G2_ReliefBrick");
+
+    m_probeRng.SetSeed(0x51A092004ULL);
+    (void)m_probeGrid.Configure(Point3D{-9.0f, 1.0f, -6.0f}, Point3D{9.0f, 9.0f, 2.0f}, 2u, 2u, 2u);
+
+    const StacklessBVHBuilder::SpherePrim probeEnvPrims[6] = {
+        {Point3D{-8.2f, 2.2f, -2.8f}, 1.8f, {0.95f, 0.35f, 0.72f, 0.15f}},
+        {Point3D{ 8.2f, 2.2f, -2.8f}, 1.8f, {0.32f, 0.96f, 0.58f, 0.15f}},
+        {Point3D{-3.5f, 4.0f, -4.0f}, 1.5f, {0.96f, 0.76f, 0.34f, 0.25f}},
+        {Point3D{ 3.5f, 4.0f, -4.0f}, 1.5f, {0.30f, 0.82f, 0.98f, 0.25f}},
+        {Point3D{ 0.0f, 7.2f, -4.0f}, 1.6f, {1.00f, 0.90f, 0.70f, 0.20f}},
+        {Point3D{ 0.0f, -1.5f, -4.0f}, 2.4f, {0.36f, 0.30f, 0.25f, 0.05f}}
+    };
+    StacklessBVHBuilder::Build(probeEnvPrims, 6u, m_probeBvh);
+    m_activeShBlock = SHProbeUniformBlock{};
 }
 
 void SceneQA_LightingPBR::OnQAExit() {
     WaitForGpuIdleSafe();
+    ForwardRendererGX2::Instance().ClearActiveSHProbe();
     if (m_reliefTexLoaded) {
         Graphics::TextureLoaderGX2::DestroyTexture(m_reliefTex);
         m_reliefTexLoaded = false;
@@ -96,6 +116,7 @@ void SceneQA_LightingPBR::OnQAUpdate(float dt) {
     bool albNext = false;
     bool cycleBump = false;
     bool togglePause = false;
+    bool toggleSh = false;
 
     for (size_t p = 0; p < InputManager::MAX_PLAYERS; ++p) {
         const auto& pad = InputManager::Instance().GetGamepad(p);
@@ -106,6 +127,7 @@ void SceneQA_LightingPBR::OnQAUpdate(float dt) {
         if (pad.WasJustPressed(VirtualButton::DPadDown))  albNext = true;
         if (pad.WasJustPressed(VirtualButton::X))         cycleBump = true;
         if (pad.WasJustPressed(VirtualButton::A))         togglePause = true;
+        if (pad.WasJustPressed(VirtualButton::L) || pad.WasJustPressed(VirtualButton::R)) toggleSh = true;
     }
 
     if (modePrev || modeNext) {
@@ -126,10 +148,34 @@ void SceneQA_LightingPBR::OnQAUpdate(float dt) {
         AudioManager::Instance().PlayClick();
         m_lightsPaused = !m_lightsPaused;
     }
+    if (toggleSh) {
+        AudioManager::Instance().PlayClick();
+        m_shEnabled = !m_shEnabled;
+    }
+
+    if (m_probeGrid.IsConfigured()) {
+        m_lastBakedProbe = m_probeGrid.StepStochasticBake(
+            m_probeBvh,
+            Point3D{0.32f, 0.44f, 0.64f},
+            Point3D{0.16f, 0.13f, 0.11f},
+            Point3D{-0.45f, -0.72f, -0.52f},
+            Point3D{0.85f, 0.80f, 0.72f},
+            m_probeRng,
+            32u);
+        (void)m_probeGrid.SampleTrilinearBlock(GetCameraPos(), m_activeShBlock, m_shEnabled ? 1.0f : 0.0f);
+    }
 }
 
-void SceneQA_LightingPBR::OnQARender3D(const Matrix4x4& /*viewMatrix*/, const Matrix4x4& /*projMatrix*/) {
+void SceneQA_LightingPBR::OnQARender3D(const Matrix4x4& viewMatrix, const Matrix4x4& projMatrix) {
+    m_lastView = viewMatrix;
+    m_lastProj = projMatrix;
+
     auto& renderer = ForwardRendererGX2::Instance();
+    if (m_shEnabled) {
+        renderer.SetActiveSHProbe(m_activeShBlock);
+    } else {
+        renderer.ClearActiveSHProbe();
+    }
     auto& lights = MaterialRegistry::Instance().GetActiveLightBlock();
 
     // 1. Configurar Luz Direccional suave + 4 Luces Puntuales orbitando + 1 Spot Light barriendo
@@ -233,22 +279,39 @@ void SceneQA_LightingPBR::OnQARender3D(const Matrix4x4& /*viewMatrix*/, const Ma
 }
 
 void SceneQA_LightingPBR::OnQARenderHUD() {
-    Render2D::DrawBox(18, 92, 768, 126, ColorRGBA{10, 20, 36, 205}, ColorRGBA::Yellow());
+    DebugDraw3D::SetMatrices(m_lastView, m_lastProj);
+    const uint32_t probeCount = m_probeGrid.GetProbeCount();
+    for (uint32_t i = 0u; i < probeCount; ++i) {
+        const Point3D pos = m_probeGrid.GetProbeWorldPosition(i);
+        const bool isActiveBake = (i == m_lastBakedProbe);
+        const ColorRGBA col = !m_shEnabled
+            ? ColorRGBA{120, 130, 145, 220}
+            : (isActiveBake ? ColorRGBA::Yellow() : ColorRGBA::Cyan());
+        DebugDraw3D::DrawSphere(pos, isActiveBake ? 0.34f : 0.24f, 2.0f, col, 12);
+    }
+
+    Render2D::DrawBox(18, 92, 840, 152, ColorRGBA{10, 20, 36, 205}, ColorRGBA::Yellow());
 
     const char* bumpLabel = (m_bumpPreset == 0u) ? "OFF (0.0)"
                           : ((m_bumpPreset == 1u) ? NELEO_LOC_CSTR("qa.g2.bump_med") : NELEO_LOC_CSTR("qa.g2.bump_high"));
     char line1[128];
     char line2[128];
+    char shLine[128];
     std::snprintf(line1, sizeof(line1), NELEO_LOC_CSTR("qa.g2.line1"), GetShadingModeName());
     std::snprintf(line2, sizeof(line2), NELEO_LOC_CSTR("qa.g2.line2"),
                   GetAlbedoPresetName(), bumpLabel,
                   m_lightsPaused ? NELEO_LOC_CSTR("common.paused") : NELEO_LOC_CSTR("qa.g2.orbit"));
+    std::snprintf(shLine, sizeof(shLine), NELEO_LOC_CSTR("qa.g2.sh_line"),
+                  m_shEnabled ? "ON" : "OFF",
+                  m_lastBakedProbe,
+                  probeCount);
 
     Render2D::DrawPixelString(line1, 30, 104, 2, ColorRGBA::Cyan());
     Render2D::DrawPixelString(line2, 30, 130, 2, ColorRGBA::White());
     Render2D::DrawPixelString(NELEO_LOC("qa.g2.line3"), 30, 156, 2, ColorRGBA{150, 255, 175, 255});
+    Render2D::DrawPixelString(shLine, 30, 184, 2, m_shEnabled ? ColorRGBA{130, 235, 255, 255} : ColorRGBA{185, 185, 195, 255});
     Render2D::DrawPixelString(NELEO_LOC("qa.g2.tip"),
-                              30, 184, 2, ColorRGBA::Yellow());
+                              30, 212, 2, ColorRGBA::Yellow());
 }
 
 } // namespace Neleo

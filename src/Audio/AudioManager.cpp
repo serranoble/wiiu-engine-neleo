@@ -603,7 +603,13 @@ void AudioManager::Shutdown() {
     if (m_axMixThread.joinable()) {
         m_axMixThread.join();
     }
+#elif defined(_WIN32)
+    // Detener y unir s_audioThread ANTES de reiniciar m_adaptiveMixer o cerrar AudioEngine3D
+    if (m_audioOpened.load(std::memory_order_acquire)) {
+        Platform::CloseWin32AudioDevice();
+    }
 #endif
+    m_adaptiveMixer.Reset();
     CloseBGMStream();
     if (m_audioOpened.load(std::memory_order_acquire)) {
         AudioEngine3D::Instance().Shutdown();
@@ -637,8 +643,6 @@ void AudioManager::Shutdown() {
         }
         m_axMixBufs[0] = nullptr;
         m_axMixBufs[1] = nullptr;
-#elif defined(_WIN32)
-        Platform::CloseWin32AudioDevice();
 #endif
     }
 }
@@ -1210,6 +1214,11 @@ void AudioManager::AudioCallback(void* userdata, uint8_t* stream, int len) {
 
         out[i * 2]     = static_cast<int16_t>(std::clamp(mixL, -32768, 32767));
         out[i * 2 + 1] = static_cast<int16_t>(std::clamp(mixR, -32768, 32767));
+    }
+
+    // 3b. Musica adaptativa por capas (Stems sincronizados por beat/compas)
+    if (self->m_musicEnabled.load(std::memory_order_relaxed) && self->m_adaptiveMixer.IsPlaying()) {
+        self->m_adaptiveMixer.MixAdditive(out, static_cast<uint32_t>(numFrames), bgmVol * masterVol);
     }
 
     // 4. Mezclar canales de audio espacial 3D del Voice Pool (AudioEngine3D)

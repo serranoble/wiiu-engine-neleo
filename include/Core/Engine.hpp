@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Window.hpp"
+#include "Core/Time/GameClock.hpp"
 #include <memory>
 
 namespace Neleo {
@@ -33,8 +34,12 @@ private:
     void Render();
 
     Window m_window;
+    GameClock m_debugClock{};
     bool m_initialized{false};
     bool m_running{false};
+    bool m_debugPaused{false};
+    bool m_debugStepRequested{false};
+    bool m_resettingTriggerCvar{false};
     int m_lastSwapInterval{-1};
 };
 

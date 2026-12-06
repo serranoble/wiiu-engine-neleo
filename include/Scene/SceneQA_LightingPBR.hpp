@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Scene/GraphicsQASceneBase.hpp"
+#include "Core/Math/PRNG.hpp"
+#include "Core/Spatial/StacklessBVH.hpp"
+#include "Graphics/LightProbeGrid.hpp"
 #include "Graphics/MaterialSystem.hpp"
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include "Graphics/Texture/TextureLoaderGX2.hpp"
@@ -62,6 +65,15 @@ private:
     uint32_t m_bumpPreset{1u};    // 0=OFF (0.0), 1=MEDIO (2.5), 2=ALTO (5.0)
     bool m_lightsPaused{false};
     float m_lightTime{0.0f};
+
+    LightProbeGrid m_probeGrid{};
+    StacklessBVHBuilder::BuildResult m_probeBvh{};
+    PRNG m_probeRng{0x51A092004ULL};
+    SHProbeUniformBlock m_activeShBlock{};
+    Matrix4x4 m_lastView{Matrix4x4::Identity()};
+    Matrix4x4 m_lastProj{Matrix4x4::Identity()};
+    bool m_shEnabled{true};
+    uint32_t m_lastBakedProbe{0u};
 };
 
 } // namespace Neleo

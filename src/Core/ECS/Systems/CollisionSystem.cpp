@@ -390,6 +390,140 @@ bool CollisionSystem::RaycastOBB(const Point3D& rayOrigin, const Point3D& rayDir
     return true;
 }
 
+bool CollisionSystem::SweepSphereAABB(const Point3D& startCenter,
+                                      const Point3D& endCenter,
+                                      float radius,
+                                      const Point3D& boxMin,
+                                      const Point3D& boxMax,
+                                      SweptSphereHit& outHit) noexcept {
+    outHit = SweptSphereHit{};
+    auto isFinitePt = [](const Point3D& p) noexcept {
+        return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+    };
+    if (!isFinitePt(startCenter) || !isFinitePt(endCenter) ||
+        !isFinitePt(boxMin) || !isFinitePt(boxMax) ||
+        !std::isfinite(radius) || radius <= 0.0f) {
+        return false;
+    }
+
+    const Point3D safeMin{
+        std::min(boxMin.x, boxMax.x),
+        std::min(boxMin.y, boxMax.y),
+        std::min(boxMin.z, boxMax.z)
+    };
+    const Point3D safeMax{
+        std::max(boxMin.x, boxMax.x),
+        std::max(boxMin.y, boxMax.y),
+        std::max(boxMin.z, boxMax.z)
+    };
+
+    Point3D initialNormal{0.0f, 1.0f, 0.0f};
+    float initialPen = 0.0f;
+    if (IntersectSphereAABB(startCenter, radius, safeMin, safeMax, initialNormal, initialPen)) {
+        outHit.hit = true;
+        outHit.toi = 0.0f;
+        outHit.contactNormal = initialNormal;
+        outHit.contactPoint = startCenter - (initialNormal * std::max(0.0f, radius - initialPen));
+        return true;
+    }
+
+    const Point3D delta = endCenter - startCenter;
+    const float dist = delta.Length();
+    if (!std::isfinite(dist) || dist <= 1e-6f) {
+        return false;
+    }
+
+    const Point3D boxCenter = (safeMin + safeMax) * 0.5f;
+    const Point3D boxHalf = (safeMax - safeMin) * 0.5f;
+    const Point3D expandedHalf{boxHalf.x + radius, boxHalf.y + radius, boxHalf.z + radius};
+
+    RaycastHit rayHit{};
+    if (!RaycastOBB(startCenter, delta * (1.0f / dist), dist, boxCenter, expandedHalf, Quaternion::Identity(), rayHit)) {
+        return false;
+    }
+
+    const float tLow = std::clamp(rayHit.distance / dist, 0.0f, 1.0f);
+    Point3D hitNormal{0.0f, 1.0f, 0.0f};
+    float hitPen = 0.0f;
+    float tFinal = tLow;
+
+    if (!IntersectSphereAABB(startCenter + (delta * tLow), radius, safeMin, safeMax, hitNormal, hitPen)) {
+        // Conservative Advancement acotado en la region redondeada de esquina/arista
+        constexpr int kMaxCAIterations = 24;
+        float tCur = tLow;
+        bool foundHit = false;
+        for (int iter = 0; iter < kMaxCAIterations; ++iter) {
+            const Point3D c = startCenter + (delta * tCur);
+            const Point3D closest{
+                std::clamp(c.x, safeMin.x, safeMax.x),
+                std::clamp(c.y, safeMin.y, safeMax.y),
+                std::clamp(c.z, safeMin.z, safeMax.z)
+            };
+            const Point3D diff = c - closest;
+            const float centerDist = diff.Length();
+            const float sepDist = centerDist - radius;
+
+            if (sepDist <= 1e-4f) {
+                hitNormal = (centerDist > 1e-6f) ? (diff * (1.0f / centerDist)) : Point3D{0.0f, 1.0f, 0.0f};
+                hitPen = std::max(0.0f, -sepDist);
+                tFinal = tCur;
+                foundHit = true;
+                break;
+            }
+
+            if (tCur >= 1.0f) {
+                break;
+            }
+
+            const float dtStep = std::max(1e-4f, sepDist / dist);
+            tCur = std::min(1.0f, tCur + dtStep);
+        }
+
+        if (!foundHit) {
+            return false;
+        }
+    }
+
+    const Point3D hitCenter = startCenter + (delta * tFinal);
+    outHit.hit = true;
+    outHit.toi = tFinal;
+    outHit.contactNormal = hitNormal;
+    outHit.contactPoint = hitCenter - (hitNormal * std::max(0.0f, radius - hitPen));
+    return true;
+}
+
+bool CollisionSystem::SweepSphereOBB(const Point3D& startCenter,
+                                     const Point3D& endCenter,
+                                     float radius,
+                                     const Point3D& obbCenter,
+                                     const Point3D& obbHalfExtents,
+                                     const Quaternion& obbOrientation,
+                                     SweptSphereHit& outHit) noexcept {
+    outHit = SweptSphereHit{};
+    if (!std::isfinite(obbHalfExtents.x) || !std::isfinite(obbHalfExtents.y) || !std::isfinite(obbHalfExtents.z) ||
+        obbHalfExtents.x <= 0.0f || obbHalfExtents.y <= 0.0f || obbHalfExtents.z <= 0.0f) {
+        return false;
+    }
+
+    const Quaternion q = obbOrientation.Normalized();
+    const Quaternion invQ = q.Conjugate();
+    const Point3D localStart = invQ.Rotate(startCenter - obbCenter);
+    const Point3D localEnd = invQ.Rotate(endCenter - obbCenter);
+    const Point3D localMin{-obbHalfExtents.x, -obbHalfExtents.y, -obbHalfExtents.z};
+    const Point3D localMax{obbHalfExtents.x, obbHalfExtents.y, obbHalfExtents.z};
+
+    SweptSphereHit localHit{};
+    if (!SweepSphereAABB(localStart, localEnd, radius, localMin, localMax, localHit)) {
+        return false;
+    }
+
+    outHit.hit = true;
+    outHit.toi = localHit.toi;
+    outHit.contactPoint = obbCenter + q.Rotate(localHit.contactPoint);
+    outHit.contactNormal = q.Rotate(localHit.contactNormal).Normalized();
+    return true;
+}
+
 void CollisionSystem::Update(ECSWorld& world, float /*dt*/) noexcept {
     // -------------------------------------------------------------------------
     // ETAPA 1: Reiniciar el estado de contacto por frame en todos los colisionadores

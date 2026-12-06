@@ -2,6 +2,8 @@
 #include "Core/Physics/SpatialHashGrid.hpp"
 #include "Core/Spatial/SpatialBVH.hpp"
 #include "Core/ECS/ECSWorld.hpp"
+#include "Core/ECS/Components/ClothComponent.hpp"
+#include "Core/ECS/Systems/ClothSimulationSystem.hpp"
 #include "Core/ECS/Systems/CollisionSystem.hpp"
 #include "Core/ECS/Systems/RigidBodyPhysicsSystem.hpp"
 #include <algorithm>
@@ -226,6 +228,112 @@ void PhysicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
 
         outReport.Record("PHYS", "HINGE_JOINT_LIMITS", hingeOk,
                          hingeOk ? "HINGE ANCLAJE + EJE + LIMITES OK" : "FALLO HINGE JOINT LIMITS");
+    }
+
+    // 6. [Fase 5 - 4a Ed.] CCD Swept Sphere vs AABB / OBB y anti-tunneling en RigidBodyPhysicsSystem
+    {
+        SweptSphereHit hitAabb{};
+        const bool sweepAabbOk =
+            CollisionSystem::SweepSphereAABB(Point3D{0.0f, 0.0f, -2.0f}, Point3D{0.0f, 0.0f, 2.0f},
+                                             0.25f, Point3D{-1.0f, -1.0f, -0.05f}, Point3D{1.0f, 1.0f, 0.05f},
+                                             hitAabb) &&
+            hitAabb.hit &&
+            (hitAabb.toi > 0.40f && hitAabb.toi < 0.46f) &&
+            (hitAabb.contactNormal.z < -0.95f);
+
+        SweptSphereHit hitObb{};
+        const Quaternion rot45 = Quaternion::FromAxisAngle(Point3D{0.0f, 1.0f, 0.0f}, 0.78539816f);
+        const bool sweepObbOk =
+            CollisionSystem::SweepSphereOBB(Point3D{-2.0f, 0.0f, -2.0f}, Point3D{2.0f, 0.0f, 2.0f},
+                                            0.25f, Point3D{0.0f, 0.0f, 0.0f}, Point3D{1.0f, 1.0f, 0.1f},
+                                            rot45, hitObb) &&
+            hitObb.hit && (hitObb.toi > 0.35f && hitObb.toi < 0.55f);
+
+        // Integracion fisica: esfera rapida (60 m/s, r=0.25m) contra muro delgado (0.10m) en z=0
+        auto ccdWorld = std::make_unique<ECSWorld>();
+        auto ccdPhys = std::make_unique<RigidBodyPhysicsSystem>();
+        ccdPhys->SetGravity(Point3D{0.0f, 0.0f, 0.0f});
+        ccdPhys->SetSubsteps(1u);
+
+        const Entity wall = ccdWorld->CreateEntity();
+        ccdWorld->AddComponent<TransformComponent>(wall, Point3D{0.0f, 0.0f, 0.0f});
+        ccdWorld->AddComponent<ColliderComponent>(
+            wall, ColliderComponent::MakeAABB(Point3D{2.0f, 2.0f, 0.05f}, Point3D{0, 0, 0}, true, Layer_StaticWorld, "ThinWall"));
+        ccdWorld->AddComponent<RigidBodyComponent>(wall, RigidBodyComponent::MakeStatic(0.5f, 0.5f));
+
+        const Entity ball = ccdWorld->CreateEntity();
+        ccdWorld->AddComponent<TransformComponent>(ball, Point3D{0.0f, 0.0f, -0.5f});
+        ccdWorld->AddComponent<ColliderComponent>(
+            ball, ColliderComponent::MakeSphere(0.25f, Point3D{0, 0, 0}, false, Layer_DynamicBody, "FastBall"));
+        auto& rb = ccdWorld->AddComponent<RigidBodyComponent>(
+            ball, RigidBodyComponent::MakeDynamicSphere(1.0f, 0.25f, 0.5f, 0.1f));
+        rb.enableCCD = true;
+        rb.ccdMotionThreshold = 0.10f;
+        rb.linearDamping = 0.0f;
+        rb.linearVelocity = Point3D{0.0f, 0.0f, 60.0f}; // avanza 1.0 m en 1/60s -> sin CCD cruzaria a z=+0.5
+
+        ccdPhys->Update(*ccdWorld, 1.0f / 60.0f);
+        const auto* ballTf = ccdWorld->GetComponent<TransformComponent>(ball);
+        const auto* ballRb = ccdWorld->GetComponent<RigidBodyComponent>(ball);
+        const bool antiTunnelOk = ballTf && ballRb && (ballTf->position.z < 0.0f) && (ballRb->linearVelocity.z <= 0.0f);
+
+        ccdPhys->Clear();
+        ccdWorld->Clear();
+
+        const bool ok = sweepAabbOk && sweepObbOk && antiTunnelOk;
+        outReport.Record("PHYS", "PHYSICS_CCD_SWEPT_SPHERE", ok,
+                         ok ? "CCD SWEPT SPHERE AABB/OBB + ANTI-TUNNELING OK" : "FALLO PHYSICS CCD");
+    }
+
+    // 7. [Fase 5 - 4a Ed.] Cloth XPBD acotado (malla 6x6 con pines y viento)
+    {
+        auto clothWorld = std::make_unique<ECSWorld>();
+        const Entity flag = clothWorld->CreateEntity();
+        auto& cloth = clothWorld->AddComponent<ClothComponent>(flag);
+        const bool initOk = cloth.InitializeGrid(6u, 6u, 0.2f, Point3D{0.0f, 2.0f, 0.0f}, true, 0.1f, 0.0002f);
+        cloth.windForce = Point3D{1.5f, 0.0f, 0.8f};
+        cloth.solverIterations = 8u;
+
+        for (int frame = 0; frame < 60; ++frame) {
+            ClothSimulationSystem::Update(*clothWorld, 1.0f / 60.0f);
+        }
+
+        bool pinsOk = true;
+        for (uint8_t c = 0u; c < 6u; ++c) {
+            const float dx = cloth.positions[c].x - static_cast<float>(c) * 0.2f;
+            const float dy = cloth.positions[c].y - 2.0f;
+            const float dz = cloth.positions[c].z;
+            if (std::fabs(dx) > 1e-5f || std::fabs(dy) > 1e-5f || std::fabs(dz) > 1e-5f) {
+                pinsOk = false;
+            }
+        }
+
+        bool finiteAndStretchOk = true;
+        for (uint16_t i = 0u; i < cloth.particleCount; ++i) {
+            const Point3D& p = cloth.positions[i];
+            if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+                finiteAndStretchOk = false;
+                break;
+            }
+        }
+        // Verificar deformacion por viento+gravedad en esquina inferior derecha (idx 35)
+        const Point3D& corner = cloth.positions[35];
+        const bool movedOk = (corner.z > 0.05f) && (corner.y < 1.5f);
+
+        // Verificar estiramiento acotado de bordes estructurales (< 5%)
+        for (uint16_t ci = 0u; ci < cloth.constraintCount; ++ci) {
+            const auto& con = cloth.constraints[ci];
+            const float curLen = (cloth.positions[con.idxA] - cloth.positions[con.idxB]).Length();
+            if (curLen > con.restLength * 1.05f) {
+                finiteAndStretchOk = false;
+                break;
+            }
+        }
+
+        clothWorld->Clear();
+        const bool ok = initOk && pinsOk && finiteAndStretchOk && movedOk;
+        outReport.Record("PHYS", "PHYSICS_CLOTH_XPBD", ok,
+                         ok ? "CLOTH XPBD 6X6 PINS + WIND + STRETCH OK" : "FALLO PHYSICS CLOTH XPBD");
     }
 }
 

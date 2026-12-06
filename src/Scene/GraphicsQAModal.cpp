@@ -8,6 +8,8 @@
 #include "Scene/SceneQA_ProceduralNPR.hpp"
 #include "Scene/SceneQA_RaytracingBVH.hpp"
 #include "Scene/SceneQA_GameplaySystems.hpp"
+#include "Scene/SceneQA_PhysicsAudioStreaming.hpp"
+#include "Scene/SceneQA_LightProbesAnim4thEd.hpp"
 #include "Scene/SceneManager.hpp"
 #include "Core/Diagnostics/EngineSelfTestSuite.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
@@ -28,7 +30,7 @@ constexpr int kModalH = 608;
 constexpr int kListX  = 140;
 constexpr int kListY  = 142;
 constexpr int kRowW   = 1000;
-constexpr int kRowH   = 42;
+constexpr int kRowH   = 36;
 constexpr int kRowGap = 4;
 } // namespace
 
@@ -43,7 +45,9 @@ GraphicsQAModal::GraphicsQAModal()
         {"G6", "qa.suite.g6", "CGP 4.9 / RTR4 18-19", true},
         {"G7", "qa.suite.g7", "CGP 12,14 / RTR4 15",  true},
         {"G8", "qa.suite.g8", "CGP 16 / RTR4 11,22",  true},
-        {"G9", "qa.suite.g9", "GEA 12-16 (OBB/Hinge/Anim/WScene)", true}
+        {"G9", "qa.suite.g9", "GEA 12-16 (OBB/Hinge/Anim/WScene)", true},
+        {"G10", "qa.suite.g10", "GEA 4th Ed. 14.6, 15.6, 17.3 (CCD/Cloth/.wchunk/Stems)", true},
+        {"G11", "qa.suite.g11", "GEA 4th Ed. 13.7-13.12, 17.7, SH L2 (Cornell/Anim/ECS)", true}
     }};
 
     m_closeButton.SetColors(
@@ -104,6 +108,14 @@ void GraphicsQAModal::LaunchSelectedSuite() {
     }
     if (m_selectedIndex == 8u) {
         SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_GameplaySystems>());
+        return;
+    }
+    if (m_selectedIndex == 9u) {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_PhysicsAudioStreaming>());
+        return;
+    }
+    if (m_selectedIndex == 10u) {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_LightProbesAnim4thEd>());
         return;
     }
 }
@@ -202,13 +214,13 @@ void GraphicsQAModal::Render() {
         std::snprintf(rowBuf, sizeof(rowBuf), "[%s] %s",
                       suite.code, LocalizationManager::Instance().GetCStr(suite.title));
         const ColorRGBA textCol = suite.implemented ? ColorRGBA::White() : ColorRGBA{155, 165, 185, 255};
-        Render2D::DrawPixelString(rowBuf, kListX + 14, ry + 8, 2, textCol);
+        Render2D::DrawPixelString(rowBuf, kListX + 14, ry + 6, 2, textCol);
 
         const char* badge = suite.implemented ? NELEO_LOC_CSTR("qa.badge.active") : NELEO_LOC_CSTR("qa.badge.planned");
         const ColorRGBA badgeCol = suite.implemented ? ColorRGBA{110, 255, 150, 255} : ColorRGBA{215, 175, 95, 255};
-        Render2D::DrawPixelString(badge, kListX + 835, ry + 8, 2, badgeCol);
+        Render2D::DrawPixelString(badge, kListX + 835, ry + 6, 2, badgeCol);
 
-        Render2D::DrawPixelString(suite.refBooks, kListX + 74, ry + 26, 1, ColorRGBA{165, 205, 240, 255});
+        Render2D::DrawPixelString(suite.refBooks, kListX + 74, ry + 24, 1, ColorRGBA{165, 205, 240, 255});
     }
 
     if (m_noticeTimer > 0.0f) {

@@ -97,6 +97,9 @@ void InputManager::Update(bool& outRunning, float dt) {
     m_backRequested = false;
     m_pauseRequested = false;
     m_resourceMonitorRequested = false;
+    m_consoleToggleRequested = false;
+    m_screenshotRequested = false;
+    m_debugTextInput.Reset();
     m_buttonsHold = 0;
     m_buttonsTrigger = 0;
     m_touchState = TouchState{};
@@ -180,7 +183,11 @@ void InputManager::Update(bool& outRunning, float dt) {
             m_pauseRequested = true;
         }
         if (pad.WasJustPressed(VirtualButton::Minus)) {
-            m_resourceMonitorRequested = true;
+            if (pad.IsHeld(VirtualButton::ZL) && pad.IsHeld(VirtualButton::ZR)) {
+                m_consoleToggleRequested = true;
+            } else {
+                m_resourceMonitorRequested = true;
+            }
         }
 #if !defined(__WIIU__) && !defined(__wiiu__)
         if (pad.WasJustPressed(VirtualButton::Home)) {

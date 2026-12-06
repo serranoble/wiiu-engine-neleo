@@ -1,4 +1,5 @@
 #include "Scene/GraphicsQASceneBase.hpp"
+#include "Framework/Debug/DebugFreeCamera.hpp"
 #include "Scene/SceneMenu.hpp"
 #include "Scene/SceneManager.hpp"
 #include "Input/InputManager.hpp"
@@ -140,19 +141,30 @@ void GraphicsQASceneBase::Update(float dt) {
 }
 
 void GraphicsQASceneBase::Render() {
-    const float cosP = std::cos(m_camPitch);
-    const float sinP = std::sin(m_camPitch);
-    const float sinY = std::sin(m_camYaw);
-    const float cosY = std::cos(m_camYaw);
+    Point3D activeCamPos = m_camPos;
+    Matrix4x4 view{};
+    if (DebugFreeCamera::Instance().IsActive()) {
+        activeCamPos = DebugFreeCamera::Instance().GetPosition();
+        view = DebugFreeCamera::Instance().GetViewMatrix();
+    } else {
+        const float cosP = std::cos(m_camPitch);
+        const float sinP = std::sin(m_camPitch);
+        const float sinY = std::sin(m_camYaw);
+        const float cosY = std::cos(m_camYaw);
 
-    const Point3D lookDir{sinY * cosP, sinP, -cosY * cosP};
-    const Point3D target = m_camPos + lookDir;
-    const Matrix4x4 view = Matrix4x4::LookAt(m_camPos, target, Point3D{0.0f, 1.0f, 0.0f});
+        const Point3D lookDir{sinY * cosP, sinP, -cosY * cosP};
+        const Point3D target = m_camPos + lookDir;
+        view = Matrix4x4::LookAt(m_camPos, target, Point3D{0.0f, 1.0f, 0.0f});
+
+        constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f;
+        DebugFreeCamera::Instance().SetStandbyPoseAngles(
+            m_camPos, m_camYaw * kRadToDeg, m_camPitch * kRadToDeg);
+    }
     const Matrix4x4 proj = Matrix4x4::Perspective(kFovYRad, kAspect169, 0.15f, 300.0f);
 
     {
         NELEO_PROFILE_SCOPE(ProfileZone::Render3D);
-        ForwardRendererGX2::Instance().BeginFrame(m_camPos, view, proj);
+        ForwardRendererGX2::Instance().BeginFrame(activeCamPos, view, proj);
         OnQARender3D(view, proj);
         ForwardRendererGX2::Instance().EndFrame();
     }

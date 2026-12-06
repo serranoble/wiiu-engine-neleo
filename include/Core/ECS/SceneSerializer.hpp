@@ -19,6 +19,7 @@ struct SceneLoadResult {
     uint32_t propertiesApplied{0};
     uint32_t warningsCount{0};
     bool success{false};
+    bool entityBudgetExceeded{false};
 };
 
 /**
@@ -42,7 +43,10 @@ public:
                                              size_t* outWritten = nullptr) noexcept;
 
     [[nodiscard]] static bool LoadFromText(ECSWorld& world, std::string_view text,
-                                           SceneLoadResult* outResult = nullptr) noexcept;
+                                           SceneLoadResult* outResult = nullptr,
+                                           Entity* outCreatedEntities = nullptr,
+                                           size_t maxCreatedEntities = 0,
+                                           size_t* outCreatedCount = nullptr) noexcept;
 
     [[nodiscard]] static bool LoadFromVFS(ECSWorld& world, std::string_view virtualPath,
                                           SceneLoadResult* outResult = nullptr) noexcept;

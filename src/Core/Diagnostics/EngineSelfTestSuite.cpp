@@ -14,6 +14,10 @@
 #include "Net/NetSocket.hpp"
 #include "Net/NetSelfTest.hpp"
 #include "Scene/ModalStack.hpp"
+#include "Core/Config/CVarRegistry.hpp"
+#include "Framework/Debug/DebugConsole.hpp"
+#include "Framework/Debug/ScreenshotCapture.hpp"
+#include <array>
 #include <cmath>
 #include <memory>
 
@@ -99,6 +103,56 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
                         std::isfinite(m.mem1Percent) && (m.mem1Percent >= 0.0f) && (m.mem1Percent <= 100.0f) &&
                         std::isfinite(m.mem2Percent) && (m.mem2Percent >= 0.0f) && (m.mem2Percent <= 100.0f);
         report.Record("FW", "RESOURCE_MONITOR_FINITE", ok, ok ? "TELEMETRIA FINITA OK" : "FALLO RESOURCE MONITOR");
+    }
+    {
+        // [Fase 4a] DebugConsole + ScreenshotCapture TGA/BGR + Zero-Alloc verification
+        const size_t allocsBefore = MemoryManager::Instance().GetActiveAllocationCount();
+
+        auto& console = DebugConsole::Instance();
+        const bool wasOpen = console.IsOpen();
+        console.SetOpen(false);
+        console.ClearLog();
+        for (int i = 1; i <= 20; ++i) {
+            StackString<32> line{};
+            line.Format("LINE_%02d", i);
+            console.PushLine(line.string_view());
+        }
+        const bool ringOk = (console.GetLogLineCount() == DebugConsole::MAX_HISTORY_LINES) &&
+                            (console.GetLogLine(0) == "LINE_05") &&
+                            (console.GetLogLine(15) == "LINE_20");
+
+        std::array<uint8_t, ScreenshotCapture::TGA_HEADER_BYTES> tgaHdr{};
+        ScreenshotCapture::BuildTgaHeader24(4u, 4u, tgaHdr);
+        const bool hdrOk = (tgaHdr[2] == 2u) &&
+                           (tgaHdr[12] == 4u) && (tgaHdr[13] == 0u) &&
+                           (tgaHdr[14] == 4u) && (tgaHdr[15] == 0u) &&
+                           (tgaHdr[16] == 24u);
+
+        const std::array<uint8_t, 16u * 4u> syntheticRgba = {
+            1u, 2u, 3u, 255u,  4u, 5u, 6u, 255u,  7u, 8u, 9u, 255u,  10u, 11u, 12u, 255u
+        };
+        std::array<uint8_t, 4u * 3u> bgrRow{};
+        ScreenshotCapture::ConvertRgbaRowToBgr24(syntheticRgba.data(), 4u, bgrRow.data());
+        const bool bgrOk = (bgrRow[0] == 3u && bgrRow[1] == 2u && bgrRow[2] == 1u) &&
+                           (bgrRow[3] == 6u && bgrRow[4] == 5u && bgrRow[5] == 4u);
+
+        auto& cvars = CVarRegistry::Instance();
+        if (!cvars.Find("sys.pause")) {
+            cvars.RegisterBool("sys.pause", false, "SelfTest sys.pause");
+        }
+        const bool prevPause = cvars.GetBool("sys.pause", false);
+        cvars.SetBool("sys.pause", false);
+        const bool cmdOk = console.SubmitCommand("sys.pause") && cvars.GetBool("sys.pause", false);
+        cvars.SetBool("sys.pause", prevPause);
+
+        console.ClearLog();
+        console.SetOpen(wasOpen);
+
+        const size_t allocsAfter = MemoryManager::Instance().GetActiveAllocationCount();
+        const bool zeroAllocOk = (allocsBefore == allocsAfter);
+        const bool ok = ringOk && hdrOk && bgrOk && cmdOk && zeroAllocOk;
+        report.Record("FW", "DEBUG_CONSOLE_AND_CAPTURE", ok,
+                      ok ? "CONSOLE/TGA24/ZERO-ALLOC OK" : "FALLO DEBUG CONSOLE/CAPTURE");
     }
 
     return report;

@@ -142,7 +142,8 @@ void InputManager::PollDesktopHardware(bool& outRunning) {
         if (bridge.keysPressed[vk]) kbTrig |= mask;
     };
 
-    if (!bridge.textInputCapture) {
+    const bool suppressGameplayKeys = bridge.textInputCapture || m_debugTextCapture;
+    if (!suppressGameplayKeys) {
         mapKey(VK_RETURN, VirtualButton::A);
         mapKey(VK_SPACE,  VirtualButton::A);
         mapKey('B',       VirtualButton::B);
@@ -158,10 +159,42 @@ void InputManager::PollDesktopHardware(bool& outRunning) {
         mapKey('E',       VirtualButton::ZR);
         mapKey('R',       VirtualButton::StickR);
     }
-    mapKey(VK_UP,     VirtualButton::DPadUp);
-    mapKey(VK_DOWN,   VirtualButton::DPadDown);
-    mapKey(VK_LEFT,   VirtualButton::DPadLeft);
-    mapKey(VK_RIGHT,  VirtualButton::DPadRight);
+    if (!suppressGameplayKeys) {
+        mapKey(VK_UP,     VirtualButton::DPadUp);
+        mapKey(VK_DOWN,   VirtualButton::DPadDown);
+        mapKey(VK_LEFT,   VirtualButton::DPadLeft);
+        mapKey(VK_RIGHT,  VirtualButton::DPadRight);
+    }
+
+    // Atajos globales de depuracion (Fase 4a: º / ~ para Consola, F12 para Captura TGA)
+    if (bridge.keysPressed[VK_OEM_5] || bridge.keysPressed[VK_OEM_3]) {
+        m_consoleToggleRequested = true;
+    }
+    if (bridge.keysPressed[VK_F12]) {
+        m_screenshotRequested = true;
+    }
+
+    if (m_debugTextCapture && !bridge.textInputCapture) {
+        m_debugTextInput.enterPressed = bridge.keysPressed[VK_RETURN];
+        m_debugTextInput.backspacePressed = bridge.keysPressed[VK_BACK];
+        m_debugTextInput.escapePressed = bridge.keysPressed[VK_ESCAPE];
+        m_debugTextInput.upPressed = bridge.keysPressed[VK_UP];
+        m_debugTextInput.downPressed = bridge.keysPressed[VK_DOWN];
+
+        const uint8_t count = std::min<uint8_t>(
+            bridge.typedCharCount,
+            static_cast<uint8_t>(DebugTextInputState::MAX_CHARS));
+        for (uint8_t i = 0u; i < count; ++i) {
+            const char ch = bridge.typedChars[i];
+            if (ch == '`' || ch == '~') {
+                continue;
+            }
+            if (ch >= 0x20 && ch <= 0x7E &&
+                m_debugTextInput.charCount < DebugTextInputState::MAX_CHARS) {
+                m_debugTextInput.chars[m_debugTextInput.charCount++] = ch;
+            }
+        }
+    }
 
     if (bridge.keysPressed[VK_HOME]) {
         m_exitRequested.store(true, std::memory_order_release);
@@ -173,8 +206,8 @@ void InputManager::PollDesktopHardware(bool& outRunning) {
 
     pad0.buttonsHold |= kbHold;
 
-    // Sticks desde teclado (omitidos durante textInputCapture para no interferir con WASD/IJKL en WM_CHAR)
-    if (!bridge.textInputCapture) {
+    // Sticks desde teclado (omitidos durante textInputCapture / consola para no interferir con WASD/IJKL)
+    if (!suppressGameplayKeys) {
         float kLeftX = 0.0f, kLeftY = 0.0f;
         if (bridge.keysDown['D']) kLeftX += 1.0f;
         if (bridge.keysDown['A']) kLeftX -= 1.0f;

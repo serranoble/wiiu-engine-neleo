@@ -34,17 +34,38 @@ uniform sampler2D uSkybox;
 #if USE_SHADOWS
 uniform sampler2D uShadowMap;
 #if USE_MULTILIGHT
-uniform vec4 uPsData[18];
+uniform vec4 uPsData[25];
 #define SHADOW_DATA_IDX 17
+#define SH_DATA_IDX 18
 #else
-uniform vec4 uPsData[7];
+uniform vec4 uPsData[14];
 #define SHADOW_DATA_IDX 6
+#define SH_DATA_IDX 7
 #endif
 #elif USE_MULTILIGHT
-uniform vec4 uPsData[17];
+uniform vec4 uPsData[24];
+#define SH_DATA_IDX 17
 #else
-uniform vec4 uPsData[6];
+uniform vec4 uPsData[13];
+#define SH_DATA_IDX 6
 #endif
+
+vec3 EvalSHIrradianceL2(vec3 N) {
+    vec4 n1 = vec4(N, 1.0);
+    vec4 vB = N.xyzz * N.yzzx;
+    vec3 x1 = vec3(
+        dot(uPsData[SH_DATA_IDX + 0], n1),
+        dot(uPsData[SH_DATA_IDX + 1], n1),
+        dot(uPsData[SH_DATA_IDX + 2], n1)
+    );
+    vec3 x2 = vec3(
+        dot(uPsData[SH_DATA_IDX + 3], vB),
+        dot(uPsData[SH_DATA_IDX + 4], vB),
+        dot(uPsData[SH_DATA_IDX + 5], vB)
+    );
+    float vC = N.x * N.x - N.y * N.y;
+    return max(x1 + x2 + uPsData[SH_DATA_IDX + 6].rgb * vC, vec3(0.0));
+}
 
 const float PI = 3.14159265359;
 
@@ -219,7 +240,10 @@ void main() {
     float metallic = clamp(uPsData[5].y, 0.0, 1.0);
     float iblStrength = uPsData[4].x;
     float ambScale = max(uPsData[4].w, 0.08);
-    vec3 hemiColor = mix(vec3(0.52, 0.56, 0.64), vec3(0.95, 0.98, 1.05), N.y * 0.5 + 0.5);
+    vec3 baseHemi = mix(vec3(0.52, 0.56, 0.64), vec3(0.95, 0.98, 1.05), N.y * 0.5 + 0.5);
+    float shW = clamp(uPsData[SH_DATA_IDX + 6].w, 0.0, 1.0);
+    vec3 shIrr = (shW > 0.001) ? EvalSHIrradianceL2(N) : vec3(0.0);
+    vec3 hemiColor = (shW > 0.001) ? mix(baseHemi, shIrr, shW) : baseHemi;
 
 #if USE_MULTILIGHT
     int numPoints = int(uPsData[5].z + 0.5);
@@ -342,7 +366,10 @@ void main() {
         vec3 R = reflect(-V, N);
         vec3 envSpecS = clamp(SampleCubeAtlas(R), 0.0, 1.0);
         vec3 envSpec = envSpecS * envSpecS;
-        vec3 envIrr  = hemiColor * hemiColor * 0.65;
+        vec3 envIrr  = baseHemi * baseHemi * 0.65;
+        if (shW > 0.001) {
+            envIrr = mix(envIrr, shIrr, shW);
+        }
         vec3 F_ibl = FresnelSchlick(NdotV, F0);
         vec3 kD_ibl = (vec3(1.0) - F_ibl) * (1.0 - metallic);
         vec3 specBlur = mix(envSpec, envIrr, a);

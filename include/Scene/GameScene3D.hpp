@@ -6,6 +6,7 @@
 #include "Core/ResourceHandle.hpp"
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Systems/OrbitCameraSystem.hpp"
+#include "Framework/Debug/DebugFreeCamera.hpp"
 #include "Graphics/ForwardRendererGX2.hpp"
 #include "Graphics/Texture/TextureLoaderGX2.hpp"
 #include "Graphics/DebugDraw3D.hpp"
@@ -223,7 +224,12 @@ public:
     /**
      * @brief Retorna la matriz de vista actual derivada de la cámara orbital.
      */
-    [[nodiscard]] Matrix4x4 GetViewMatrix() const noexcept { return m_orbitCamera.GetViewMatrix(); }
+    [[nodiscard]] Matrix4x4 GetViewMatrix() const noexcept {
+        if (DebugFreeCamera::Instance().IsActive()) {
+            return DebugFreeCamera::Instance().GetViewMatrix();
+        }
+        return m_orbitCamera.GetViewMatrix();
+    }
 
     /**
      * @brief Retorna la matriz de proyección en perspectiva actual.
