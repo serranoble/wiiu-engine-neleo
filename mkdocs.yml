@@ -56,6 +56,7 @@ markdown_extensions:
       permalink: true
 
 exclude_docs: |
+  doxygen/**
   CURRENT_STATE.md
   ENGINE_EVOLUTION_AND_COOKER_ROADMAP.md
   ENGINE_VALIDATION_PLAN.md
