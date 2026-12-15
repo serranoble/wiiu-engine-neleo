@@ -18,25 +18,26 @@
 
 namespace Neleo {
 
-// Estructura de retrocompatibilidad
+/** @brief Estado de un stick analógico normalizado en `[-1, 1]`. */
 struct StickState {
-    float x{0.0f};
-    float y{0.0f};
+    float x{0.0f}; ///< Eje horizontal.
+    float y{0.0f}; ///< Eje vertical.
 };
 
 /**
  * @brief Búfer Zero-Alloc de entrada de texto y teclas de control para la Consola In-Game.
  */
 struct DebugTextInputState {
-    static constexpr size_t MAX_CHARS = 16u;
-    std::array<char, MAX_CHARS> chars{};
-    uint8_t charCount{0u};
-    bool enterPressed{false};
-    bool backspacePressed{false};
-    bool escapePressed{false};
-    bool upPressed{false};
-    bool downPressed{false};
+    static constexpr size_t MAX_CHARS = 16u; ///< Máximo de caracteres capturados por fotograma.
+    std::array<char, MAX_CHARS> chars{}; ///< Caracteres ASCII capturados.
+    uint8_t charCount{0u}; ///< Número de caracteres válidos en `chars`.
+    bool enterPressed{false}; ///< Tecla Enter pulsada.
+    bool backspacePressed{false}; ///< Tecla Backspace pulsada.
+    bool escapePressed{false}; ///< Tecla Escape pulsada.
+    bool upPressed{false}; ///< Flecha arriba pulsada.
+    bool downPressed{false}; ///< Flecha abajo pulsada.
 
+    /** @brief Reinicia el estado de entrada de texto para el siguiente fotograma. */
     void Reset() noexcept {
         charCount = 0u;
         enterPressed = false;
@@ -64,8 +65,9 @@ struct DebugTextInputState {
  */
 class InputManager {
 public:
-    static constexpr size_t MAX_PLAYERS = 4;
+    static constexpr size_t MAX_PLAYERS = 4; ///< Máximo de jugadores locales soportados.
 
+    /** @brief Devuelve la instancia singleton del gestor de entrada. */
     static InputManager& Instance() {
         static InputManager instance;
         return instance;
@@ -76,12 +78,18 @@ public:
     InputManager(InputManager&&) = delete;
     InputManager& operator=(InputManager&&) = delete;
 
+    /** @brief Inicializa los subsistemas de entrada de plataforma (VPAD/WPAD o Win32/XInput). */
     void Init();
+
+    /**
+     * @brief Sondea los dispositivos HID y actualiza el estado de los gamepads virtuales.
+     * @param outRunning Se establece en `false` si el sistema solicita cerrar la aplicación.
+     * @param dt Delta time en segundos.
+     */
     void Update(bool& outRunning, float dt = 0.016f);
 
-    // =========================================================================
-    // API MODERNA (HAL & VIRTUAL GAMEPAD - JASON GREGORY CAP. 8.5)
-    // =========================================================================
+    /** @name API Moderna (HAL, VirtualGamepad y Contextos)
+     *  @{ */
     [[nodiscard]] const VirtualGamepad& GetGamepad(size_t player = 0) const noexcept {
         return (player < MAX_PLAYERS) ? m_gamepads[player] : m_gamepads[0];
     }
@@ -104,9 +112,6 @@ public:
         return ActionMap::WasActionTriggered(GetGamepad(player), action);
     }
 
-    // =========================================================================
-    // [OPT-400] ENRUTAMIENTO JERARQUICO POR CONTEXTO DE ENTRADA
-    // =========================================================================
     [[nodiscard]] InputContextStack& GetContextStack() noexcept { return m_contextStack; }
     [[nodiscard]] const InputContextStack& GetContextStack() const noexcept { return m_contextStack; }
 
@@ -121,10 +126,10 @@ public:
     [[nodiscard]] bool WasActionTriggeredInContext(InputContext ctx, InputAction action, size_t player = 0) const noexcept {
         return m_contextStack.IsActionAllowed(ctx, action) && WasActionTriggered(action, player);
     }
+    /** @} */
 
-    // =========================================================================
-    // [OPT-401] GUARDIA DE DESCONEXION HID Y AUTO-PAUSA
-    // =========================================================================
+    /** @name Guardia de desconexión HID y callbacks
+     *  @{ */
     using DisconnectCallback = void (*)(size_t playerIndex, void* userData);
 
     void SetAutoPauseOnDisconnect(bool enabled) noexcept { m_autoPauseOnDisconnect = enabled; }
@@ -141,10 +146,10 @@ public:
         m_actionSoundCallback = cb;
         m_actionSoundUserData = userData;
     }
+    /** @} */
 
-    // =========================================================================
-    // MÉTODOS DE RETROCOMPATIBILIDAD (100% PRESERVADOS)
-    // =========================================================================
+    /** @name Consultas de retrocompatibilidad y utilidades de depuración
+     *  @{ */
     [[nodiscard]] bool WasActionTriggeredThisFrame() const noexcept { return m_actionTriggeredThisFrame; }
     void TriggerAction(std::string_view sourceName);
 
@@ -191,6 +196,7 @@ public:
         m_screenshotRequested = false;
         m_debugTextInput.Reset();
     }
+    /** @} */
 
 private:
     InputManager() = default;

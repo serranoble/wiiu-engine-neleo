@@ -25,7 +25,9 @@
 namespace Neleo {
 
 /**
- * @brief [Fase 2 - Jason Gregory Cap. 1.4 / 3.2] Hash FNV-1a de 32 bits en tiempo de compilación.
+ * @brief Hash FNV-1a de 32 bits en tiempo de compilación para nombres de tipos/propiedades.
+ * @param s Nombre a hashear.
+ * @return Hash FNV-1a de 32 bits.
  */
 [[nodiscard]] constexpr uint32_t HashTypeName(std::string_view s) noexcept {
     uint32_t h = 2166136261u;
@@ -40,25 +42,26 @@ namespace Neleo {
  * @brief Tipos de propiedad soportados por el sistema de reflexión estática sin RTTI ni heap.
  */
 enum class PropertyType : uint8_t {
-    Bool = 0,
-    Int32,
-    UInt8,
-    UInt16,
-    UInt32,
-    Float,
-    Vec3,
-    Quat,
-    Color
+    Bool = 0, ///< Booleano (`bool`).
+    Int32,    ///< Entero con signo de 32 bits.
+    UInt8,    ///< Entero sin signo de 8 bits.
+    UInt16,   ///< Entero sin signo de 16 bits.
+    UInt32,   ///< Entero sin signo de 32 bits.
+    Float,    ///< Flotante de precisión simple.
+    Vec3,     ///< Vector 3D (`Point3D`).
+    Quat,     ///< Cuaternión (`Quaternion`).
+    Color     ///< Color RGBA (`ColorRGBA`).
 };
 
 /**
- * @brief Mapeo en tiempo de compilación de tipos C++20 a PropertyType.
+ * @brief Mapeo en tiempo de compilación de tipos C++20 a `PropertyType`.
  */
 template <typename T>
 struct PropertyTypeTraits {
-    static constexpr bool isSupported = false;
+    static constexpr bool isSupported = false; ///< Indica si el tipo `T` está soportado.
 };
 
+/// @cond INTERNAL
 template <> struct PropertyTypeTraits<bool>       { static constexpr bool isSupported = true; static constexpr PropertyType type = PropertyType::Bool; };
 template <> struct PropertyTypeTraits<int32_t>    { static constexpr bool isSupported = true; static constexpr PropertyType type = PropertyType::Int32; };
 template <> struct PropertyTypeTraits<uint8_t>    { static constexpr bool isSupported = true; static constexpr PropertyType type = PropertyType::UInt8; };
@@ -68,7 +71,9 @@ template <> struct PropertyTypeTraits<float>      { static constexpr bool isSupp
 template <> struct PropertyTypeTraits<Point3D>    { static constexpr bool isSupported = true; static constexpr PropertyType type = PropertyType::Vec3; };
 template <> struct PropertyTypeTraits<Quaternion> { static constexpr bool isSupported = true; static constexpr PropertyType type = PropertyType::Quat; };
 template <> struct PropertyTypeTraits<ColorRGBA>  { static constexpr bool isSupported = true; static constexpr PropertyType type = PropertyType::Color; };
+/// @endcond
 
+/** @brief Devuelve el `PropertyType` correspondiente al tipo C++ `T`. */
 template <typename T>
 [[nodiscard]] constexpr PropertyType PropertyTypeOf() noexcept {
     static_assert(PropertyTypeTraits<T>::isSupported, "Tipo no soportado por ComponentReflection");
@@ -79,15 +84,15 @@ template <typename T>
  * @brief Descriptor inmutable de un campo perteneciente a un componente ECS.
  */
 struct PropertyDescriptor {
-    std::string_view name{};
-    uint32_t nameHash{0};
-    PropertyType type{PropertyType::Float};
-    size_t offset{0};
-    size_t size{0};
-    float minValue{-1.0e9f};
-    float maxValue{1.0e9f};
-    bool hasRange{false};
-    bool isSerializable{true};
+    std::string_view name{}; ///< Nombre de la propiedad.
+    uint32_t nameHash{0}; ///< Hash FNV-1a de `name`.
+    PropertyType type{PropertyType::Float}; ///< Tipo de dato de la propiedad.
+    size_t offset{0}; ///< Desplazamiento en bytes dentro del struct.
+    size_t size{0}; ///< Tamaño en bytes del campo.
+    float minValue{-1.0e9f}; ///< Valor mínimo permitido si `hasRange` es `true`.
+    float maxValue{1.0e9f}; ///< Valor máximo permitido si `hasRange` es `true`.
+    bool hasRange{false}; ///< Indica si el campo tiene rango acotado.
+    bool isSerializable{true}; ///< Indica si se incluye en serialización.
 };
 
 [[nodiscard]] constexpr PropertyDescriptor MakeProp(

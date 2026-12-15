@@ -26,20 +26,20 @@ namespace Neleo {
  * portabilidad bit a bit entre Nintendo Wii U (PowerPC Big-Endian) y PC Windows x64.
  */
 struct alignas(16) WorldChunkHeader {
-    uint8_t magic[4]{'W', 'C', 'H', 'K'};
-    uint32_t version{1u};
-    int32_t cellX{0};
-    int32_t cellZ{0};
-    uint32_t flags{0u};
-    uint32_t payloadOffset{256u};
-    uint32_t payloadSize{0u};
-    uint32_t payloadCrc32{0u};
-    float worldOriginX{0.0f};
-    float worldOriginY{0.0f};
-    float worldOriginZ{0.0f};
-    float cellSize{64.0f};
-    uint32_t entityHintCount{0u};
-    uint8_t reserved[204]{};
+    uint8_t magic[4]{'W', 'C', 'H', 'K'}; ///< Firma mágica `"WCHK"`.
+    uint32_t version{1u}; ///< Versión del formato `.wchunk`.
+    int32_t cellX{0}; ///< Coordenada X de la celda.
+    int32_t cellZ{0}; ///< Coordenada Z de la celda.
+    uint32_t flags{0u}; ///< Banderas de formato (`WCHUNK_FLAG_*`).
+    uint32_t payloadOffset{256u}; ///< Desplazamiento del payload en bytes.
+    uint32_t payloadSize{0u}; ///< Tamaño del payload en bytes.
+    uint32_t payloadCrc32{0u}; ///< Checksum CRC-32 del payload.
+    float worldOriginX{0.0f}; ///< Origen X en espacio de mundo.
+    float worldOriginY{0.0f}; ///< Origen Y en espacio de mundo.
+    float worldOriginZ{0.0f}; ///< Origen Z en espacio de mundo.
+    float cellSize{64.0f}; ///< Tamaño de la celda en metros.
+    uint32_t entityHintCount{0u}; ///< Número estimado de entidades en la celda.
+    uint8_t reserved[204]{}; ///< Relleno reservado para alinear a 256 bytes.
 };
 
 static_assert(sizeof(WorldChunkHeader) == 256, "WorldChunkHeader must be 256 bytes");
@@ -48,9 +48,10 @@ static_assert(sizeof(WorldChunkHeader) == 256, "WorldChunkHeader must be 256 byt
  * @brief Coordenada entera (X, Z) de una celda espacial en la grilla del mundo.
  */
 struct WorldChunkCoord {
-    int32_t x{0};
-    int32_t z{0};
+    int32_t x{0}; ///< Índice de celda en el eje X.
+    int32_t z{0}; ///< Índice de celda en el eje Z.
 
+    /** @brief Operador de igualdad por defecto. */
     [[nodiscard]] bool operator==(const WorldChunkCoord&) const noexcept = default;
 };
 
@@ -58,38 +59,38 @@ struct WorldChunkCoord {
  * @brief Ciclo de vida de streaming para una celda de mundo.
  */
 enum class WorldChunkState : uint8_t {
-    Unloaded = 0,
-    Loading,
-    Loaded,
-    Failed
+    Unloaded = 0, ///< Celda descargada.
+    Loading,      ///< Lectura asíncrona VFS en curso.
+    Loaded,       ///< Celda montada en el `ECSWorld`.
+    Failed        ///< Error de lectura o CRC-32.
 };
 
 /**
- * @brief Configuracion de radios, presupuesto por cuadro y patron de rutas para WorldChunkManager.
+ * @brief Configuración de radios, presupuesto por cuadro y patrón de rutas para `WorldChunkManager`.
  */
 struct WorldChunkConfig {
-    float cellSize{64.0f};
-    int32_t loadRadius{1};
-    int32_t unloadRadius{2};
-    uint32_t maxConcurrentLoads{4};
-    uint32_t maxMountsPerFrame{1};
-    bool autoResolvePattern{false};
-    StackString<128> pathPattern{"content:/chunks/chunk_%d_%d.wchunk"};
+    float cellSize{64.0f}; ///< Tamaño de cada celda en metros.
+    int32_t loadRadius{1}; ///< Radio de carga en celdas alrededor del foco.
+    int32_t unloadRadius{2}; ///< Radio de descarga (histéresis >= `loadRadius`).
+    uint32_t maxConcurrentLoads{4}; ///< Máximo de lecturas VFS simultáneas.
+    uint32_t maxMountsPerFrame{1}; ///< Máximo de celdas montadas por fotograma.
+    bool autoResolvePattern{false}; ///< Resuelve rutas automáticamente usando `pathPattern`.
+    StackString<128> pathPattern{"content:/chunks/chunk_%d_%d.wchunk"}; ///< Patrón de ruta virtual.
 };
 
 /**
- * @brief Telemetria Zero-Alloc del estado actual de streaming de celdas.
+ * @brief Telemetría Zero-Alloc del estado actual de streaming de celdas.
  */
 struct WorldChunkStats {
-    uint32_t registeredChunkCount{0};
-    uint32_t loadedChunkCount{0};
-    uint32_t loadingChunkCount{0};
-    uint32_t failedChunkCount{0};
-    uint32_t loadedEntityCount{0};
-    uint32_t totalMounts{0};
-    uint32_t totalUnloads{0};
-    uint32_t totalErrors{0};
-    WorldChunkCoord focusCell{0, 0};
+    uint32_t registeredChunkCount{0}; ///< Total de celdas registradas.
+    uint32_t loadedChunkCount{0}; ///< Celdas actualmente montadas.
+    uint32_t loadingChunkCount{0}; ///< Celdas con lectura asíncrona en curso.
+    uint32_t failedChunkCount{0}; ///< Celdas en estado de error.
+    uint32_t loadedEntityCount{0}; ///< Entidades activas pertenecientes a celdas.
+    uint32_t totalMounts{0}; ///< Acumulado de montajes realizados.
+    uint32_t totalUnloads{0}; ///< Acumulado de descargas realizadas.
+    uint32_t totalErrors{0}; ///< Acumulado de errores detectados.
+    WorldChunkCoord focusCell{0, 0}; ///< Celda actual bajo la posición de foco.
 };
 
 /**
@@ -122,20 +123,31 @@ public:
     WorldChunkManager(WorldChunkManager&&) = delete;
     WorldChunkManager& operator=(WorldChunkManager&&) = delete;
 
+    /** @brief Configura los radios de carga/descarga, presupuestos y patrón de rutas. */
     void Configure(const WorldChunkConfig& config) noexcept;
+    /** @brief Registra una celda con su ruta virtual asociada. */
     [[nodiscard]] bool RegisterChunk(WorldChunkCoord coord, std::string_view virtualPath) noexcept;
+    /** @brief Descarga todas las celdas y limpia el registro completo. */
     void ClearRegistry(ECSWorld& world) noexcept;
 
+    /** @brief Actualiza el streaming de celdas según la posición de foco en mundo. */
     void Update(ECSWorld& world, const Point3D& focusWorldPos) noexcept;
+    /** @brief Descarga todas las celdas montadas en `world`. */
     void UnloadAll(ECSWorld& world) noexcept;
 
+    /** @brief Convierte una posición en mundo a coordenada entera de celda. */
     [[nodiscard]] WorldChunkCoord WorldToCell(const Point3D& worldPos) const noexcept;
+    /** @brief Consulta el estado actual de una celda. */
     [[nodiscard]] WorldChunkState GetChunkState(WorldChunkCoord coord) const noexcept;
+    /** @brief Devuelve la telemetría actual de streaming. */
     [[nodiscard]] WorldChunkStats GetStats() const noexcept;
 
+    /** @brief Calcula el checksum CRC-32 de un búfer en memoria. */
     [[nodiscard]] static uint32_t ComputeCRC32(const uint8_t* data, size_t size) noexcept;
+    /** @brief Calcula el tamaño total empaquetado (cabecera 256 B + payload). */
     [[nodiscard]] static size_t ComputePackedSize(size_t payloadSize) noexcept;
 
+    /** @brief Empaqueta texto `.wscene` en un búfer `.wchunk` alineado con CRC-32. */
     [[nodiscard]] static bool PackSceneTextToChunkBuffer(WorldChunkCoord coord,
                                                          float cellSize,
                                                          std::string_view wsceneText,
@@ -143,15 +155,18 @@ public:
                                                          size_t outCapacity,
                                                          size_t* outWritten = nullptr) noexcept;
 
+    /** @brief Parsea y valida la cabecera de 256 bytes de un búfer `.wchunk`. */
     [[nodiscard]] static bool ParseChunkHeader(const uint8_t* data,
                                                size_t size,
                                                WorldChunkHeader& outHeader) noexcept;
 
+    /** @brief Verifica la cabecera y el CRC-32 de un búfer `.wchunk` y extrae el payload. */
     [[nodiscard]] static bool VerifyChunkBuffer(const uint8_t* data,
                                                 size_t size,
                                                 WorldChunkHeader& outHeader,
                                                 std::string_view& outPayloadText) noexcept;
 
+    /** @brief Serializa y guarda una celda `.wchunk` a través del VFS. */
     [[nodiscard]] static bool SaveChunkToVFS(std::string_view saveRelativePath,
                                              WorldChunkCoord coord,
                                              float cellSize,

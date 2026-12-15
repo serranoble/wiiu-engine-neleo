@@ -3,7 +3,7 @@
 /**
  * @file GLFunctions.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de GLFunctions.
+ * @brief Tipos, constantes y tabla de punteros de función OpenGL 3.3 Core sin dependencias externas.
  */
 
 #include <cstddef>
@@ -11,7 +11,10 @@
 
 namespace Neleo::Graphics::GL {
 
-// Tipos básicos compatibles con OpenGL 3.3 Core (sin depender de <GL/gl.h> ni loaders externos)
+/// @cond INTERNAL
+/** @name Tipos básicos compatibles con OpenGL 3.3 Core
+ *  @brief Alias portables que evitan incluir `<GL/gl.h>` en cabeceras públicas.
+ *  @{ */
 using GLboolean = unsigned char;
 using GLchar = char;
 using GLbyte = signed char;
@@ -26,7 +29,11 @@ using GLbitfield = unsigned int;
 using GLfloat = float;
 using GLintptr = std::ptrdiff_t;
 using GLsizeiptr = std::ptrdiff_t;
+/** @} */
 
+/** @name Constantes OpenGL 3.3 Core
+ *  @brief Valores enumerados de estado, formatos, texturas, FBOs y queries.
+ *  @{ */
 inline constexpr GLboolean GL_FALSE_VAL = 0u;
 inline constexpr GLboolean GL_TRUE_VAL  = 1u;
 inline constexpr GLenum GL_NONE_VAL     = 0u;
@@ -113,6 +120,8 @@ inline constexpr GLenum GL_FRAMEBUFFER_VAL              = 0x8D40u;
 inline constexpr GLenum GL_RENDERBUFFER_VAL             = 0x8D41u;
 inline constexpr GLenum GL_RED_INTEGER_VAL              = 0x8D94u;
 inline constexpr GLenum GL_TIMESTAMP_VAL                = 0x8E28u;
+/** @} */
+/// @endcond
 
 #if defined(_WIN32)
 #define WIIU_GL_APIENTRY __stdcall
@@ -120,8 +129,14 @@ inline constexpr GLenum GL_TIMESTAMP_VAL                = 0x8E28u;
 #define WIIU_GL_APIENTRY
 #endif
 
-// Funciones GL 1.1 presentes en opengl32.dll + extensiones GL 3.3 Core cargadas en tiempo de ejecución
+/**
+ * @brief Tabla de punteros de función OpenGL 1.1 y extensiones OpenGL 3.3 Core cargadas en tiempo de ejecución.
+ */
 struct Functions {
+    /// @cond INTERNAL
+    /** @name Punteros de estado, dibujo, shaders, VAO/VBO, uniformes, texturas, FBO y queries
+     *  @brief Punteros cargados por `LoadFunctions()` desde `opengl32.dll` y `wglGetProcAddress`.
+     *  @{ */
     void (WIIU_GL_APIENTRY* Viewport)(GLint x, GLint y, GLsizei width, GLsizei height){nullptr};
     void (WIIU_GL_APIENTRY* Scissor)(GLint x, GLint y, GLsizei width, GLsizei height){nullptr};
     void (WIIU_GL_APIENTRY* ClearColor)(GLfloat r, GLfloat g, GLfloat b, GLfloat a){nullptr};
@@ -217,11 +232,31 @@ struct Functions {
     void (WIIU_GL_APIENTRY* QueryCounter)(GLuint id, GLenum target){nullptr};
     void (WIIU_GL_APIENTRY* GetQueryObjectuiv)(GLuint id, GLenum pname, GLuint* params){nullptr};
     void (WIIU_GL_APIENTRY* GetQueryObjectui64v)(GLuint id, GLenum pname, uint64_t* params){nullptr};
+    /** @} */
+    /// @endcond
 };
 
+/**
+ * @brief Devuelve la tabla global de punteros de función OpenGL 3.3 Core.
+ * @return Referencia constante a la estructura `Functions`.
+ */
 [[nodiscard]] const Functions& GetFunctions() noexcept;
+
+/**
+ * @brief Indica si las funciones OpenGL 3.3 Core ya fueron cargadas.
+ * @return `true` si `LoadFunctions()` se completó con éxito.
+ */
 [[nodiscard]] bool IsLoaded() noexcept;
+
+/**
+ * @brief Carga los punteros de función OpenGL 3.3 Core usando el contexto WGL activo.
+ * @return `true` si todas las funciones requeridas quedaron resueltas.
+ */
 bool LoadFunctions() noexcept;
+
+/**
+ * @brief Reinicia la tabla de punteros de función OpenGL al destruir el contexto.
+ */
 void ResetFunctions() noexcept;
 
 } // namespace Neleo::Graphics::GL

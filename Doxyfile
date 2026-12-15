@@ -43,6 +43,7 @@ SEARCHENGINE           = YES
 ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES
 PREDEFINED             = __cplusplus=202002L
+DISTRIBUTE_GROUP_DOC   = YES
 
 HAVE_DOT               = NO
 DOT_IMAGE_FORMAT       = svg

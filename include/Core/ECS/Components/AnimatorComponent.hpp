@@ -18,15 +18,23 @@ namespace Neleo {
  * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.7).
  */
 struct BlendSpace1D {
-    static constexpr uint32_t MAX_SAMPLES = 3u;
+    static constexpr uint32_t MAX_SAMPLES = 3u; ///< Número máximo de clips en el espacio 1D.
 
-    const AnimationClip* clips[MAX_SAMPLES]{nullptr, nullptr, nullptr};
-    float thresholds[MAX_SAMPLES]{0.0f, 0.5f, 1.0f};
-    float parameter{0.0f};
-    float normalizedPhase{0.0f};
-    bool enabled{false};
-    bool syncPhase{true};
+    const AnimationClip* clips[MAX_SAMPLES]{nullptr, nullptr, nullptr}; ///< Clips (bajo, medio, alto).
+    float thresholds[MAX_SAMPLES]{0.0f, 0.5f, 1.0f}; ///< Umbrales normalizados [0, 1].
+    float parameter{0.0f}; ///< Parámetro de mezcla actual en [0, 1].
+    float normalizedPhase{0.0f}; ///< Fase normalizada sincronizada.
+    bool enabled{false}; ///< Indica si el BlendSpace1D está activo.
+    bool syncPhase{true}; ///< Indica si se sincroniza la fase entre clips.
 
+    /**
+     * @brief Configura hasta 3 clips ordenados en el espacio 1D.
+     * @param lowClip Clip base (u = 0).
+     * @param midClip Clip intermedio (opcional).
+     * @param highClip Clip superior (u = 1, opcional).
+     * @param midThreshold Umbral normalizado para `midClip`.
+     * @param enablePhaseSync Activa la sincronización de fase.
+     */
     void Configure(const AnimationClip* lowClip,
                    const AnimationClip* midClip,
                    const AnimationClip* highClip,
@@ -43,12 +51,14 @@ struct BlendSpace1D {
         enabled = (lowClip != nullptr);
     }
 
+    /** @brief Establece el parámetro de mezcla normalizado `u` en `[0, 1]`. */
     void SetParameter(float u) noexcept {
         if (std::isfinite(u)) {
             parameter = std::clamp(u, 0.0f, 1.0f);
         }
     }
 
+    /** @brief Reinicia el BlendSpace1D y desactiva sus clips. */
     void Clear() noexcept {
         clips[0] = nullptr;
         clips[1] = nullptr;
@@ -62,10 +72,17 @@ struct BlendSpace1D {
         syncPhase = true;
     }
 
+    /** @brief Indica si el BlendSpace1D está habilitado y tiene al menos un clip válido. */
     [[nodiscard]] bool IsActive() const noexcept {
         return enabled && (clips[0] != nullptr);
     }
 
+    /**
+     * @brief Resuelve el par de clips activos y el factor de interpolación `outAlpha`.
+     * @param outIdxA Índice del primer clip.
+     * @param outIdxB Índice del segundo clip.
+     * @param outAlpha Factor de interpolación en `[0, 1]`.
+     */
     void ResolveSegment(uint32_t& outIdxA, uint32_t& outIdxB, float& outAlpha) const noexcept {
         outIdxA = 0u;
         outIdxB = 0u;

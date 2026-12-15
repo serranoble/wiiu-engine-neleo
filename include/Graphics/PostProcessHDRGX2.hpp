@@ -24,50 +24,52 @@
 
 namespace Neleo::Graphics {
 
+/** @brief Operador de Tone Mapping HDR a LDR. */
 enum class ToneMapOperator : uint8_t {
-    NoneClamp = 0u,
-    Reinhard  = 1u,
-    ACES      = 2u
+    NoneClamp = 0u, ///< Sin tone mapping (clamp directo).
+    Reinhard  = 1u, ///< Operador clásico de Reinhard.
+    ACES      = 2u  ///< Curva fílmica ACES.
 };
 
+/** @brief Parámetros configurables del pipeline de post-procesado HDR, SSAO y efectos cinemáticos. */
 struct PostProcessHDRSettings {
-    ToneMapOperator toneMap{ToneMapOperator::ACES};
-    float exposure{1.05f};
-    float bloomThreshold{1.05f};
-    float bloomIntensity{0.85f};
-    float vignetteStrength{0.35f};
-    bool bloomEnabled{true};
-    bool gammaEnabled{true};
-    bool fxaaEnabled{false};
-    bool lutEnabled{false};
-    float lutStrength{0.0f};
-    ColorLUTPreset lutPreset{ColorLUTPreset::Neutral};
-    bool ssaoEnabled{false};
-    bool ssaoDebugView{false};
-    float ssaoIntensity{1.0f};
-    float ssaoRadius{0.55f};
-    bool karisBloom{true};
-    bool dofEnabled{false};
-    float dofFocusDist{8.0f};
-    float dofFocusRange{6.0f};
-    float dofMaxBlur{1.5f};
-    bool motionBlurEnabled{false};
-    float motionBlurStrength{0.65f};
-    Matrix4x4 invViewProj{};
-    Matrix4x4 prevViewProj{};
-    bool hasPrevViewProj{false};
-    bool godRaysEnabled{false};
-    float sunScreenX{0.5f};
-    float sunScreenY{0.35f};
-    float godRaysDensity{0.85f};
-    float godRaysIntensity{0.55f};
-    bool sunInFront{true};
-    bool sobelOutlineEnabled{false};
-    float sobelStrength{0.85f};
-    float sobelDepthThreshold{0.18f};
-    float cameraNear{0.20f};
-    float cameraFar{120.0f};
-    float cameraFovYRad{1.04719755f};
+    ToneMapOperator toneMap{ToneMapOperator::ACES}; ///< Operador de tone mapping activo.
+    float exposure{1.05f}; ///< Exposición HDR.
+    float bloomThreshold{1.05f}; ///< Umbral de luminancia para bloom.
+    float bloomIntensity{0.85f}; ///< Intensidad del bloom compuesto.
+    float vignetteStrength{0.35f}; ///< Intensidad de viñeta en bordes.
+    bool bloomEnabled{true}; ///< Habilita el pase de bloom Dual-Kawase.
+    bool gammaEnabled{true}; ///< Habilita corrección gamma sRGB.
+    bool fxaaEnabled{false}; ///< Habilita antialiasing FXAA 3.11.
+    bool lutEnabled{false}; ///< Habilita Color Grading mediante LUT 3D.
+    float lutStrength{0.0f}; ///< Mezcla de la LUT 3D [0, 1].
+    ColorLUTPreset lutPreset{ColorLUTPreset::Neutral}; ///< Preset de LUT 3D seleccionado.
+    bool ssaoEnabled{false}; ///< Habilita oclusión ambiental SSAO.
+    bool ssaoDebugView{false}; ///< Muestra el buffer SSAO sin componer.
+    float ssaoIntensity{1.0f}; ///< Intensidad de SSAO.
+    float ssaoRadius{0.55f}; ///< Radio de muestreo SSAO en metros.
+    bool karisBloom{true}; ///< Aplica filtro anti-firefly de Karis en el primer downsample.
+    bool dofEnabled{false}; ///< Habilita Depth of Field.
+    float dofFocusDist{8.0f}; ///< Distancia focal en metros.
+    float dofFocusRange{6.0f}; ///< Rango de nitidez alrededor del foco.
+    float dofMaxBlur{1.5f}; ///< Desenfoque máximo de DoF.
+    bool motionBlurEnabled{false}; ///< Habilita Camera Motion Blur.
+    float motionBlurStrength{0.65f}; ///< Intensidad de Motion Blur.
+    Matrix4x4 invViewProj{}; ///< Matriz inversa View-Projection del cuadro actual.
+    Matrix4x4 prevViewProj{}; ///< Matriz View-Projection del cuadro anterior.
+    bool hasPrevViewProj{false}; ///< Indica si `prevViewProj` es válida.
+    bool godRaysEnabled{false}; ///< Habilita Screen-Space God Rays.
+    float sunScreenX{0.5f}; ///< Coordenada X del sol en pantalla [0, 1].
+    float sunScreenY{0.35f}; ///< Coordenada Y del sol en pantalla [0, 1].
+    float godRaysDensity{0.85f}; ///< Densidad de rayos crepusculares.
+    float godRaysIntensity{0.55f}; ///< Intensidad de rayos crepusculares.
+    bool sunInFront{true}; ///< Indica si el sol está frente a la cámara.
+    bool sobelOutlineEnabled{false}; ///< Habilita contornos Sobel NPR.
+    float sobelStrength{0.85f}; ///< Intensidad de contornos Sobel.
+    float sobelDepthThreshold{0.18f}; ///< Umbral de profundidad para bordes Sobel.
+    float cameraNear{0.20f}; ///< Plano cercano de cámara.
+    float cameraFar{120.0f}; ///< Plano lejano de cámara.
+    float cameraFovYRad{1.04719755f}; ///< FOV vertical de cámara en radianes.
 };
 
 /**
@@ -89,11 +91,30 @@ public:
     PostProcessHDRGX2(PostProcessHDRGX2&&) = delete;
     PostProcessHDRGX2& operator=(PostProcessHDRGX2&&) = delete;
 
+    /**
+     * @brief Inicializa los render targets HDR, Bloom, LDR, SSAO, Cinemático y LUTs.
+     * @param width Ancho del render target HDR en píxeles.
+     * @param height Alto del render target HDR en píxeles.
+     * @return `true` si todos los recursos se crearon correctamente.
+     */
     [[nodiscard]] bool Initialize(uint32_t width = 1280u, uint32_t height = 720u);
+
+    /** @brief Inicializa el pipeline usando el perfil del `PlatformTier` activo. */
     [[nodiscard]] bool InitializeForActiveTier();
+
+    /**
+     * @brief Aplica un perfil de presupuesto de tier gráfico.
+     * @param profile Perfil de presupuesto objetivo.
+     * @param initializeIfNeeded Inicializa el pipeline si aún no está listo.
+     * @return `true` si se aplicó correctamente.
+     */
     [[nodiscard]] bool ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded = false);
+
+    /** @brief Libera todos los render targets, shaders y texturas del pipeline HDR. */
     void Shutdown();
 
+    /** @name Consultas de estado y acceso a Render Targets
+     *  @{ */
     [[nodiscard]] bool IsReady() const noexcept { return m_initialized; }
     [[nodiscard]] bool HasAllSamplerSlots() const noexcept { return m_initialized && m_hasReflectedSamplers; }
     [[nodiscard]] bool IsFXAAReady() const noexcept { return m_initialized && m_ldrRT.IsReady() && m_fxaaReady; }
@@ -109,13 +130,16 @@ public:
     [[nodiscard]] const RenderTargetGX2& GetLDRRenderTarget() const noexcept { return m_ldrRT; }
     [[nodiscard]] const SSAOPassGX2& GetSSAOPass() const noexcept { return m_ssaoPass; }
     [[nodiscard]] const CinematicPostPassGX2& GetCinematicPostPass() const noexcept { return m_cinematicPass; }
+    /** @} */
 
 #if defined(__WIIU__) || defined(__wiiu__)
+    /** @brief Inicia el pase de escena HDR limpiando color HDR y profundidad D32F. */
     [[nodiscard]] bool BeginHDRScenePass(float clearR = 0.02f,
                                          float clearG = 0.03f,
                                          float clearB = 0.05f,
                                          float clearA = 1.0f);
 
+    /** @brief Ejecuta SSAO, Bloom, Tone Mapping ACES, LUT 3D, efectos cinemáticos y FXAA hacia el framebuffer de salida. */
     void EndHDRScenePassAndCompose(const PostProcessHDRSettings& settings,
                                    GX2ContextState* restoreContext,
                                    GX2ColorBuffer* restoreColor,
@@ -123,11 +147,13 @@ public:
                                    uint32_t restoreWidth = 1280u,
                                    uint32_t restoreHeight = 720u);
 #else
+    /** @brief Inicia el pase de escena HDR limpiando color HDR y profundidad D32F. */
     [[nodiscard]] bool BeginHDRScenePass(float clearR = 0.02f,
                                          float clearG = 0.03f,
                                          float clearB = 0.05f,
                                          float clearA = 1.0f);
 
+    /** @brief Ejecuta SSAO, Bloom, Tone Mapping ACES, LUT 3D, efectos cinemáticos y FXAA hacia el framebuffer de salida. */
     void EndHDRScenePassAndCompose(const PostProcessHDRSettings& settings,
                                    void* restoreContext,
                                    void* restoreColor,
