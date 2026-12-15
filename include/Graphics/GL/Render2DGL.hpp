@@ -32,9 +32,17 @@ public:
     void DrawBox(float x, float y, float w, float h, const ColorRGBA& fillColor, const ColorRGBA& borderColor, float borderThickness = 2.0f) noexcept;
     void DrawLine(float x0, float y0, float x1, float y1, float width, const ColorRGBA& color) noexcept;
     void DrawText(std::string_view text, float x, float y, float scale, const ColorRGBA& color) noexcept;
+    void DrawTextSDF(std::string_view text,
+                     float x,
+                     float y,
+                     float scale,
+                     const ColorRGBA& color,
+                     const ColorRGBA& outlineColor = ColorRGBA{0, 0, 0, 0},
+                     float outlineWidth = 0.0f) noexcept;
     void End() noexcept;
 
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+    [[nodiscard]] bool IsSDFTextReady() const noexcept { return m_initialized && m_sdfReady; }
 
 private:
     Render2DGL() noexcept = default;
@@ -49,16 +57,40 @@ private:
         float a;
     };
 
+    struct SdfVertex2D {
+        float x;
+        float y;
+        float u;
+        float v;
+        float r;
+        float g;
+        float b;
+        float a;
+    };
+
     static constexpr uint32_t MAX_VERTICES = 32768u;
+    static constexpr uint32_t MAX_SDF_VERTICES = 8192u;
 
     void Flush() noexcept;
+    void FlushSDF() noexcept;
     void AppendQuad(float x, float y, float w, float h, float r, float g, float b, float a) noexcept;
 
     std::array<Vertex2D, MAX_VERTICES> m_vertices{};
+    std::array<SdfVertex2D, MAX_SDF_VERTICES> m_sdfVertices{};
     uint32_t m_vertexCount{0u};
+    uint32_t m_sdfVertexCount{0u};
     uint32_t m_program{0u};
     uint32_t m_vao{0u};
     uint32_t m_vbo{0u};
+    uint32_t m_sdfProgram{0u};
+    uint32_t m_sdfVao{0u};
+    uint32_t m_sdfVbo{0u};
+    uint32_t m_sdfAtlasTex{0u};
+    int32_t m_sdfFontLoc{-1};
+    int32_t m_sdfParamsLoc{-1};
+    ColorRGBA m_sdfOutlineColor{0, 0, 0, 0};
+    float m_sdfOutlineWidth{0.0f};
+    bool m_sdfReady{false};
     bool m_initialized{false};
     bool m_inBatch{false};
 };

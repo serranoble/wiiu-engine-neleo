@@ -30,6 +30,7 @@ struct RecordedPassEntry {
     const char* name{nullptr};
     ProfileZone zone{ProfileZone::Render3D};
     float lastUs{0.0f};
+    float lastGpuUs{0.0f};
     bool enabled{true};
 };
 
@@ -83,6 +84,9 @@ public:
 
     void ClearRecordedPasses() noexcept {
         m_recordedPassCount = 0u;
+        for (auto& e : m_recordedPasses) {
+            e.lastGpuUs = 0.0f;
+        }
     }
 
     void RecordPassExecution(const char* name, ProfileZone zone, uint64_t ticks, bool enabled = true) noexcept {
@@ -96,6 +100,21 @@ public:
         entry.zone = zone;
         entry.lastUs = static_cast<float>(static_cast<double>(ticks) * ticksToUs);
         entry.enabled = enabled;
+    }
+
+    void SetRecordedPassGpuUs(uint32_t idx, float gpuUs) noexcept {
+        if (idx < MAX_RECORDED_PASSES) {
+            m_recordedPasses[idx].lastGpuUs = (gpuUs >= 0.0f) ? gpuUs : 0.0f;
+        }
+    }
+
+    [[nodiscard]] float GetTotalGpuPassUs() const noexcept {
+        float total = 0.0f;
+        const uint32_t count = (m_recordedPassCount < MAX_RECORDED_PASSES) ? m_recordedPassCount : MAX_RECORDED_PASSES;
+        for (uint32_t i = 0u; i < count; ++i) {
+            total += m_recordedPasses[i].lastGpuUs;
+        }
+        return total;
     }
 
     [[nodiscard]] uint32_t GetRecordedPassCount() const noexcept { return m_recordedPassCount; }

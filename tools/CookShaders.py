@@ -18,18 +18,19 @@ ROOT = Path(__file__).resolve().parent.parent
 COMPILER = ROOT / "tools" / "cafeglsl" / "cafeglsl-1.0.0-rc1-windows-x86_64" / "bin" / "glslcompiler.exe"
 SHADER_DIR = ROOT / "assets" / "shaders"
 VS_PATH = SHADER_DIR / "pbr_mesh_gx2.vert"
+SHADOW_CSM_VS_PATH = SHADER_DIR / "pbr_shadow_csm_gx2.vert"
 INST_VS_PATH = SHADER_DIR / "instanced_mesh_gx2.vert"
 TEMPLATE_PS_PATH = SHADER_DIR / "pbr_template_gx2.frag"
 OUT_HEADER = ROOT / "include" / "Graphics" / "PBRVariantsShaderBinary.hpp"
 
 VARIANTS = [
-    ("pbr_dir_gx2",        "PBR_DIR_GX2",        VS_PATH,      {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 0, "USE_SHADOWS": 0}),
-    ("pbr_dir_bump_gx2",   "PBR_DIR_BUMP_GX2",   VS_PATH,      {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 0}),
-    ("pbr_multi_gx2",      "PBR_MULTI_GX2",      VS_PATH,      {"USE_MULTILIGHT": 1, "USE_NORMAL_MAP": 0, "USE_SHADOWS": 0}),
-    ("pbr_multi_bump_gx2", "PBR_MULTI_BUMP_GX2", VS_PATH,      {"USE_MULTILIGHT": 1, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 0}),
-    ("pbr_shadow_dir_gx2", "PBR_SHADOW_DIR_GX2", VS_PATH,      {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 1}),
-    ("pbr_shadow_gx2",     "PBR_SHADOW_GX2",     VS_PATH,      {"USE_MULTILIGHT": 1, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 1}),
-    ("pbr_inst_dir_gx2",   "PBR_INST_DIR_GX2",   INST_VS_PATH, {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 0, "USE_SHADOWS": 0}),
+    ("pbr_dir_gx2",        "PBR_DIR_GX2",        VS_PATH,            {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 0, "USE_SHADOWS": 0}),
+    ("pbr_dir_bump_gx2",   "PBR_DIR_BUMP_GX2",   VS_PATH,            {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 0}),
+    ("pbr_multi_gx2",      "PBR_MULTI_GX2",      VS_PATH,            {"USE_MULTILIGHT": 1, "USE_NORMAL_MAP": 0, "USE_SHADOWS": 0}),
+    ("pbr_multi_bump_gx2", "PBR_MULTI_BUMP_GX2", VS_PATH,            {"USE_MULTILIGHT": 1, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 0}),
+    ("pbr_shadow_dir_gx2", "PBR_SHADOW_DIR_GX2", SHADOW_CSM_VS_PATH, {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 1}),
+    ("pbr_shadow_gx2",     "PBR_SHADOW_GX2",     SHADOW_CSM_VS_PATH, {"USE_MULTILIGHT": 1, "USE_NORMAL_MAP": 1, "USE_SHADOWS": 1}),
+    ("pbr_inst_dir_gx2",   "PBR_INST_DIR_GX2",   INST_VS_PATH,       {"USE_MULTILIGHT": 0, "USE_NORMAL_MAP": 0, "USE_SHADOWS": 0}),
 ]
 
 

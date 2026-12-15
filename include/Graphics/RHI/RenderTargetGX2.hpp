@@ -37,7 +37,8 @@ public:
                                   uint32_t height,
                                   const char* debugLabel = "RenderTargetGX2",
                                   RenderTargetFormat format = RenderTargetFormat::RGBA8_UNorm,
-                                  bool withDepth = true);
+                                  bool withDepth = true,
+                                  bool sampleableDepth = false);
     void Shutdown();
 
     [[nodiscard]] bool IsReady() const noexcept { return m_initialized; }
@@ -45,6 +46,7 @@ public:
     [[nodiscard]] uint32_t GetHeight() const noexcept { return m_height; }
     [[nodiscard]] RenderTargetFormat GetFormat() const noexcept { return m_format; }
     [[nodiscard]] bool HasDepthBuffer() const noexcept { return m_withDepth; }
+    [[nodiscard]] bool HasSampleableDepth() const noexcept { return m_withDepth && m_sampleableDepth; }
 
 #if defined(__WIIU__) || defined(__wiiu__)
     /**
@@ -71,6 +73,7 @@ public:
     void FlushForSampling();
 
     [[nodiscard]] GX2Texture* GetColorTexture() noexcept { return m_initialized ? &m_colorTexture : nullptr; }
+    [[nodiscard]] GX2Texture* GetDepthTexture() noexcept { return (m_initialized && m_withDepth && m_sampleableDepth) ? &m_depthTexture : nullptr; }
     [[nodiscard]] GX2ColorBuffer* GetColorBuffer() noexcept { return m_initialized ? &m_colorBuffer : nullptr; }
     [[nodiscard]] GX2DepthBuffer* GetDepthBuffer() noexcept { return (m_initialized && m_withDepth) ? &m_depthBuffer : nullptr; }
     [[nodiscard]] const GX2ColorBuffer* GetColorBuffer() const noexcept { return m_initialized ? &m_colorBuffer : nullptr; }
@@ -89,6 +92,7 @@ public:
     void FlushForSampling();
 
     [[nodiscard]] GX2Texture* GetColorTexture() noexcept { return m_initialized ? &m_colorTexture : nullptr; }
+    [[nodiscard]] GX2Texture* GetDepthTexture() noexcept { return (m_initialized && m_withDepth && m_sampleableDepth) ? &m_depthTexture : nullptr; }
 #endif
 
 private:
@@ -97,16 +101,19 @@ private:
     uint32_t m_height{0u};
     RenderTargetFormat m_format{RenderTargetFormat::RGBA8_UNorm};
     bool m_withDepth{true};
+    bool m_sampleableDepth{false};
 
 #if defined(__WIIU__) || defined(__wiiu__)
     GX2ColorBuffer m_colorBuffer{};
     GX2DepthBuffer m_depthBuffer{};
     GX2Texture m_colorTexture{};
+    GX2Texture m_depthTexture{};
     GX2ContextState* m_contextState{nullptr};
     bool m_colorCreated{false};
     bool m_depthCreated{false};
 #else
     GX2Texture m_colorTexture{};
+    GX2Texture m_depthTexture{};
     uint32_t m_fbo{0u};
     uint32_t m_depthRbo{0u};
     int32_t m_savedViewport[4]{0, 0, 1280, 720};

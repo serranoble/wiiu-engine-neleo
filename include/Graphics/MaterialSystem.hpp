@@ -11,6 +11,14 @@ namespace Neleo {
 
 using RHITexturePtr = void*;
 
+enum class MaterialDomain : uint8_t {
+    StandardPBR   = 0u,
+    ParallaxPOM   = 1u,
+    Clearcoat     = 2u,
+    ClothSSS      = 3u,
+    BakedLightmap = 4u
+};
+
 /**
  * @brief [OPT-13 / OPT-216 / OPT-365] Bloque Uniforme GPU puro de Material alineado a 256 bytes (Latte GX2).
  */
@@ -21,7 +29,11 @@ struct alignas(256) MaterialUBOData {
     // x = roughness, y = metallic, z = uvTiling, w = customParam
     float pbrParams[4]{0.5f, 0.0f, 1.0f, 0.0f};
     float emissive[4]{0.0f, 0.0f, 0.0f, 0.0f};
-    float reservedPad[48]{}; // Padding explicito a 256 bytes exactos
+    // x = clearcoatIntensity, y = clearcoatRoughness, z = sheenIntensity, w = subsurfaceStrength
+    float advancedPbrParams[4]{0.0f, 0.12f, 0.0f, 0.0f};
+    // x = pomHeightScale, y = pomSteps, z = sssTintR, w = sssTintG
+    float pomSssParams[4]{0.04f, 6.0f, 0.95f, 0.28f};
+    float reservedPad[40]{}; // Padding explicito a 256 bytes exactos
 };
 static_assert(alignof(MaterialUBOData) == 256, "MaterialUBOData debe alinearse a 256B para Latte GX2");
 static_assert(sizeof(MaterialUBOData) == 256, "MaterialUBOData debe medir exactamente 256B");
@@ -34,7 +46,9 @@ struct MaterialPropertyBlock {
 
     RHITexturePtr diffuseTexture{nullptr};
     RHITexturePtr envCubeMap{nullptr};
+    RHITexturePtr lightmapTexture{nullptr};
     BlendMode blendMode{BlendMode::Opaque};
+    MaterialDomain domain{MaterialDomain::StandardPBR};
     uint16_t shaderId{0};
     bool depthTest{true};
     bool depthWrite{true};
@@ -76,11 +90,34 @@ struct alignas(256) LightBlockUBO {
     float spotLightDirInner[4]{0.0f, -0.35f, -0.94f, 0.94f};  // xyz = unit dir, w = cos(innerAngle)
     float spotLightColorOuter[4]{1.0f, 0.96f, 0.88f, 0.85f};  // rgb = color, w = cos(outerAngle)
     float spotLightIntensity{0.0f};                            // 0.0f = apagada por defecto
-    uint32_t reservedPad[39]{}; // Relleno exacto a 512 bytes (multiplo de 256B)
+    uint32_t spotLightPad[3]{0, 0, 0};                         // Alineación 16B para areaLightPosRadius
+    // Luz de área esférica (Representative Point, RTR4 Cap. 10.1)
+    float areaLightPosRadius[4]{0.0f, 4.0f, 2.0f, 0.0f};       // xyz = world pos, w = sphereRadius
+    float areaLightColorIntensity[4]{1.0f, 0.95f, 0.88f, 0.0f}; // rgb = color, w = intensity
+    uint32_t reservedPad[28]{}; // Relleno exacto a 512 bytes (multiplo de 256B)
 
     void ClearPointLights() noexcept { activePointLights = 0; }
 
     void ClearSpotLight() noexcept { spotLightIntensity = 0.0f; }
+
+    void ClearAreaLight() noexcept {
+        areaLightPosRadius[3] = 0.0f;
+        areaLightColorIntensity[3] = 0.0f;
+    }
+
+    void SetSphereAreaLight(const Point3D& pos,
+                            float sphereRadius,
+                            const Point3D& color,
+                            float intensity) noexcept {
+        areaLightPosRadius[0] = pos.x;
+        areaLightPosRadius[1] = pos.y;
+        areaLightPosRadius[2] = pos.z;
+        areaLightPosRadius[3] = (sphereRadius > 0.0f) ? sphereRadius : 0.0f;
+        areaLightColorIntensity[0] = color.x;
+        areaLightColorIntensity[1] = color.y;
+        areaLightColorIntensity[2] = color.z;
+        areaLightColorIntensity[3] = (intensity > 0.0f) ? intensity : 0.0f;
+    }
 
     void SetSpotLight(const Point3D& pos,
                       const Point3D& dir,
@@ -132,6 +169,7 @@ struct alignas(256) LightBlockUBO {
     }
 };
 static_assert(alignof(LightBlockUBO) == 256, "LightBlockUBO debe alinearse a 256B para Latte GX2");
+static_assert(sizeof(LightBlockUBO) == 512, "LightBlockUBO debe medir exactamente 512B");
 static_assert((sizeof(LightBlockUBO) % 256) == 0, "LightBlockUBO debe ser multiplo de 256B");
 
 using MaterialHandle = ResourceHandle<MaterialPropertyBlock>;

@@ -1,8 +1,8 @@
 # ANEXO DE OPTIMIZACIONES PENDIENTES POR ABORDAR
 **Proyecto:** WiiU Demos - Motor Gráfico y Computación de Alto Rendimiento 3D  
 **Plataforma:** Nintendo Wii U (Espresso PPC 750CL Tri-Core @ 1.24 GHz, AMD Latte GX2 GPU @ 550 MHz, Cafe OS)  
-**Última Actualización:** 5 de Diciembre de 2026 (Hito 178 — Fase 6 *Game Engine Architecture* 4.ª Ed.: `LightProbeGrid` SH L2 256 B + Integración PBR GX2/GL + Auditoría 4.ª Ed. [`OPT-482`])  
-**Propósito:** Este documento registra de manera viva, continua y estructurada todas las técnicas, algoritmos y optimizaciones investigadas y aplicadas en el motor (`OPT-01` a `OPT-482`), sirviendo como bitácora técnica e inventario para el roadmap multi-consola.
+**Última Actualización:** 7 de Diciembre de 2026 (Hito 183 — *Real-Time Rendering* 4.ª Ed. Ola 5: Clustered Forward 64 Luces en CPU Core 2 + `SceneBVH` + `PortalCuller` + `OcclusionQueryPool` + `GPUTimestampProfiler` + `ObjectIdPicker` + Suite QA `G15` [`OPT-487`])  
+**Propósito:** Este documento registra de manera viva, continua y estructurada todas las técnicas, algoritmos y optimizaciones investigadas y aplicadas en el motor (`OPT-01` a `OPT-487`), sirviendo como bitácora técnica e inventario para el roadmap multi-consola.
 
 ---
 
@@ -42,7 +42,7 @@
 | **OPT-30** | Arquitectura Motor / E/S | Virtual File System (VFS) Asíncrono con Double-Buffering Ring | Gregory / Naughty Dog GDC 15 | **IMPLEMENTADO** | Hito 142 (19 Nov 2026) |
 | **OPT-31** | Shaders / Arquitectura | Bytecode GFD Shader Reflection & Generación Automática de Fetch Shaders | GPU Pro 7 / EA SEED Halcyon | **PENDIENTE** | Backlog Arquitectura |
 | **OPT-32** | Pipeline GPU / Silicio | Alineación Estricta a 256 Bytes en Búferes de Programa de Shaders (`memalign(256)`) | AMD R700 ISA / SQ_PGM_START | **IMPLEMENTADO** | Hito 31 (8 Oct 2026) |
-| **OPT-33** | Iluminación / GPU | Clustered Forward Shading en Frustum 3D | Olsson & Billeter / Persson GDC 15 | **PENDIENTE** | Backlog GPU / Shaders |
+| **OPT-33** | Iluminación / GPU | Clustered Forward Shading en Frustum 3D | Olsson & Billeter / Persson GDC 15 | **IMPLEMENTADO** | Hito 183 / RTR4 Ola 5 (7 Dic 2026) |
 | **OPT-34** | Arquitectura E/S | Lectura por Chunks sin Dependencia de Tamaño de Stream en AssetManager | POSIX / SDL2 Streams | **IMPLEMENTADO** | Hito 31 (8 Oct 2026) |
 | **OPT-35** | Pipeline GPU / Silicio | Fallback de Silicio Infalible con Shaders GSH Embebidos en ROM (`NativeGX2ShaderBinary.hpp`) | Nintendo Cafe OS / Embedded Systems | **IMPLEMENTADO** | Hito 31 (8 Oct 2026) |
 | **OPT-36** | Memoria / GPU | Multi-Tier Sub-Allocator & Pool Arena para Recursos GPU (Bump Arena) | Gregory / Christer Ericson | **PENDIENTE** | Backlog Memoria / GPU |
@@ -481,10 +481,15 @@
 | **OPT-480** | Core / Motion Matching & Scheduler Concurrente ECS (Fase 3) | `MotionMatchingDatabase` (2,048 frames × 64 B alineado a 32 B, Z-score + `SimdVec4::Dot4`), `MotionMatchingSystem` con histéresis + `ECSConcurrentScheduler` sobre `JobSystem` (`HasDataHazard` 64-bit, `alignas(32)` + barrera Core 1) + `ANIM_MOTION_MATCHING_QUERY` / `ECS_CONCURRENT_PHASE_UPDATE` + `PHASE3_MOTION_ECS_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 13.12, 17.7) | **IMPLEMENTADO** | Hito 176 / Fase 3 (5 Dic 2026) |
 | **OPT-481** | Físicas Avanzadas (CCD + Cloth XPBD) y Audio Adaptativo por Stems (Fase 5) | `SweepSphereAABB` (*Conservative Advancement* 24 it.) + `SweepSphereOBB` + `Sphere` CCD en `RigidBodyPhysicsSystem`; `ClothComponent`/`ClothSimulationSystem` XPBD 8×8 (64 vértices / 256 constraints en pila); `AdaptiveMusicMixer` (4 stems con 3 seqlocks 32-bit `alignas(32)` + cierre seguro Win32 en `AudioManager`); `PHYSICS_CCD_SWEPT_SPHERE`/`PHYSICS_CLOTH_XPBD`/`AUDIO_STEM_SYNC` + `PHASE5_PHYSICS_AUDIO_GUARDS` | Jason Gregory 4.ª Ed. (Caps. 14.6, 15.6) | **IMPLEMENTADO** | Hito 177 / Fase 5 (5 Dic 2026) |
 | **OPT-482** | Gráficos / Light Probe Grid SH L2 & Auditoría 4.ª Edición (Fase 6) | `LightProbeGrid` Zero-Alloc (64 sondas SH L2, `SHProbeUniformBlock` 256 B Sloan, horneado progresivo 1 sonda/frame vía `StacklessBVH` + `PRNG` PCG32, interpolación trilineal y serialización LE), `EvalSHIrradianceL2` en shaders PBR GX2 y OpenGL 3.3 Core, `SH_LIGHT_PROBE_EVAL`, `JASON_GREGORY_COMPLETION_AUDIT.md` 4.ª Ed. + `PHASE6_LIGHT_PROBE_GUARDS` | Jason Gregory 4.ª Ed. (Cap. 12.6) | **IMPLEMENTADO** | Hito 178 / Fase 6 (5 Dic 2026) |
+| **OPT-483** | Gráficos / RTR4 Ola 1: FXAA, LUT 16³, IBL Split-Sum, Variantes PBR & BC5 | `postprocess_fxaa_gx2` (FXAA 3.11 + LUT `256×16`), BRDF Integration LUT `64×64` + Specular AA `dFdx/dFdy`, shaders especializados `pbr_dir_pom_gx2` / `pbr_clearcoat_gx2` / `pbr_cloth_sss_gx2` + *Representative Point* Sphere Area Light, compresión `BC5` + mipmaps `.wtex` + Suite QA `G12` | *Real-Time Rendering* 4.ª Ed. (Caps. 5, 6, 8, 9, 10) | **IMPLEMENTADO** | Hito 179 / RTR4 Ola 1 (6 Dic 2026) |
+| **OPT-484** | Gráficos / RTR4 Ola 2: CSM 2-Cascadas, Skinned Shadows, Poisson IGN, SSAO Half-Res & UV2 | `ShadowMapRendererGX2` atlas CSM 2-cascadas (`1024×512` D32F), `RenderSkinnedCaster` (`shadow_depth_skin_gx2`, `GX2_ENDIAN_SWAP_NONE`), PCF Poisson 8-tap IGN en `pbr_template_gx2`/`ForwardRendererGL`, `RenderTargetGX2` depth sampleable + `SSAOPassGX2` (`640×360` + blur bilateral), `StaticMesh` UV2 + `pbr_lightmap_gx2`, Suite QA `G13` + pruebas `RTR4_*` | *Real-Time Rendering* 4.ª Ed. (Caps. 7, 11) | **IMPLEMENTADO** | Hito 180 / RTR4 Ola 2 (6 Dic 2026) |
+| **OPT-485** | Gráficos / RTR4 Ola 3: Post-FX Cinematográfico, Atmósfera Rayleigh+Mie & NPR/SDF | Karis Anti-Firefly Bloom, `CinematicPostPassGX2` (DoF Half-Res `640×384`, Camera Motion Blur, God Rays `320×192`, Sobel Outlines NPR), `skydome_atmo_gx2` Rayleigh+Mie Early-Z, `soft_particle_gx2` + `PrepareSoftParticleDepth`, `ui2d_sdf_gx2` + Atlas SDF `512×256` (`DrawTextSDF`), Suite QA `G14` + 3 pruebas `RTR4_*` | *Real-Time Rendering* 4.ª Ed. (Caps. 12–15) | **IMPLEMENTADO** | Hito 181 / RTR4 Ola 3 (6 Dic 2026) |
+| **OPT-486** | Geometría / RTR4 Ola 4: `.wmesh` v2 `24 B`, Morph Targets, Curvas Paramétricas & Projected Decals | Formato `.wmesh` v2 (`CompactMeshVertex` 24 B oct-normal `int16x2` + UV `f16x2` + `RGBA8` + ACMR en `mesh_cooker.py`), `MorphTargetMesh` (`MorphDeltaVertex` 96 B + `morph_pbr_gx2`), `SplineCurve` Zero-Alloc en `engine_core` + `CreateSplineTube`/`CreateSplineRibbon`, y `DecalSystem` (64 OBB + `decal_gx2` `PS_GPR=3`) + 5 pruebas en `CoreSelfTest`/`GraphicsSelfTest` | *Real-Time Rendering* 4.ª Ed. (Caps. 4.5, 16, 17, 20.2) | **IMPLEMENTADO** | Hito 182 / RTR4 Ola 4 (7 Dic 2026) |
+| **OPT-487** | Escalabilidad / RTR4 Ola 5: Clustered 64 Luces Core 2, BVH/Portal/Occlusion, GPU Profiler, Object-ID Picking & Suite QA `G15` | `ClusteredLightCuller` (`8×6×8`, 64 luces, `JobSystem::ParallelFor` grain 32B, `pbr_clustered_gx2` `11,584 B` `PS_GPR=14`), `SceneBVH` (32B, 256 objs) & `PortalCuller` (16 celdas/32 portales), `OcclusionQueryPool` PAL (SW Z-buf `64×36` GX2 / `GL_ANY_SAMPLES_PASSED` GL), `GPUTimestampProfiler` PAL en `RenderGraph`/`ResourceMonitor`, `ObjectIdPicker` (`320×180`, `object_id_gx2` `PS_GPR=1`), Suite QA `G15` (`SceneQA_RTR4_ClusteredDecals`) + 5 pruebas (`93/93`) + `RTR4_WAVE5_GUARDS` (`19/19`) | *Real-Time Rendering* 4.ª Ed. (Caps. 18, 19, 20.4, 22.1) | **IMPLEMENTADO** | Hito 183 / RTR4 Ola 5 (7 Dic 2026) |
 
 ---
 
-## 🟢 1. OPTIMIZACIONES IMPLEMENTADAS Y BACKLOG DETALLADO (`OPT-01` a `OPT-476`)
+## 🟢 1. OPTIMIZACIONES IMPLEMENTADAS Y BACKLOG DETALLADO (`OPT-01` a `OPT-487`)
 
 ### [OPT-01] Multiprocesamiento Simétrico en 2 Cores (Cores 1 y 2)
 - **Implementado en:** [Hito 24](file:///g:/Mi%20unidad/wiiu_demo/HANDOFF_ANTIGRAVITY.md#L669) (6 de Octubre de 2026).
@@ -5707,6 +5712,54 @@ ales y curvas de respuesta anal�tica apilables din�micamente (`PushContext`,
   - **Paridad GX2 ↔ OpenGL 3.3 Core:** `EvalSHIrradianceL2(N)` integrado en las 7 variantes PBR GX2 (`PS_GPR` entre 12 y 22, dentro de `shader_budgets.json`) y en `ForwardRendererGL.cpp` (`uShData[7]` guardado por `usePbrShading`) preservando espacio lineal en IBL.
 - **Validación:** `SH_LIGHT_PROBE_EVAL` (`GraphicsSelfTest.cpp`), `SHADER_BUDGET_CHECK` y `PHASE6_LIGHT_PROBE_GUARDS` (`17/17 PASS` en `agent_harness.py check`).
 - **Recomendación Técnica:** Mantener `PHASE6_LIGHT_PROBE_GUARDS` activo para garantizar alineación de 256 B, cero alocaciones en CPU y paridad lineal SH/IBL entre Wii U y Windows.
+
+---
+
+### [OPT-483] RTR4 Ola 1: FXAA 3.11 + LUT `16³`, Specular IBL Split-Sum, Variantes PBR Especializadas y Compresión BC5
+- **Subsistemas:** `engine_graphics` (`PostProcessHDRGX2.{hpp,cpp}`, `PostProcessHDRGL.cpp`, `TextureLoaderGX2.{hpp,cpp}`, `ForwardRendererGX2.{hpp,cpp}`, `ForwardRendererGL.cpp`, `MaterialSystem.hpp`, `GraphicsSelfTest.cpp`, `postprocess_fxaa_gx2.frag`, `pbr_{dir_pom,clearcoat,cloth_sss}_gx2.frag`) y `SceneQA_RTR4_MaterialsAA` (`G12`).
+- **Implementación:** FXAA 3.11 Quality-Lite y LUT 3D desenrollada `256×16`, BRDF LUT procedural + Specular AA por varianza normal, shaders PBR especializados (`ParallaxPOM`, `Clearcoat`, `ClothSSS`) con *Representative Point* para luz de área esférica, y decodificación/carga hardware `BC5` (`GX2_SURFACE_FORMAT_UNORM_BC5` / RGTC2) con cadena de mipmaps `.wtex`.
+- **Validación:** Pruebas en `GraphicsSelfTest.cpp` + `SHADER_BUDGET_CHECK` + Suite QA `G12`.
+
+---
+
+### [OPT-484] RTR4 Ola 2: CSM 2-Cascadas, Sombras `SkinnedMesh`, PCF Poisson IGN, `SSAOPassGX2` Half-Res y Baked Lightmaps UV2
+- **Subsistemas:** `engine_graphics` (`ShadowMapRendererGX2.{hpp,cpp}`, `ShadowMapRendererGL.cpp`, `RenderTargetGX2.{hpp,cpp}`, `RenderTargetGL.cpp`, `SSAOPassGX2.{hpp,cpp}`, `SSAOPassGL.cpp`, `PostProcessHDRGX2.{hpp,cpp}`, `PostProcessHDRGL.cpp`, `StaticMesh.{hpp,cpp}`, `ForwardRendererGX2.{hpp,cpp}`, `ForwardRendererGL.cpp`, `RenderQueuePBR.hpp`, `GraphicsSelfTest.cpp`) y `SceneQA_RTR4_ShadowsSSAO` (`G13`).
+- **Implementación:**
+  - **CSM 2-Cascadas + Poisson IGN + `SkinnedMesh` Caster:** Atlas horizontal D32F (`1024×512`) con *texel snapping*, shader especializado `shadow_depth_skin_gx2` (`PS_GPR = 1`, `GX2_ENDIAN_SWAP_NONE`) y muestreo Poisson Disk 8-tap rotado con *Interleaved Gradient Noise* (IGN).
+  - **SSAO Half-Res + Blur Bilateral:** Profundidad sampleable en `RenderTargetGX2` (`D32F`), `SSAOPassGX2` en `640×360` con reconstrucción view-space, 8 muestras hemisféricas rotadas por IGN y blur bilateral separable 5-tap, integrado en `PostProcessHDRGX2`.
+  - **Baked Lightmaps UV2 & SH L2:** Stream UV2 opcional en `StaticMesh`, dominio `MaterialDomain::BakedLightmap` (`0x7ull` en `BuildRenderSortKey`) y shader `pbr_lightmap_gx2` (`PS_GPR = 12`).
+- **Validación:** `RTR4_CSM_AND_SKINNED_SHADOWS`, `RTR4_SSAO_PASS`, `RTR4_BAKED_LIGHTMAP_UV2` (`GraphicsSelfTest.cpp`), `SHADER_BUDGET_CHECK` (37 shaders), `17/17 PASS` en `agent_harness.py check` y Suite QA `G13`.
+
+---
+
+### [OPT-485] RTR4 Ola 3: Post-Procesado Cinematográfico, Cielo Atmosférico Rayleigh+Mie, Soft Particles y Texto SDF / Sobel NPR
+- **Subsistemas:** `engine_graphics` (`PostProcessHDRGX2.{hpp,cpp}`, `PostProcessHDRGL.cpp`, `CinematicPostPassGX2.{hpp,cpp}`, `CinematicPostPassGL.cpp`, `ForwardRendererGX2.{hpp,cpp}`, `ForwardRendererGL.cpp`, `ParticleSystem3D.hpp`, `Render2D.{hpp,cpp}`, `Render2DGX2.{hpp,cpp}`, `Render2DGL.{hpp,cpp}`, `GraphicsSelfTest.cpp`) y `SceneQA_RTR4_AtmoPostNPR` (`G14`).
+- **Implementación:**
+  - **Karis Bloom + `CinematicPostPassGX2`:** Promedio Karis 4-tap anti-*firefly* en `postprocess_hdr_gx2.frag`, más 4 shaders dedicados con samplers *single-mip*: DoF Half-Res (`postprocess_dof_gx2`, `PS_GPR=13`), Camera Motion Blur por reproyección `prevVP*invCurrVP` (`postprocess_mblur_gx2`, `PS_GPR=6`), God Rays radiales `320×192` (`postprocess_godrays_gx2`, `PS_GPR=10`) compuestos en HDR y Outlines Screen-Space Sobel (`postprocess_sobel_gx2`, `PS_GPR=12`).
+  - **Atmósfera Rayleigh+Mie & Soft Particles:** `skydome_atmo_gx2` (`PS_GPR=7`) renderizado con *Early-Z Reversed Draw Order* (`Z=W=1.0`, `depthWrite=false`), y `soft_particle_gx2` (`PS_GPR=4`) con coherencia explícita DB→TX en GX2 y copia libre de feedback (`BlitFramebuffer`) en GL 3.3 Core.
+  - **Texto 2D SDF Vectorial:** Atlas SDF `512×256` construido una vez en `Init()` y shader `ui2d_sdf_gx2` (`PS_GPR=4`) con suavizado por `fwidth()` y borde configurable en `Render2D::DrawTextSDF`.
+- **Validación:** `RTR4_ATMO_SKY_AND_GODRAYS`, `RTR4_DOF_MBLUR_SOBEL`, `RTR4_SDF_TEXT_AND_SOFT_PARTICLES` (`GraphicsSelfTest.cpp`), `SHADER_BUDGET_CHECK` (44 shaders), `17/17 PASS` en `agent_harness.py check` y Suite QA `G14`.
+
+---
+
+### [OPT-486] RTR4 Ola 4: Geometría Compacta `.wmesh` v2 (`24 B`), Morph Targets GPU, Curvas Paramétricas & Projected Box Decals
+- **Subsistemas:** `engine_core` (`SplineCurve.hpp`, `CoreSelfTest.cpp`), `engine_graphics` (`MeshBinaryFormat.hpp`, `StaticMesh.{hpp,cpp}`, `MorphTargetMesh.{hpp,cpp}`, `ProceduralMeshBuilder.{hpp,cpp}`, `DecalSystem.{hpp,cpp}`, `ForwardRendererGX2.{hpp,cpp}`, `ForwardRendererGL.cpp`, `GraphicsSelfTest.cpp`, `morph_pbr_gx2.{vert,frag,gsh}`, `decal_gx2.{vert,frag,gsh}`) y `tools/cooker/mesh_cooker.py`.
+- **Implementación:**
+  - **`.wmesh` v2 Compacto (24 B/vértice en disco/VFS):** `CompactMeshVertex` (`pos float32x3` + normal octaédrica `int16x2` + UV `float16x2` + color `RGBA8`), decodificador runtime a stream GPU `MeshVertex` (48 B) en `StaticMesh::LoadFromMemory`, `SerializeCompactV2` y soporte `--format v2` + cálculo ACMR PTVC (`cache_size=16`) en `mesh_cooker.py` (-50% huella en disco/I/O).
+  - **Morph Targets GPU (0..4 Blend Shapes):** `MorphTargetMesh` con doble stream (VBO base 48 B + VBO deltas `MorphDeltaVertex` 96 B sin fugas ni alocaciones por frame) y shader PBR especializado `morph_pbr_gx2` (`4,508 B`, `VS_GPR=13`, `PS_GPR=6`) con guardas `SafeNormalize` y paridad en GL 3.3 Core.
+  - **Curvas Paramétricas & Extrusión:** `SplineCurve` Zero-Alloc en `engine_core` (Catmull-Rom y Bézier cúbica, tabla de arclength de 64 muestras para recorrido a velocidad constante y Marcos de Transporte Paralelo sin *Gimbal lock*) + `CreateSplineTube` y `CreateSplineRibbon`.
+  - **Projected Box Decals:** Pool fijo de 64 OBBs `DecalSystem` (`alignas(32)`), inversión 4×4 autocontenida, Front-Face Culling + `GEQUAL` (cero doble blending), `PrepareSoftParticleDepth` anti-feedback en GL y shader `decal_gx2` (`2,384 B`, `PS_GPR=3`) con reconstrucción de posición desde `uSceneDepth` usando convención de eje Y diferenciada (`-2.0, +1.0` en GX2 vs `+2.0, -1.0` en GL).
+- **Validación:** `SPLINE_CURVE_BEZIER_CATMULL` (`CoreSelfTest.cpp`) + `RTR4_WMESH_V2_COMPACT_PTVC`, `RTR4_MORPH_TARGET_PIPELINE`, `RTR4_SPLINE_MESH_EXTRUSION`, `RTR4_PROJECTED_BOX_DECALS` (`GraphicsSelfTest.cpp`), `SHADER_BUDGET_CHECK` (46 shaders) y `agent_harness.py check`. Suite interactiva `G15` reservada para cierre integrado de Olas 4 + 5.
+
+---
+
+### [OPT-487] RTR4 Ola 5: Clustered Forward 64 Luces en CPU Core 2, `SceneBVH`, `PortalCuller`, `OcclusionQueryPool`, `GPUTimestampProfiler`, `ObjectIdPicker` & Suite QA `G15`
+- **Subsistemas:** `engine_core` (`SceneBVH.{hpp,cpp}`, `PortalCuller.{hpp,cpp}`, `EngineProfiler.hpp`, `CoreSelfTest.cpp`), `engine_graphics` (`ClusteredLightCuller.{hpp,cpp}`, `OcclusionQueryPool.{hpp,GX2,GL}`, `GPUTimestampProfiler.{hpp,GX2,GL}`, `ObjectIdPicker.{hpp,GX2,GL}`, `RenderGraph.hpp`, `ForwardRendererGX2.{hpp,cpp}`, `GLFunctions.{hpp,cpp}`, `ForwardRendererGL.cpp`, `GraphicsSelfTest.cpp`, `pbr_clustered_gx2.{vert,frag,gsh}`, `object_id_gx2.{vert,frag,gsh}`), `engine_framework` (`ResourceMonitor.{hpp,cpp}`), y `SceneQA_RTR4_ClusteredDecals.{hpp,cpp}` (`G15`).
+- **Implementación:**
+  - **Clustered Forward Lighting (64 luces dinámicas):** Rejilla view-space `8×6×8 = 384` clusters con partición exponencial en Z precalculada, binning paralelo en `JobSystem::ParallelFor` (`grainSize = 32` clusters = `32 B` L1D Espresso para evitar *false sharing*), empaquetado a `64×12 RGBA8` + `64×2 RGBA32F` y shader `pbr_clustered_gx2` (`11,584 B`, `PS_GPR=14`) con modo comparativo Forward-8 y Heatmap de densidad.
+  - **Aceleración Espacial & Oclusión:** `SceneBVH` iterativo in-place (`alignas(32)`, 256 objetos, `QueryFrustum`/`QueryRay`), `PortalCuller` iterativo acotado (16 celdas, 32 portales, recorte NDC) y `OcclusionQueryPool` PAL en anillo de 2 frames (SW Z-Buffer conservador `64×36` en Wii U GX2 y `GL_ANY_SAMPLES_PASSED` en GL 3.3 Core).
+  - **GPU Timestamp Profiling & Object-ID Picking:** `GPUTimestampProfiler` PAL (`GX2GetLastSubmittedTimeStamp`/`GX2GetRetiredTimeStamp` + `OSGetSystemTime` en Wii U; `GL_TIMESTAMP`/`GL_TIME_ELAPSED` en GL 3.3) conectado al `RenderGraph` y `ResourceMonitor`; `ObjectIdPicker` a 1/4 de resolución (`320×180`, `object_id_gx2` `1,300 B`, `PS_GPR=1`, `RGBA8` RG8 en GX2 con `GX2CopySurface` protegido y `GL_R16UI` en GL 3.3 con preservación de FBO y viewport 16:9).
+- **Validación:** `SCENE_BVH_AND_PORTAL_CULLING` + `RTR4_CLUSTERED_LIGHT_CULLER`, `RTR4_OCCLUSION_QUERY_POOL`, `RTR4_GPU_TIMESTAMP_PROFILER`, `RTR4_OBJECT_ID_PICKING` (`93/93` pruebas), `SHADER_BUDGET_CHECK` (`48` shaders), `RTR4_WAVE5_GUARDS` (`19/19` gates) y Suite QA interactiva `G15` (`15/15` suites en `GraphicsQAModal`).
 
 ---
 

@@ -55,6 +55,14 @@ enum class PBRVariantIndex : uint8_t {
     return bump ? PBRVariantIndex::DirBump : PBRVariantIndex::DirOnly;
 }
 
+[[nodiscard]] constexpr MaterialDomain SelectSpecializedPBRDomain(MaterialDomain domain,
+                                                                  uint32_t shadingMode) noexcept {
+    if (shadingMode == 0u && domain != MaterialDomain::StandardPBR) {
+        return domain;
+    }
+    return MaterialDomain::StandardPBR;
+}
+
 /**
  * @brief [OPT-457] Light-Culling por Bounding Sphere en CPU (Zero-Alloc, O(N)).
  *

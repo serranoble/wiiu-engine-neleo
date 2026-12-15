@@ -1,6 +1,6 @@
 # 📄 Documento de Traspaso y Contexto del Proyecto: Wii U 3D Graphics Engine C++20
 
-**Última Actualización:** 6 de Diciembre de 2026 (Hito 179: **Escenas QA Interactivas 4.ª Ed. (`G2 SH L2 + G10 + G11`)** — `LightProbeGrid` SH L2 en `SceneQA_LightingPBR`, `SceneQA_PhysicsAudioStreaming` [G10], `SceneQA_LightProbesAnim4thEd` [G11], `GraphicsQAModal` `11/11` suites y paridad ES/EN; `build/` + `build-win/` exit 0 con `0` warnings y `0` errores [`1,167,200` B `.rpx` / `52,272,996` B `.wuhb` / `22,873,201` B `.exe`], `agent_harness.py check` 17/17 PASS, 0 CRLF)
+**Última Actualización:** 7 de Diciembre de 2026 (Hito 183: **RTR4 Ola 5 — Escalabilidad Masiva + Suite QA G15 (`OPT-487`)** — `ClusteredLightCuller` `8×6×8` 64 luces Core 2 + `pbr_clustered_gx2`, `SceneBVH` + `PortalCuller` + `OcclusionQueryPool` PAL, `GPUTimestampProfiler` PAL en `RenderGraph`/`ResourceMonitor`, `ObjectIdPicker` `320×180` + `object_id_gx2`, `SceneQA_RTR4_ClusteredDecals` [`15/15` suites] + `93/93` pruebas; `build/` + `build-win/` exit 0 con `0` warnings y `0` errores [`1,398,028` B `.rpx` / `52,669,284` B `.wuhb` / `24,326,848` B `.exe`], `agent_harness.py check` `19/19 PASS`, `0 CRLF`)
 **Plataforma Target:** Nintendo Wii U (Espresso PowerPC 750 Tri-Core @ 1.24GHz / AMD Latte GX2 GPU @ 550MHz)
 **Toolchain & SDK:** devkitPro / devkitPPC, `wut` (`gx2`, `gx2r`, `proc_ui`, `coreinit`, `vpad`, `padscore`, `sndcore2`), C++20 Nativo (PC/multiplataforma aislado vía SDL2 en `#if !defined(__WIIU__)`)
 
@@ -3956,6 +3956,18 @@ código R700 (`m_skyVs`, `m_skyPs`, `m_skyFs`) con asignaciones alineadas a 256 
   - **Nueva Suite G11 (`include/Scene/SceneQA_LightProbesAnim4thEd.hpp`, `src/Scene/SceneQA_LightProbesAnim4thEd.cpp`):** Cornell Box PBR rojo/azul con `LightProbeGrid` SH L2 (rebote cromático en tiempo real), esqueleto procedural 3D con `CompressedAnimationClip` Smallest-Three (ratio en HUD), `AnimationStateMachine`, `BlendSpace2D`, `MotionMatchingDatabase`/`MotionMatchingSystem` y `ECSConcurrentScheduler` de 3 fases disjuntas (`AnimAndMM` + `ProbeBakeSH` paralelos en Fase 0, `CompanionOrbit` en Fase 1, `TransformSync` en Fase 2).
   - **Integración Modal, i18n y Build:** Ampliado `GraphicsQAModal.{hpp,cpp}` (`SUITE_COUNT = 11u`, `kRowH = 36`), añadidas claves bilingües `qa.suite.g10`, `qa.suite.g11`, `qa.g2.sh_line`, `qag10.*` y `qag11.*` en `assets/lang/{es,en}.lang` y registrados los `.cpp` en `CMakeLists.txt`.
 - **Verificación & Auditorías:** `build/wiiu_demos.rpx` (`1,167,200 B`), `build/wiiu_demos.wuhb` (`52,272,996 B`), `build-win/wiiu_demos.exe` (`22,873,201 B`) con `0` warnings y `0` errores; `agent_harness.py check --fix-lf` **17/17 PASS** (`0 CRLF`). Dictámenes finales: `engine_clean_code_reviewer` **APROBACIÓN FINAL (FASE 2)** y `graphics_code_reviewer` **APROBACIÓN FINAL (FASE 1)**.
+
+---
+
+## 🎯 Hito 183: RTR4 Ola 5 — Escalabilidad Masiva & Suite QA G15 (`OPT-487`) — COMPLETADO
+
+- **Estado:** **COMPLETADO Y AUDITADO** (Olas 1–5 de *Real-Time Rendering* 4.ª Ed. 100% completas; compilación dual Wii U + Windows x64 limpia, `19/19` gates PASS, `15/15` Suites QA, `93/93` pruebas en `EngineSelfTestSuite`, doble `APROBACIÓN FINAL`).
+- **Implementado (`OPT-33`, `OPT-487`):**
+  - **Clustered Forward 64 Luces en CPU Core 2:** `ClusteredLightCuller` (`8×6×8`, `ParallelFor` `grainSize=32`, texturas `64×12 RGBA8` + `64×2 RGBA32F`), shader especializado `pbr_clustered_gx2` (`11,584 B`, `PS_GPR=14 <= 18`) y soporte en `ForwardRendererGX2` / `ForwardRendererGL`.
+  - **Aceleración Espacial & Oclusión PAL:** `SceneBVH` (32 B/nodo, 256 objetos, `QueryFrustum`/`QueryRay`) y `PortalCuller` (16 celdas, 32 portales) en `engine_core`; `OcclusionQueryPool` PAL en doble buffer (SW Z-buffer `64×36` en Wii U GX2; `GL_ANY_SAMPLES_PASSED` en GL 3.3 Core).
+  - **GPU Timestamp Profiling & Object-ID Picking PAL:** `GPUTimestampProfiler` PAL conectado a `RenderGraph`, `EngineProfiler` y `ResourceMonitor`; `ObjectIdPicker` (`320×180`, `object_id_gx2` `1,300 B`, `PS_GPR=1`, RG8 16-bit con `GX2CopySurface` protegido en GX2 / `GL_R16UI` con guardado de FBO y viewport 16:9 en GL 3.3).
+  - **Suite QA G15 & Validación:** `SceneQA_RTR4_ClusteredDecals` integrando Olas 4 + 5, `GraphicsQAModal` (`SUITE_COUNT = 15u`), claves ES/EN, 5 pruebas en `CoreSelfTest`/`GraphicsSelfTest` (`93/93`) y gate `RTR4_WAVE5_GUARDS` (`19/19`).
+- **Verificación & Auditorías:** `build/wiiu_demos.rpx` (`1,398,028 B`), `build/wiiu_demos.wuhb` (`52,669,284 B`), `build-win/wiiu_demos.exe` (`24,326,848 B`) con `0` warnings y `0` errores; `agent_harness.py check --fix-lf` **19/19 PASS** (`0 CRLF`, `ELF_SDL_SYMBOLS: PASS (0)`, `WIN_DLL_CHECK: PASS (0)`). Dictámenes finales: `graphics_code_reviewer` **APROBACIÓN FINAL (FASE 1 - GRÁFICA & REUSABILIDAD)** y `engine_clean_code_reviewer` **APROBACIÓN FINAL (FASE 2 - ARQUITECTURA & REUSABILIDAD)**.
 
 ---
 

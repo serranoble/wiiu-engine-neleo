@@ -7,11 +7,32 @@
 #else
 #include "Graphics/GL/Render2DGL.hpp"
 #endif
+#include <algorithm>
 #include <cstring>
 #include <cctype>
 #include <cmath>
 
 namespace Neleo {
+
+namespace {
+
+[[nodiscard]] float DistSqPointToSegment(float px, float py,
+                                         float ax, float ay,
+                                         float bx, float by) noexcept {
+    const float abx = bx - ax;
+    const float aby = by - ay;
+    const float lenSq = abx * abx + aby * aby;
+    float t = 0.0f;
+    if (lenSq > 1e-6f) {
+        t = ((px - ax) * abx + (py - ay) * aby) / lenSq;
+        t = std::clamp(t, 0.0f, 1.0f);
+    }
+    const float dx = px - (ax + t * abx);
+    const float dy = py - (ay + t * aby);
+    return dx * dx + dy * dy;
+}
+
+} // namespace
 
 void Render2D::GetFont5x7(char c, uint8_t out[5]) {
     std::memset(out, 0, 5);
@@ -142,6 +163,107 @@ void Render2D::DrawPixelString(std::string_view text, int x, int y, int scale, c
 #else
     Render2DGL::Instance().DrawText(text, static_cast<float>(x), static_cast<float>(y),
                                     static_cast<float>(scale), color);
+#endif
+}
+
+uint8_t Render2D::EvaluateFontSDFByte(char c, uint32_t localX, uint32_t localY) noexcept {
+    if (localX >= 32u || localY >= 32u) return 0u;
+    uint8_t cols[5]{};
+    GetFont5x7(c, cols);
+
+    bool anySolid = false;
+    for (int k = 0; k < 5; ++k) {
+        if (cols[k] != 0u) {
+            anySolid = true;
+            break;
+        }
+    }
+    if (!anySolid) return 0u;
+
+    // Evaluación continua de distancia euclidiana a segmentos/cápsulas (ortogonales y diagonales)
+    // sobre la matriz 5x7 para evitar bordes en escalera en glifos curvos o diagonales.
+    auto isActive = [&cols](int col, int row) noexcept -> bool {
+        if (col < 0 || col >= 5 || row < 0 || row >= 7) return false;
+        return (cols[col] & (1u << row)) != 0u;
+    };
+
+    const float px = static_cast<float>(localX);
+    const float py = static_cast<float>(localY);
+    float minDistSq = 1e6f;
+
+    for (int col = 0; col < 5; ++col) {
+        const float ax = 9.0f + static_cast<float>(col) * 3.0f;
+        for (int row = 0; row < 7; ++row) {
+            if (!isActive(col, row)) continue;
+            const float ay = 6.0f + static_cast<float>(row) * 3.0f;
+
+            const float dx = px - ax;
+            const float dy = py - ay;
+            minDistSq = std::min(minDistSq, dx * dx + dy * dy);
+
+            const bool rightOn = isActive(col + 1, row);
+            const bool downOn  = isActive(col, row + 1);
+            const bool upOn    = isActive(col, row - 1);
+
+            if (rightOn) {
+                minDistSq = std::min(minDistSq, DistSqPointToSegment(px, py, ax, ay, ax + 3.0f, ay));
+            }
+            if (downOn) {
+                minDistSq = std::min(minDistSq, DistSqPointToSegment(px, py, ax, ay, ax, ay + 3.0f));
+            }
+            if (isActive(col + 1, row + 1) && !rightOn && !downOn) {
+                minDistSq = std::min(minDistSq, DistSqPointToSegment(px, py, ax, ay, ax + 3.0f, ay + 3.0f));
+            }
+            if (isActive(col + 1, row - 1) && !rightOn && !upOn) {
+                minDistSq = std::min(minDistSq, DistSqPointToSegment(px, py, ax, ay, ax + 3.0f, ay - 3.0f));
+            }
+        }
+    }
+
+    constexpr float kStrokeRadius = 1.65f;
+    constexpr float kSpreadPx     = 4.5f;
+    const float signedDist = kStrokeRadius - std::sqrt(minDistSq);
+    const float norm = std::clamp(0.5f + signedDist / (2.0f * kSpreadPx), 0.0f, 1.0f);
+    return static_cast<uint8_t>(std::floor(norm * 255.0f + 0.5f));
+}
+
+void Render2D::BuildFontSDFAtlasRGBA(uint8_t* dstRgba, uint32_t pitchBytes) noexcept {
+    if (!dstRgba || pitchBytes < SDF_ATLAS_WIDTH * 4u) return;
+
+    for (uint32_t y = 0u; y < SDF_ATLAS_HEIGHT; ++y) {
+        uint8_t* rowPtr = dstRgba + static_cast<size_t>(y) * pitchBytes;
+        for (uint32_t x = 0u; x < SDF_ATLAS_WIDTH; ++x) {
+            rowPtr[x * 4u + 0u] = 255u;
+            rowPtr[x * 4u + 1u] = 255u;
+            rowPtr[x * 4u + 2u] = 255u;
+            rowPtr[x * 4u + 3u] = 0u;
+        }
+    }
+
+    for (uint32_t ch = 1u; ch < 128u; ++ch) {
+        const uint32_t cellX = (ch & 15u) * 32u;
+        const uint32_t cellY = (ch >> 4u) * 32u;
+        for (uint32_t ly = 0u; ly < 32u; ++ly) {
+            uint8_t* rowPtr = dstRgba + static_cast<size_t>(cellY + ly) * pitchBytes;
+            for (uint32_t lx = 0u; lx < 32u; ++lx) {
+                rowPtr[(cellX + lx) * 4u + 3u] = EvaluateFontSDFByte(static_cast<char>(ch), lx, ly);
+            }
+        }
+    }
+}
+
+void Render2D::DrawTextSDF(std::string_view text,
+                           float x,
+                           float y,
+                           float scale,
+                           const ColorRGBA& color,
+                           const ColorRGBA& outlineColor,
+                           float outlineWidth) {
+    if (scale <= 0.0f || text.empty()) return;
+#if defined(__WIIU__) || defined(__wiiu__)
+    Render2DGX2::Instance().DrawTextSDF(text, x, y, scale, color, outlineColor, outlineWidth);
+#else
+    Render2DGL::Instance().DrawTextSDF(text, x, y, scale, color, outlineColor, outlineWidth);
 #endif
 }
 

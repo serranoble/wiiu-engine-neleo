@@ -35,6 +35,7 @@ struct ResourceMetrics {
     float passSkyboxWaterMs{0.0f};
     float passPostFxMs{0.0f};
     float passUi2dMs{0.0f};
+    float gpuPassTotalMs{0.0f};
     uint32_t activeTierIndex{0u};
     uint32_t activeShadowRes{1024u};
 };

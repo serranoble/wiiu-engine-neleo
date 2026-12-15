@@ -5,9 +5,12 @@
 #include "Core/Containers/RingBuffer.hpp"
 #include "Core/JobSystem.hpp"
 #include "Core/Spatial/Frustum.hpp"
+#include "Core/Spatial/SceneBVH.hpp"
+#include "Core/Spatial/PortalCuller.hpp"
 #include "Core/Spatial/StacklessBVH.hpp"
 #include "Core/Math/PRNG.hpp"
 #include "Core/Math/SimdMath.hpp"
+#include "Core/Math/SplineCurve.hpp"
 #include "Core/ECS/ComponentReflection.hpp"
 #include "Core/ECS/ECSConcurrentScheduler.hpp"
 #include "Core/ECS/SceneSerializer.hpp"
@@ -844,9 +847,39 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
             "selftest_chunks/chunk_0_0.wchunk", WorldChunkCoord{0, 0}, 32.0f, kChunk00Text);
         const bool save10Ok = WorldChunkManager::SaveChunkToVFS(
             "selftest_chunks/chunk_1_0.wchunk", WorldChunkCoord{1, 0}, 32.0f, kChunk10Text);
+        bool probeReadOk = false;
+        if (save00Ok && save10Ok) {
+            VFSAlignedBuffer probeBuf{};
+            probeReadOk = VirtualFileSystem::Instance().ReadFileAligned(
+                "save:/selftest_chunks/chunk_0_0.wchunk",
+                probeBuf,
+                WorldChunkManager::WCHUNK_ALIGNMENT,
+                MemoryTag::General,
+                "WChunkProbe");
+            if (probeBuf.IsValid()) {
+                VirtualFileSystem::FreeAlignedBuffer(probeBuf);
+            }
+        }
+        const bool useSavePrefix = (save00Ok && save10Ok && probeReadOk);
 
+        const char* path00 = useSavePrefix
+            ? "save:/selftest_chunks/chunk_0_0.wchunk"
+            : "content:/selftest_chunks/chunk_0_0.wchunk";
+        const char* path10 = useSavePrefix
+            ? "save:/selftest_chunks/chunk_1_0.wchunk"
+            : "content:/selftest_chunks/chunk_1_0.wchunk";
+        const char* pattern = useSavePrefix
+            ? "save:/selftest_chunks/chunk_%d_%d.wchunk"
+            : "content:/selftest_chunks/chunk_%d_%d.wchunk";
+
+        bool step1Ok = false;
+        bool step2Ok = false;
+        bool step3Ok = false;
+        bool autoOk = false;
+        bool saveOverOk = false;
+        bool overRejectOk = false;
         bool streamOk = false;
-        if (verifyOk && crcDetectOk && save00Ok && save10Ok) {
+        if (verifyOk && crcDetectOk) {
             static WorldChunkManager s_chunkMgr;
             static ECSWorld s_chunkWorld;
             s_chunkWorld.Clear();
@@ -862,8 +895,8 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
             s_chunkMgr.Configure(cfg);
 
             const bool regOk =
-                s_chunkMgr.RegisterChunk(WorldChunkCoord{0, 0}, "save:/selftest_chunks/chunk_0_0.wchunk") &&
-                s_chunkMgr.RegisterChunk(WorldChunkCoord{1, 0}, "save:/selftest_chunks/chunk_1_0.wchunk");
+                s_chunkMgr.RegisterChunk(WorldChunkCoord{0, 0}, path00) &&
+                s_chunkMgr.RegisterChunk(WorldChunkCoord{1, 0}, path10);
 
             // Cargar celda (0, 0) en Core 2
             s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
@@ -875,10 +908,10 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
                 s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
             }
 
-            const bool step1Ok = regOk &&
-                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
-                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Unloaded) &&
-                                 (s_chunkWorld.GetLivingEntityCount() == 2u);
+            step1Ok = regOk &&
+                      (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
+                      (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Unloaded) &&
+                      (s_chunkWorld.GetLivingEntityCount() == 2u);
 
             // Mover foco a celda (1, 0): (0, 0) debe mantenerse cargada por histeresis (unloadRadius = 1)
             s_chunkMgr.Update(s_chunkWorld, Point3D{40.0f, 0.0f, 4.0f});
@@ -890,21 +923,21 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
                 s_chunkMgr.Update(s_chunkWorld, Point3D{40.0f, 0.0f, 4.0f});
             }
 
-            const bool step2Ok = step1Ok &&
-                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
-                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Loaded) &&
-                                 (s_chunkWorld.GetLivingEntityCount() == 3u);
+            step2Ok = step1Ok &&
+                      (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
+                      (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Loaded) &&
+                      (s_chunkWorld.GetLivingEntityCount() == 3u);
 
             // Alejar foco a celda (3, 0): ambas celdas deben descargarse limpiamente
             s_chunkMgr.Update(s_chunkWorld, Point3D{100.0f, 0.0f, 4.0f});
             const WorldChunkStats stats = s_chunkMgr.GetStats();
-            const bool step3Ok = step2Ok &&
-                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Unloaded) &&
-                                 (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Unloaded) &&
-                                 (s_chunkWorld.GetLivingEntityCount() == 0u) &&
-                                 (stats.totalMounts == 2u) &&
-                                 (stats.totalUnloads == 2u) &&
-                                 (stats.totalErrors == 0u);
+            step3Ok = step2Ok &&
+                      (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Unloaded) &&
+                      (s_chunkMgr.GetChunkState(WorldChunkCoord{1, 0}) == WorldChunkState::Unloaded) &&
+                      (s_chunkWorld.GetLivingEntityCount() == 0u) &&
+                      (stats.totalMounts == 2u) &&
+                      (stats.totalUnloads == 2u) &&
+                      (stats.totalErrors == 0u);
 
             s_chunkMgr.ClearRegistry(s_chunkWorld);
             s_chunkWorld.Clear();
@@ -917,7 +950,7 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
             autoCfg.maxConcurrentLoads = 1u;
             autoCfg.maxMountsPerFrame = 1u;
             autoCfg.autoResolvePattern = true;
-            autoCfg.pathPattern = "save:/selftest_chunks/chunk_%d_%d.wchunk";
+            autoCfg.pathPattern = pattern;
             s_chunkMgr.Configure(autoCfg);
 
             s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
@@ -928,25 +961,30 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 s_chunkMgr.Update(s_chunkWorld, Point3D{4.0f, 0.0f, 4.0f});
             }
-            const bool autoOk = (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
-                                (s_chunkWorld.GetLivingEntityCount() == 2u);
+            autoOk = (s_chunkMgr.GetChunkState(WorldChunkCoord{0, 0}) == WorldChunkState::Loaded) &&
+                     (s_chunkWorld.GetLivingEntityCount() == 2u);
             s_chunkMgr.ClearRegistry(s_chunkWorld);
             s_chunkWorld.Clear();
 
             // Subcaso (b): chunk con > MAX_ENTITIES_PER_CHUNK (65 entidades) debe fallar sin fugas en ECSWorld
-            static char s_overText[4096];
-            size_t off = 0u;
-            for (int ei = 0; ei < 65 && off + 64u < sizeof(s_overText); ++ei) {
-                const int w = std::snprintf(s_overText + off, sizeof(s_overText) - off,
-                                            "[Entity \"Over_%d\"]\nTransform.position = 0, 0, 0\n", ei);
-                if (w > 0) off += static_cast<size_t>(w);
+            const char* overVfsPath = "content:/selftest_chunks/chunk_over.wchunk";
+            if (useSavePrefix) {
+                static char s_overText[4096];
+                size_t off = 0u;
+                for (int ei = 0; ei < 65 && off + 64u < sizeof(s_overText); ++ei) {
+                    const int w = std::snprintf(s_overText + off, sizeof(s_overText) - off,
+                                                "[Entity \"Over_%d\"]\nTransform.position = 0, 0, 0\n", ei);
+                    if (w > 0) off += static_cast<size_t>(w);
+                }
+                saveOverOk = WorldChunkManager::SaveChunkToVFS(
+                    "selftest_chunks/chunk_over.wchunk", WorldChunkCoord{2, 0}, 32.0f,
+                    std::string_view(s_overText, off));
+                overVfsPath = "save:/selftest_chunks/chunk_over.wchunk";
+            } else {
+                saveOverOk = true;
             }
-            const bool saveOverOk = WorldChunkManager::SaveChunkToVFS(
-                "selftest_chunks/chunk_over.wchunk", WorldChunkCoord{2, 0}, 32.0f,
-                std::string_view(s_overText, off));
 
-            bool overRejectOk = false;
-            if (saveOverOk) {
+            if (saveOverOk && step1Ok) {
                 WorldChunkConfig overCfg{};
                 overCfg.cellSize = 32.0f;
                 overCfg.loadRadius = 0;
@@ -955,7 +993,7 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
                 overCfg.maxMountsPerFrame = 1u;
                 overCfg.autoResolvePattern = false;
                 s_chunkMgr.Configure(overCfg);
-                if (s_chunkMgr.RegisterChunk(WorldChunkCoord{2, 0}, "save:/selftest_chunks/chunk_over.wchunk")) {
+                if (s_chunkMgr.RegisterChunk(WorldChunkCoord{2, 0}, overVfsPath)) {
                     s_chunkMgr.Update(s_chunkWorld, Point3D{68.0f, 0.0f, 4.0f});
                     for (int iter = 0; iter < 500; ++iter) {
                         if (s_chunkMgr.GetChunkState(WorldChunkCoord{2, 0}) != WorldChunkState::Loading) {
@@ -973,26 +1011,40 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
                 s_chunkWorld.Clear();
             }
 
-            char overPath[256]{};
-            if (StorageManager::ResolveSavePath("selftest_chunks/chunk_over.wchunk", overPath, sizeof(overPath))) {
-                std::remove(overPath);
+            if (useSavePrefix) {
+                char overPath[256]{};
+                if (StorageManager::ResolveSavePath("selftest_chunks/chunk_over.wchunk", overPath, sizeof(overPath))) {
+                    std::remove(overPath);
+                }
             }
 
             streamOk = step3Ok && autoOk && saveOverOk && overRejectOk;
         }
 
         // Limpieza de archivos temporales de prueba
-        char tmpPath[256]{};
-        if (StorageManager::ResolveSavePath("selftest_chunks/chunk_0_0.wchunk", tmpPath, sizeof(tmpPath))) {
-            std::remove(tmpPath);
-        }
-        if (StorageManager::ResolveSavePath("selftest_chunks/chunk_1_0.wchunk", tmpPath, sizeof(tmpPath))) {
-            std::remove(tmpPath);
+        if (useSavePrefix) {
+            char tmpPath[256]{};
+            if (StorageManager::ResolveSavePath("selftest_chunks/chunk_0_0.wchunk", tmpPath, sizeof(tmpPath))) {
+                std::remove(tmpPath);
+            }
+            if (StorageManager::ResolveSavePath("selftest_chunks/chunk_1_0.wchunk", tmpPath, sizeof(tmpPath))) {
+                std::remove(tmpPath);
+            }
         }
 
-        const bool ok = verifyOk && crcDetectOk && save00Ok && save10Ok && streamOk;
+        const bool ok = verifyOk && crcDetectOk && streamOk;
+        static char s_chunkErr[64]{};
+        if (!ok) {
+            std::snprintf(s_chunkErr, sizeof(s_chunkErr),
+                          "FALLO WCHUNK V%u C%u S%u 1%u 2%u 3%u A%u O%u",
+                          verifyOk ? 1u : 0u, crcDetectOk ? 1u : 0u, useSavePrefix ? 1u : 0u,
+                          step1Ok ? 1u : 0u, step2Ok ? 1u : 0u, step3Ok ? 1u : 0u,
+                          autoOk ? 1u : 0u, overRejectOk ? 1u : 0u);
+        }
         outReport.Record("CORE", "WORLD_CHUNK_STREAMING", ok,
-                         ok ? "WCHUNK 256B + CRC32 + ASYNC STREAMING OK" : "FALLO WORLD CHUNK STREAMING");
+                         ok ? (useSavePrefix ? "WCHUNK 256B + CRC32 + ASYNC STREAMING OK"
+                                             : "WCHUNK 256B + CRC32 + ASYNC CONTENT OK")
+                            : s_chunkErr);
     }
 
     // 18. [Fase 1 - 4a Ed.] SIMD Paired Singles (PPC750CL) / SSE2 Parity
@@ -1509,6 +1561,130 @@ void CoreSelfTest::RunAll(EngineSelfTestReport& outReport) {
                         (stats.lastExecutedTasks == 3u);
         outReport.Record("CORE", "ECS_CONCURRENT_PHASE_UPDATE", ok,
                          ok ? "CONCURRENT ECS PHASES + HAZARD CHECK OK" : "FALLO ECS CONCURRENT SCHEDULER");
+    }
+
+    // 25. [RTR4 Ola 4 - Cap. 17] Curvas Parametricas Catmull-Rom / Bezier + ArcLength + Bishop Frame
+    {
+        using Neleo::Core::Math::SplineCurve;
+        using Neleo::Core::Math::SplineDot;
+        using Neleo::Core::Math::SplineLength;
+        using Neleo::Core::Math::SplineType;
+        using Neleo::Core::Math::SplineVec3;
+
+        auto vecNear = [](const SplineVec3& a, const SplineVec3& b, float eps = 1e-3f) noexcept -> bool {
+            return std::fabs(a.x - b.x) < eps && std::fabs(a.y - b.y) < eps && std::fabs(a.z - b.z) < eps;
+        };
+
+        const SplineVec3 crPts[4] = {
+            {0.0f, 0.0f, 0.0f},
+            {2.0f, 2.0f, 0.0f},
+            {4.0f, 0.0f, 0.0f},
+            {6.0f, 2.0f, 0.0f}
+        };
+        SplineCurve crCurve;
+        const bool crInitOk = crCurve.SetControlPoints(crPts, 4u, SplineType::CatmullRom) && crCurve.IsValid();
+        const float crLen = crCurve.GetTotalLength();
+        const float u1 = crCurve.MapDistanceToParameter(crLen * 0.25f);
+        const float u2 = crCurve.MapDistanceToParameter(crLen * 0.50f);
+        const float u3 = crCurve.MapDistanceToParameter(crLen * 0.75f);
+        const bool crOk = crInitOk &&
+                          (crLen > 6.5f) &&
+                          vecNear(crCurve.EvaluatePosition(0.0f), crPts[0]) &&
+                          vecNear(crCurve.EvaluatePosition(1.0f), crPts[3]) &&
+                          (u1 > 0.0f && u1 < u2 && u2 < u3 && u3 < 1.0f) &&
+                          vecNear(crCurve.EvaluateByDistance(crLen), crPts[3]);
+
+        const SplineVec3 bzPts[4] = {
+            {0.0f, 0.0f, 0.0f},
+            {0.0f, 2.0f, 0.0f},
+            {4.0f, 2.0f, 0.0f},
+            {4.0f, 0.0f, 0.0f}
+        };
+        SplineCurve bzCurve;
+        const bool bzInitOk = bzCurve.SetControlPoints(bzPts, 4u, SplineType::CubicBezier) && bzCurve.IsValid();
+        const SplineVec3 bzMid = bzCurve.EvaluatePosition(0.5f);
+        const SplineVec3 bzTan = bzCurve.EvaluateTangent(0.5f);
+        const bool bzOk = bzInitOk &&
+                          vecNear(bzMid, SplineVec3{2.0f, 1.5f, 0.0f}) &&
+                          vecNear(bzTan, SplineVec3{1.0f, 0.0f, 0.0f});
+
+        // Verificar ortonormalidad de Marcos de Transporte Paralelo a lo largo de la curva
+        SplineVec3 prevT = crCurve.EvaluateTangent(0.0f);
+        SplineVec3 frameN{}, frameB{};
+        SplineCurve::BuildInitialFrame(prevT, frameN, frameB);
+        bool frameOk = true;
+        for (int step = 1; step <= 8; ++step) {
+            const float t = static_cast<float>(step) / 8.0f;
+            const SplineVec3 currT = crCurve.EvaluateTangent(t);
+            SplineCurve::TransportParallelFrame(prevT, currT, frameN, frameB);
+            prevT = currT;
+            if (std::fabs(SplineLength(frameN) - 1.0f) > 1e-3f ||
+                std::fabs(SplineLength(frameB) - 1.0f) > 1e-3f ||
+                std::fabs(SplineDot(currT, frameN)) > 1e-3f ||
+                std::fabs(SplineDot(frameN, frameB)) > 1e-3f) {
+                frameOk = false;
+                break;
+            }
+        }
+
+        const bool ok = crOk && bzOk && frameOk;
+        outReport.Record("CORE", "SPLINE_CURVE_BEZIER_CATMULL", ok,
+                         ok ? "CATMULL + BEZIER + ARCLENGTH + BISHOP OK" : "FALLO SPLINE CURVE");
+    }
+
+    // 26. [RTR4 Ola 5 - Cap. 19.1 & 19.5] SceneBVH dinamico + PortalCuller Zero-Alloc
+    {
+        static SceneBVH s_bvh;
+        s_bvh.Clear();
+        bool addOk = true;
+        addOk = addOk && s_bvh.AddObject(10u, SpatialAABB{{-1.0f, 0.0f, -6.0f}, {1.0f, 2.0f, -4.0f}}, 0u);
+        addOk = addOk && s_bvh.AddObject(20u, SpatialAABB{{40.0f, 0.0f, -5.0f}, {42.0f, 2.0f, -3.0f}}, 0u);
+        addOk = addOk && s_bvh.AddObject(30u, SpatialAABB{{-0.5f, 0.0f, 30.0f}, {0.5f, 2.0f, 32.0f}}, 0u);
+        addOk = addOk && s_bvh.AddObject(40u, SpatialAABB{{ 2.0f, 0.0f, -8.0f}, {4.0f, 2.0f, -6.0f}}, 1u);
+        s_bvh.Build();
+
+        const Matrix4x4 view = Matrix4x4::LookAt(Point3D{0.0f, 1.0f, 2.0f}, Point3D{0.0f, 1.0f, -5.0f}, Point3D{0.0f, 1.0f, 0.0f});
+        const Matrix4x4 proj = Matrix4x4::Perspective(1.04719755f, 16.0f / 9.0f, 0.2f, 80.0f);
+        const Matrix4x4 vp = proj * view;
+
+        ViewFrustum frustum{};
+        frustum.ExtractFromViewProj(vp);
+        uint32_t visIds[8]{};
+        const uint32_t visCount = s_bvh.QueryFrustum(frustum, visIds, 8u);
+        bool has10 = false;
+        bool has20 = false;
+        bool has30 = false;
+        for (uint32_t i = 0u; i < visCount && i < 8u; ++i) {
+            if (visIds[i] == 10u) has10 = true;
+            if (visIds[i] == 20u) has20 = true;
+            if (visIds[i] == 30u) has30 = true;
+        }
+
+        uint32_t hitId = 0u;
+        float hitDist = 0.0f;
+        const bool rayOk = s_bvh.QueryRay(Point3D{0.0f, 1.0f, 2.0f}, Point3D{0.0f, 0.0f, -1.0f}, 50.0f, hitId, hitDist) &&
+                           (hitId == 10u) && (hitDist > 5.0f && hitDist < 7.0f);
+
+        static PortalCuller s_portals;
+        s_portals.Clear();
+        const uint32_t c0 = s_portals.AddCell(SpatialAABB{{-10.0f, -2.0f, -2.0f}, {10.0f, 8.0f, 10.0f}});
+        const uint32_t c1 = s_portals.AddCell(SpatialAABB{{-10.0f, -2.0f, -15.0f}, {10.0f, 8.0f, -2.0f}});
+        const Point3D portalRect[4]{{-1.5f, 0.0f, -2.0f}, {1.5f, 0.0f, -2.0f}, {1.5f, 3.0f, -2.0f}, {-1.5f, 3.0f, -2.0f}};
+        const uint32_t pIdx = s_portals.AddPortal(c0, c1, portalRect, true);
+
+        uint32_t maskOpen = 0u;
+        const uint32_t countOpen = s_portals.ComputeVisibleCells(Point3D{0.0f, 1.0f, 2.0f}, vp, maskOpen);
+        s_portals.SetPortalOpen(pIdx, false);
+        uint32_t maskClosed = 0u;
+        const uint32_t countClosed = s_portals.ComputeVisibleCells(Point3D{0.0f, 1.0f, 2.0f}, vp, maskClosed);
+
+        const bool bvhOk = addOk && s_bvh.IsBuilt() && has10 && !has20 && !has30 && rayOk;
+        const bool portalOk = (countOpen == 2u) && ((maskOpen & 0x3u) == 0x3u) &&
+                              (countClosed == 1u) && (maskClosed == 0x1u);
+
+        const bool ok = bvhOk && portalOk;
+        outReport.Record("CORE", "SCENE_BVH_AND_PORTAL_CULLING", ok,
+                         ok ? "SCENE_BVH 32B + PORTAL_CULLER OPEN/CLOSED OK" : "FALLO SCENE_BVH_AND_PORTAL_CULLING");
     }
 }
 

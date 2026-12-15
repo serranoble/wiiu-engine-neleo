@@ -31,10 +31,17 @@ class BasicRenderGraph {
     static_assert(MaxPasses > 0u, "BasicRenderGraph requiere MaxPasses > 0");
 public:
     static constexpr uint32_t MAX_PASSES = MaxPasses;
+    using GpuPassHookFn = void (*)(uint32_t passIdx, const char* name, void* userData);
 
     void Reset() noexcept {
         m_passCount = 0u;
         m_executedCount = 0u;
+    }
+
+    void SetGpuProfilerHooks(GpuPassHookFn beginFn, GpuPassHookFn endFn, void* userData = nullptr) noexcept {
+        m_gpuBeginFn = beginFn;
+        m_gpuEndFn = endFn;
+        m_gpuHookUserData = userData;
     }
 
     [[nodiscard]] bool AddPass(const char* name,
@@ -63,7 +70,13 @@ public:
                 continue;
             }
             const uint64_t startTicks = PlatformClock::GetPerformanceCounter();
+            if (m_gpuBeginFn) {
+                m_gpuBeginFn(m_executedCount, node.name, m_gpuHookUserData);
+            }
             node.executeFn(node.userData);
+            if (m_gpuEndFn) {
+                m_gpuEndFn(m_executedCount, node.name, m_gpuHookUserData);
+            }
             const uint64_t endTicks = PlatformClock::GetPerformanceCounter();
             const uint64_t deltaTicks = (endTicks >= startTicks) ? (endTicks - startTicks) : 0u;
             profiler.AddZoneTicks(node.profileZone, deltaTicks);
@@ -83,6 +96,9 @@ private:
     std::array<RenderPassNode, MAX_PASSES> m_passes{};
     uint32_t m_passCount{0u};
     uint32_t m_executedCount{0u};
+    GpuPassHookFn m_gpuBeginFn{nullptr};
+    GpuPassHookFn m_gpuEndFn{nullptr};
+    void* m_gpuHookUserData{nullptr};
 };
 
 using RenderGraph = BasicRenderGraph<16u>;

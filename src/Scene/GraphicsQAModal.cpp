@@ -10,14 +10,21 @@
 #include "Scene/SceneQA_GameplaySystems.hpp"
 #include "Scene/SceneQA_PhysicsAudioStreaming.hpp"
 #include "Scene/SceneQA_LightProbesAnim4thEd.hpp"
+#include "Scene/SceneQA_RTR4_MaterialsAA.hpp"
+#include "Scene/SceneQA_RTR4_ShadowsSSAO.hpp"
+#include "Scene/SceneQA_RTR4_AtmoPostNPR.hpp"
+#include "Scene/SceneQA_RTR4_ClusteredDecals.hpp"
 #include "Scene/SceneManager.hpp"
 #include "Core/Diagnostics/EngineSelfTestSuite.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
+#include "Core/StackString.hpp"
+#include "Framework/Debug/DebugConsole.hpp"
 #include "Input/InputManager.hpp"
 #include "Audio/AudioManager.hpp"
 #include "Graphics/Render2D.hpp"
 #include "Graphics/Color.hpp"
 #include <cstdio>
+#include <cstring>
 #include <memory>
 
 namespace Neleo {
@@ -27,11 +34,15 @@ constexpr int kModalX = 110;
 constexpr int kModalY = 56;
 constexpr int kModalW = 1060;
 constexpr int kModalH = 608;
+constexpr int kTabY   = 126;
+constexpr int kTabH   = 34;
+constexpr int kTabGap = 16;
 constexpr int kListX  = 140;
-constexpr int kListY  = 142;
+constexpr int kListY  = 172;
 constexpr int kRowW   = 1000;
-constexpr int kRowH   = 36;
-constexpr int kRowGap = 4;
+constexpr int kTabW   = (kRowW - kTabGap) / 2;
+constexpr int kRowH   = 44;
+constexpr int kRowGap = 8;
 } // namespace
 
 GraphicsQAModal::GraphicsQAModal()
@@ -47,7 +58,11 @@ GraphicsQAModal::GraphicsQAModal()
         {"G8", "qa.suite.g8", "CGP 16 / RTR4 11,22",  true},
         {"G9", "qa.suite.g9", "GEA 12-16 (OBB/Hinge/Anim/WScene)", true},
         {"G10", "qa.suite.g10", "GEA 4th Ed. 14.6, 15.6, 17.3 (CCD/Cloth/.wchunk/Stems)", true},
-        {"G11", "qa.suite.g11", "GEA 4th Ed. 13.7-13.12, 17.7, SH L2 (Cornell/Anim/ECS)", true}
+        {"G11", "qa.suite.g11", "GEA 4th Ed. 13.7-13.12, 17.7, SH L2 (Cornell/Anim/ECS)", true},
+        {"G12", "qa.suite.g12", "RTR4 5,6,8,9,10 (FXAA/LUT/IBL/POM/CC/Cloth/BC5)", true},
+        {"G13", "qa.suite.g13", "RTR4 7,11 (CSM/SkinShadow/Poisson/SSAO/UV2)", true},
+        {"G14", "qa.suite.g14", "RTR4 12-15 (Atmo/Karis/DoF/MBlur/GodRays/SoftPart/Sobel/SDF)", true},
+        {"G15", "qa.suite.g15", "RTR4 16-20,22 (Clustered48/BVH/Portal/Occ/GPUProf/Pick/Decals)", true}
     }};
 
     m_closeButton.SetColors(
@@ -59,8 +74,41 @@ GraphicsQAModal::GraphicsQAModal()
     );
 }
 
+void GraphicsQAModal::LogSelfTestFailuresToConsole() const noexcept {
+    if (m_selfTestReport.failedCount == 0u) {
+        return;
+    }
+    auto& console = DebugConsole::Instance();
+    const uint32_t stored = (m_selfTestReport.totalCount < Diagnostics::EngineSelfTestReport::CAPACITY)
+                                ? m_selfTestReport.totalCount
+                                : static_cast<uint32_t>(Diagnostics::EngineSelfTestReport::CAPACITY);
+    for (uint32_t i = 0u; i < stored; ++i) {
+        const auto& item = m_selfTestReport.items[i];
+        if (!item.passed) {
+            StackString<DebugConsole::LINE_CAP> line{};
+            line.Format("[SELFTEST FAIL] %s/%s: %s", item.subsystem, item.name, item.detail);
+            console.PushLine(line.string_view());
+        }
+    }
+}
+
 void GraphicsQAModal::OnAttach() {
     m_selfTestReport = Diagnostics::EngineSelfTestSuite::RunAll();
+    m_selectedFailureIndex = 0u;
+    LogSelfTestFailuresToConsole();
+}
+
+void GraphicsQAModal::SwitchPage(size_t newPage) noexcept {
+    if (newPage >= PAGE_COUNT || newPage == m_activePage) {
+        return;
+    }
+    const size_t oldStart = GetPageStart(m_activePage);
+    const size_t localRow = (m_selectedIndex >= oldStart) ? (m_selectedIndex - oldStart) : 0u;
+    m_activePage = newPage;
+    const size_t newStart = GetPageStart(newPage);
+    const size_t newCount = GetPageCount(newPage);
+    m_selectedIndex = newStart + ((localRow < newCount) ? localRow : (newCount - 1u));
+    AudioManager::Instance().PlayClick();
 }
 
 void GraphicsQAModal::LaunchSelectedSuite() {
@@ -118,6 +166,22 @@ void GraphicsQAModal::LaunchSelectedSuite() {
         SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_LightProbesAnim4thEd>());
         return;
     }
+    if (m_selectedIndex == 11u) {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_RTR4_MaterialsAA>());
+        return;
+    }
+    if (m_selectedIndex == 12u) {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_RTR4_ShadowsSSAO>());
+        return;
+    }
+    if (m_selectedIndex == 13u) {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_RTR4_AtmoPostNPR>());
+        return;
+    }
+    if (m_selectedIndex == 14u) {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_RTR4_ClusteredDecals>());
+        return;
+    }
 }
 
 void GraphicsQAModal::Update(float dt) {
@@ -132,15 +196,27 @@ void GraphicsQAModal::Update(float dt) {
         return;
     }
 
-    // Selección táctil directa sobre filas de suites
+    // Selección táctil directa sobre pestañas o filas visibles de la lista activa
     if (touch.justPressed) {
         const int tx = static_cast<int>(touch.x);
         const int ty = static_cast<int>(touch.y);
+        if (ty >= kTabY && ty <= (kTabY + kTabH)) {
+            if (tx >= kListX && tx <= (kListX + kTabW)) {
+                SwitchPage(0u);
+                return;
+            }
+            if (tx >= (kListX + kTabW + kTabGap) && tx <= (kListX + kRowW)) {
+                SwitchPage(1u);
+                return;
+            }
+        }
         if (tx >= kListX && tx <= (kListX + kRowW)) {
-            for (size_t i = 0; i < SUITE_COUNT; ++i) {
-                const int ry = kListY + static_cast<int>(i) * (kRowH + kRowGap);
+            const size_t pageStart = GetPageStart(m_activePage);
+            const size_t pageCount = GetPageCount(m_activePage);
+            for (size_t localIdx = 0; localIdx < pageCount; ++localIdx) {
+                const int ry = kListY + static_cast<int>(localIdx) * (kRowH + kRowGap);
                 if (ty >= ry && ty <= (ry + kRowH)) {
-                    m_selectedIndex = i;
+                    m_selectedIndex = pageStart + localIdx;
                     LaunchSelectedSuite();
                     return;
                 }
@@ -150,18 +226,24 @@ void GraphicsQAModal::Update(float dt) {
 
     bool navUp = false;
     bool navDown = false;
+    bool navPrevPage = false;
+    bool navNextPage = false;
     bool confirm = false;
     bool cancel = false;
     bool rerunTests = false;
+    bool nextFailure = false;
 
     for (size_t p = 0; p < InputManager::MAX_PLAYERS; ++p) {
         const auto& pad = InputManager::Instance().GetGamepad(p);
         if (!pad.isConnected) continue;
-        if (pad.WasJustPressed(VirtualButton::DPadUp))   navUp = true;
-        if (pad.WasJustPressed(VirtualButton::DPadDown)) navDown = true;
+        if (pad.WasJustPressed(VirtualButton::DPadUp))    navUp = true;
+        if (pad.WasJustPressed(VirtualButton::DPadDown))  navDown = true;
+        if (pad.WasJustPressed(VirtualButton::DPadLeft)  || pad.WasJustPressed(VirtualButton::L)) navPrevPage = true;
+        if (pad.WasJustPressed(VirtualButton::DPadRight) || pad.WasJustPressed(VirtualButton::R)) navNextPage = true;
         if (pad.WasJustPressed(VirtualButton::A) || pad.WasJustPressed(VirtualButton::Plus)) confirm = true;
         if (pad.WasJustPressed(VirtualButton::B))        cancel = true;
         if (pad.WasJustPressed(VirtualButton::X))        rerunTests = true;
+        if (pad.WasJustPressed(VirtualButton::Y))        nextFailure = true;
     }
 
     if (cancel) {
@@ -172,13 +254,29 @@ void GraphicsQAModal::Update(float dt) {
     if (rerunTests) {
         AudioManager::Instance().PlayClick();
         m_selfTestReport = Diagnostics::EngineSelfTestSuite::RunAll();
+        m_selectedFailureIndex = 0u;
+        LogSelfTestFailuresToConsole();
     }
-    if (navUp) {
+    if (nextFailure && m_selfTestReport.failedCount > 1u) {
         AudioManager::Instance().PlayClick();
-        m_selectedIndex = (m_selectedIndex + SUITE_COUNT - 1u) % SUITE_COUNT;
-    } else if (navDown) {
+        m_selectedFailureIndex = (m_selectedFailureIndex + 1u) % m_selfTestReport.failedCount;
+    }
+    if (navPrevPage) {
+        SwitchPage((m_activePage + PAGE_COUNT - 1u) % PAGE_COUNT);
+    } else if (navNextPage) {
+        SwitchPage((m_activePage + 1u) % PAGE_COUNT);
+    }
+    if (navUp || navDown) {
+        const size_t pageStart = GetPageStart(m_activePage);
+        const size_t pageCount = GetPageCount(m_activePage);
+        const size_t localIdx = (m_selectedIndex >= pageStart && m_selectedIndex < (pageStart + pageCount))
+                                    ? (m_selectedIndex - pageStart)
+                                    : 0u;
+        const size_t nextLocal = navUp
+                                     ? ((localIdx + pageCount - 1u) % pageCount)
+                                     : ((localIdx + 1u) % pageCount);
+        m_selectedIndex = pageStart + nextLocal;
         AudioManager::Instance().PlayClick();
-        m_selectedIndex = (m_selectedIndex + 1u) % SUITE_COUNT;
     } else if (confirm) {
         LaunchSelectedSuite();
         return;
@@ -193,12 +291,28 @@ void GraphicsQAModal::Render() {
 
     // Marco principal del modal
     Render2D::DrawBox(kModalX, kModalY, kModalW, kModalH, ColorRGBA{12, 22, 38, 245}, ColorRGBA::Cyan());
-    Render2D::DrawPixelString(NELEO_LOC("qa.title"), 265, 74, 3, ColorRGBA::Cyan());
-    Render2D::DrawPixelString(NELEO_LOC("qa.subtitle"), 280, 112, 2, ColorRGBA::Yellow());
+    Render2D::DrawPixelString(NELEO_LOC("qa.title"), 265, 68, 3, ColorRGBA::Cyan());
+    Render2D::DrawPixelString(NELEO_LOC("qa.subtitle"), 175, 102, 2, ColorRGBA::Yellow());
 
-    for (size_t i = 0; i < SUITE_COUNT; ++i) {
+    // Pestañas superiores de las 2 listas (Lista 1: Core G1-G8 | Lista 2: GEA 4a Ed. + RTR4 G9-G15)
+    for (size_t tab = 0; tab < PAGE_COUNT; ++tab) {
+        const int tabX = (tab == 0u) ? kListX : (kListX + kTabW + kTabGap);
+        const bool active = (tab == m_activePage);
+        const ColorRGBA tabFill = active ? ColorRGBA{20, 78, 108, 245} : ColorRGBA{16, 28, 44, 215};
+        const ColorRGBA tabBorder = active ? ColorRGBA::Yellow() : ColorRGBA{75, 105, 135, 220};
+        const ColorRGBA tabText = active ? ColorRGBA::White() : ColorRGBA{175, 195, 215, 255};
+        Render2D::DrawBox(tabX, kTabY, kTabW, kTabH, tabFill, tabBorder);
+        const char* tabKey = (tab == 0u) ? "qa.tab.core" : "qa.tab.advanced";
+        Render2D::DrawPixelString(LocalizationManager::Instance().GetCStr(tabKey),
+                                  tabX + 20, kTabY + 10, 2, tabText);
+    }
+
+    const size_t pageStart = GetPageStart(m_activePage);
+    const size_t pageCount = GetPageCount(m_activePage);
+    for (size_t localIdx = 0; localIdx < pageCount; ++localIdx) {
+        const size_t i = pageStart + localIdx;
         const auto& suite = m_suites[i];
-        const int ry = kListY + static_cast<int>(i) * (kRowH + kRowGap);
+        const int ry = kListY + static_cast<int>(localIdx) * (kRowH + kRowGap);
         const bool selected = (i == m_selectedIndex);
 
         const ColorRGBA fill = selected
@@ -214,13 +328,13 @@ void GraphicsQAModal::Render() {
         std::snprintf(rowBuf, sizeof(rowBuf), "[%s] %s",
                       suite.code, LocalizationManager::Instance().GetCStr(suite.title));
         const ColorRGBA textCol = suite.implemented ? ColorRGBA::White() : ColorRGBA{155, 165, 185, 255};
-        Render2D::DrawPixelString(rowBuf, kListX + 14, ry + 6, 2, textCol);
+        Render2D::DrawPixelString(rowBuf, kListX + 14, ry + 7, 2, textCol);
 
         const char* badge = suite.implemented ? NELEO_LOC_CSTR("qa.badge.active") : NELEO_LOC_CSTR("qa.badge.planned");
         const ColorRGBA badgeCol = suite.implemented ? ColorRGBA{110, 255, 150, 255} : ColorRGBA{215, 175, 95, 255};
-        Render2D::DrawPixelString(badge, kListX + 835, ry + 6, 2, badgeCol);
+        Render2D::DrawPixelString(badge, kListX + 865, ry + 7, 2, badgeCol);
 
-        Render2D::DrawPixelString(suite.refBooks, kListX + 74, ry + 24, 1, ColorRGBA{165, 205, 240, 255});
+        Render2D::DrawPixelString(suite.refBooks, kListX + 74, ry + 28, 1, ColorRGBA{165, 205, 240, 255});
     }
 
     if (m_noticeTimer > 0.0f) {
@@ -239,13 +353,26 @@ void GraphicsQAModal::Render() {
                           activeSuites, static_cast<unsigned>(SUITE_COUNT));
             Render2D::DrawPixelString(selfTestBuf, 140, 620, 2, ColorRGBA{115, 255, 160, 255});
         } else {
-            const auto* fail = m_selfTestReport.GetFirstFailure();
+            const auto* fail = m_selfTestReport.GetNthFailure(m_selectedFailureIndex);
+            if (!fail) {
+                fail = m_selfTestReport.GetFirstFailure();
+            }
             std::snprintf(selfTestBuf, sizeof(selfTestBuf),
                           NELEO_LOC_CSTR("qa.selftest.fail"),
                           m_selfTestReport.passedCount, m_selfTestReport.totalCount,
                           fail ? fail->name : "UNKNOWN",
                           fail ? fail->detail : "");
-            Render2D::DrawPixelString(selfTestBuf, 140, 620, 2, ColorRGBA{255, 95, 95, 255});
+            const int failScale = (std::strlen(selfTestBuf) > 68u) ? 1 : 2;
+            Render2D::DrawPixelString(selfTestBuf, 140, (failScale == 1) ? 624 : 620,
+                                      failScale, ColorRGBA{255, 95, 95, 255});
+            if (m_selfTestReport.failedCount > 1u) {
+                char cycleBuf[96];
+                std::snprintf(cycleBuf, sizeof(cycleBuf),
+                              "FAILURE %u/%u | PRESS (Y) FOR NEXT | ALL FAILURES LOGGED TO DEBUG CONSOLE",
+                              static_cast<unsigned>(m_selectedFailureIndex + 1u),
+                              static_cast<unsigned>(m_selfTestReport.failedCount));
+                Render2D::DrawPixelString(cycleBuf, 140, 642, 1, ColorRGBA::Yellow());
+            }
         }
     }
 

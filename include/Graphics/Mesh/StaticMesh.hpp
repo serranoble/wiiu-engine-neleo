@@ -95,6 +95,21 @@ public:
     [[nodiscard]] const GX2RBuffer* GetIBO() const noexcept { return &m_ibo; }
 
     /**
+     * @brief [RTR4 Ola 2 - Cap. 11.5] Adjunta un stream secundario UV2 opcional (8 B/vertice) para Baked Lightmaps.
+     */
+    bool SetLightmapUV2(const float* uv2Pairs, uint32_t vertexCount);
+    [[nodiscard]] bool HasLightmapUV2() const noexcept { return m_hasUv2; }
+    [[nodiscard]] GX2RBuffer* GetUV2VBO() noexcept { return m_hasUv2 ? &m_uv2Vbo : nullptr; }
+    [[nodiscard]] const GX2RBuffer* GetUV2VBO() const noexcept { return m_hasUv2 ? &m_uv2Vbo : nullptr; }
+
+    /**
+     * @brief [RTR4 Ola 4 - Cap. 16.4] Serializa vértices e índices en binario .wmesh v2 compacto (24 B/vértice, Big-Endian).
+     */
+    [[nodiscard]] static bool SerializeCompactV2(const std::vector<MeshVertex>& vertices,
+                                                 const std::vector<uint32_t>& indices,
+                                                 std::vector<uint8_t>& outBytes);
+
+    /**
      * @brief Suite de autodiagnóstico en tiempo de arranque para validar la integridad del subsistema de mallas.
      */
     [[nodiscard]] static bool VerifyMeshIntegrity();
@@ -102,12 +117,15 @@ public:
 private:
     bool UploadToGPU(const uint8_t* vboData, uint32_t vboSize,
                      const uint8_t* iboData, uint32_t iboSize);
+    void DestroyUV2() noexcept;
 
     MeshHeader m_header{};
     bool m_loaded{false};
+    bool m_hasUv2{false};
 
     GX2RBuffer m_vbo{};
     GX2RBuffer m_ibo{};
+    GX2RBuffer m_uv2Vbo{};
 };
 
 } // namespace Neleo

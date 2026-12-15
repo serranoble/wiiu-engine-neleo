@@ -55,16 +55,24 @@ struct SelfTestReport {
     }
 
     [[nodiscard]] const SelfTestItem* GetFirstFailure() const noexcept {
+        return GetNthFailure(0u);
+    }
+
+    [[nodiscard]] const SelfTestItem* GetNthFailure(uint32_t failureIndex) const noexcept {
         const uint32_t stored = (totalCount < MaxItems) ? totalCount : static_cast<uint32_t>(MaxItems);
+        uint32_t seen = 0u;
         for (uint32_t i = 0u; i < stored; ++i) {
             if (!items[i].passed) {
-                return &items[i];
+                if (seen == failureIndex) {
+                    return &items[i];
+                }
+                ++seen;
             }
         }
         return nullptr;
     }
 };
 
-using EngineSelfTestReport = SelfTestReport<96u>;
+using EngineSelfTestReport = SelfTestReport<128u>;
 
 } // namespace Neleo::Diagnostics

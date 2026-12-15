@@ -33,6 +33,7 @@ inline constexpr GLenum GL_ONE_VAL                      = 0x0001u;
 inline constexpr GLenum GL_LESS_VAL                     = 0x0201u;
 inline constexpr GLenum GL_EQUAL_VAL                    = 0x0202u;
 inline constexpr GLenum GL_LEQUAL_VAL                   = 0x0203u;
+inline constexpr GLenum GL_GEQUAL_VAL                   = 0x0206u;
 inline constexpr GLenum GL_ALWAYS_VAL                   = 0x0207u;
 inline constexpr GLenum GL_SRC_ALPHA_VAL                = 0x0302u;
 inline constexpr GLenum GL_ONE_MINUS_SRC_ALPHA_VAL      = 0x0303u;
@@ -54,6 +55,7 @@ inline constexpr GLenum GL_UNSIGNED_SHORT_VAL           = 0x1403u;
 inline constexpr GLenum GL_UNSIGNED_INT_VAL             = 0x1405u;
 inline constexpr GLenum GL_FLOAT_VAL                    = 0x1406u;
 inline constexpr GLenum GL_HALF_FLOAT_VAL               = 0x140Bu;
+inline constexpr GLenum GL_COLOR_VAL                    = 0x1800u;
 inline constexpr GLenum GL_DEPTH_COMPONENT_VAL          = 0x1902u;
 inline constexpr GLenum GL_RGBA_VAL                     = 0x1908u;
 inline constexpr GLenum GL_NEAREST_VAL                  = 0x2600u;
@@ -73,20 +75,28 @@ inline constexpr GLenum GL_CLAMP_TO_EDGE_VAL            = 0x812Fu;
 inline constexpr GLenum GL_TEXTURE_MAX_LEVEL_VAL        = 0x813Du;
 inline constexpr GLenum GL_DEPTH_COMPONENT24_VAL        = 0x81A6u;
 inline constexpr GLenum GL_MIRRORED_REPEAT_VAL          = 0x8370u;
+inline constexpr GLenum GL_R16UI_VAL                    = 0x8234u;
 inline constexpr GLenum GL_TEXTURE0_VAL                 = 0x84C0u;
 inline constexpr GLenum GL_TEXTURE1_VAL                 = 0x84C1u;
 inline constexpr GLenum GL_TEXTURE2_VAL                 = 0x84C2u;
+inline constexpr GLenum GL_TEXTURE3_VAL                 = 0x84C3u;
 inline constexpr GLenum GL_TEXTURE_MAX_ANISOTROPY_EXT_VAL     = 0x84FEu;
 inline constexpr GLenum GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT_VAL = 0x84FFu;
+inline constexpr GLenum GL_RGBA32F_VAL                  = 0x8814u;
 inline constexpr GLenum GL_RGBA16F_VAL                  = 0x881Au;
+inline constexpr GLenum GL_QUERY_RESULT_VAL             = 0x8866u;
+inline constexpr GLenum GL_QUERY_RESULT_AVAILABLE_VAL   = 0x8867u;
 inline constexpr GLenum GL_ARRAY_BUFFER_VAL             = 0x8892u;
 inline constexpr GLenum GL_ELEMENT_ARRAY_BUFFER_VAL     = 0x8893u;
+inline constexpr GLenum GL_TIME_ELAPSED_VAL             = 0x88BFu;
 inline constexpr GLenum GL_STATIC_DRAW_VAL              = 0x88E4u;
 inline constexpr GLenum GL_DYNAMIC_DRAW_VAL             = 0x88E8u;
 inline constexpr GLenum GL_FRAGMENT_SHADER_VAL          = 0x8B30u;
 inline constexpr GLenum GL_VERTEX_SHADER_VAL            = 0x8B31u;
 inline constexpr GLenum GL_COMPILE_STATUS_VAL           = 0x8B81u;
 inline constexpr GLenum GL_LINK_STATUS_VAL              = 0x8B82u;
+inline constexpr GLenum GL_ANY_SAMPLES_PASSED_VAL       = 0x8C2Fu;
+inline constexpr GLenum GL_FRAMEBUFFER_BINDING_VAL      = 0x8CA6u;
 inline constexpr GLenum GL_DEPTH_COMPONENT32F_VAL       = 0x8CACu;
 inline constexpr GLenum GL_READ_FRAMEBUFFER_VAL         = 0x8CA8u;
 inline constexpr GLenum GL_DRAW_FRAMEBUFFER_VAL         = 0x8CA9u;
@@ -95,6 +105,8 @@ inline constexpr GLenum GL_DEPTH_ATTACHMENT_VAL         = 0x8D00u;
 inline constexpr GLenum GL_FRAMEBUFFER_COMPLETE_VAL     = 0x8CD5u;
 inline constexpr GLenum GL_FRAMEBUFFER_VAL              = 0x8D40u;
 inline constexpr GLenum GL_RENDERBUFFER_VAL             = 0x8D41u;
+inline constexpr GLenum GL_RED_INTEGER_VAL              = 0x8D94u;
+inline constexpr GLenum GL_TIMESTAMP_VAL                = 0x8E28u;
 
 #if defined(_WIN32)
 #define WIIU_GL_APIENTRY __stdcall
@@ -169,6 +181,7 @@ struct Functions {
     void (WIIU_GL_APIENTRY* BindTexture)(GLenum target, GLuint texture){nullptr};
     void (WIIU_GL_APIENTRY* DeleteTextures)(GLsizei n, const GLuint* textures){nullptr};
     void (WIIU_GL_APIENTRY* TexImage2D)(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const void* pixels){nullptr};
+    void (WIIU_GL_APIENTRY* TexSubImage2D)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const void* pixels){nullptr};
     void (WIIU_GL_APIENTRY* TexParameteri)(GLenum target, GLenum pname, GLint param){nullptr};
     void (WIIU_GL_APIENTRY* TexParameterfv)(GLenum target, GLenum pname, const GLfloat* params){nullptr};
     void (WIIU_GL_APIENTRY* PixelStorei)(GLenum pname, GLint param){nullptr};
@@ -189,6 +202,15 @@ struct Functions {
     void (WIIU_GL_APIENTRY* BindRenderbuffer)(GLenum target, GLuint renderbuffer){nullptr};
     void (WIIU_GL_APIENTRY* RenderbufferStorage)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height){nullptr};
     void (WIIU_GL_APIENTRY* DeleteRenderbuffers)(GLsizei n, const GLuint* renderbuffers){nullptr};
+
+    void (WIIU_GL_APIENTRY* ClearBufferuiv)(GLenum buffer, GLint drawbuffer, const GLuint* value){nullptr};
+    void (WIIU_GL_APIENTRY* GenQueries)(GLsizei n, GLuint* ids){nullptr};
+    void (WIIU_GL_APIENTRY* DeleteQueries)(GLsizei n, const GLuint* ids){nullptr};
+    void (WIIU_GL_APIENTRY* BeginQuery)(GLenum target, GLuint id){nullptr};
+    void (WIIU_GL_APIENTRY* EndQuery)(GLenum target){nullptr};
+    void (WIIU_GL_APIENTRY* QueryCounter)(GLuint id, GLenum target){nullptr};
+    void (WIIU_GL_APIENTRY* GetQueryObjectuiv)(GLuint id, GLenum pname, GLuint* params){nullptr};
+    void (WIIU_GL_APIENTRY* GetQueryObjectui64v)(GLuint id, GLenum pname, uint64_t* params){nullptr};
 };
 
 [[nodiscard]] const Functions& GetFunctions() noexcept;

@@ -128,6 +128,7 @@ bool LoadFunctions() noexcept {
     ok = LoadProc(g_gl.BindTexture, "glBindTexture") && ok;
     ok = LoadProc(g_gl.DeleteTextures, "glDeleteTextures") && ok;
     ok = LoadProc(g_gl.TexImage2D, "glTexImage2D") && ok;
+    (void)LoadProc(g_gl.TexSubImage2D, "glTexSubImage2D");
     ok = LoadProc(g_gl.TexParameteri, "glTexParameteri") && ok;
     ok = LoadProc(g_gl.TexParameterfv, "glTexParameterfv") && ok;
     ok = LoadProc(g_gl.PixelStorei, "glPixelStorei") && ok;
@@ -147,6 +148,15 @@ bool LoadFunctions() noexcept {
     ok = LoadProc(g_gl.BindRenderbuffer, "glBindRenderbuffer") && ok;
     ok = LoadProc(g_gl.RenderbufferStorage, "glRenderbufferStorage") && ok;
     ok = LoadProc(g_gl.DeleteRenderbuffers, "glDeleteRenderbuffers") && ok;
+
+    (void)LoadProc(g_gl.ClearBufferuiv, "glClearBufferuiv");
+    (void)LoadProc(g_gl.GenQueries, "glGenQueries");
+    (void)LoadProc(g_gl.DeleteQueries, "glDeleteQueries");
+    (void)LoadProc(g_gl.BeginQuery, "glBeginQuery");
+    (void)LoadProc(g_gl.EndQuery, "glEndQuery");
+    (void)LoadProc(g_gl.QueryCounter, "glQueryCounter");
+    (void)LoadProc(g_gl.GetQueryObjectuiv, "glGetQueryObjectuiv");
+    (void)LoadProc(g_gl.GetQueryObjectui64v, "glGetQueryObjectui64v");
 
     g_loaded = ok;
     return ok;

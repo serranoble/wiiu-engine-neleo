@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <cmath>
+#include <cstring>
 
 namespace Neleo {
 
@@ -23,6 +25,7 @@ namespace Neleo {
 
 constexpr uint32_t WMESH_MAGIC = 0x574D5348; // 'WMSH' en ASCII (0x57, 0x4D, 0x53, 0x48)
 constexpr uint16_t WMESH_VERSION_CURRENT = 1;
+constexpr uint16_t WMESH_VERSION_V2      = 2;
 
 // Banderas de características de la malla
 enum MeshHeaderFlags : uint16_t {
@@ -32,7 +35,8 @@ enum MeshHeaderFlags : uint16_t {
     MESH_FLAG_HAS_TEXCOORD = 1 << 3, // Vértices contienen aTexCoord (vec2 float)
     MESH_FLAG_HAS_NORMAL   = 1 << 4, // Vértices contienen aNormal (vec3 float)
     MESH_FLAG_BIG_ENDIAN   = 1 << 5, // Datos serializados en formato PowerPC Big-Endian
-    MESH_FLAG_TANGENTS     = 1 << 6  // Vértices contienen tangentes para normal mapping
+    MESH_FLAG_TANGENTS     = 1 << 6, // Vértices contienen tangentes para normal mapping
+    MESH_FLAG_COMPACT_V2   = 1 << 7  // [RTR4 Ola 4] CompactMeshVertex (24 B: oct int16x2 + float16x2 + RGBA8)
 };
 
 /**
@@ -75,6 +79,126 @@ struct MeshVertex {
 #pragma pack(pop)
 
 static_assert(sizeof(MeshVertex) == 48, "MeshVertex debe tener exactamente 48 bytes");
+
+/**
+ * @brief [RTR4 Ola 4 - Cap. 16.4] Vértice compacto (.wmesh v2) de 24 bytes (-50% huella en disco/VFS I/O):
+ *        pos float32x3 + normal octaédrica int16x2 + UV float16x2 + color RGBA8.
+ *        Al cargarse en StaticMesh::LoadFromMemory se decodifica al stream GPU MeshVertex (48 B).
+ */
+#pragma pack(push, 2)
+struct CompactMeshVertex {
+    float pos[3];         // 0x00: Posición vec3 (12 B)
+    int16_t octNormal[2]; // 0x0C: Normal octaédrica snorm16 (4 B)
+    uint16_t uvHalf[2];   // 0x10: Coordenadas UV binary16 IEEE-754 (4 B)
+    uint8_t colorRGBA8[4];// 0x14: Color lineal/sRGB RGBA8 (4 B)
+};
+#pragma pack(pop)
+
+static_assert(sizeof(CompactMeshVertex) == 24, "CompactMeshVertex debe tener exactamente 24 bytes");
+
+inline void EncodeOctahedralNormal(float nx,
+                                   float ny,
+                                   float nz,
+                                   int16_t& outX,
+                                   int16_t& outY) noexcept {
+    const float sumAbs = std::fabs(nx) + std::fabs(ny) + std::fabs(nz);
+    if (sumAbs < 1e-6f) {
+        outX = 0;
+        outY = 0;
+        return;
+    }
+    const float invSum = 1.0f / sumAbs;
+    float ox = nx * invSum;
+    float oy = ny * invSum;
+    if ((nz * invSum) < 0.0f) {
+        const float fx = (1.0f - std::fabs(oy)) * ((ox >= 0.0f) ? 1.0f : -1.0f);
+        const float fy = (1.0f - std::fabs(ox)) * ((oy >= 0.0f) ? 1.0f : -1.0f);
+        ox = fx;
+        oy = fy;
+    }
+    if (ox < -1.0f) ox = -1.0f;
+    if (ox >  1.0f) ox =  1.0f;
+    if (oy < -1.0f) oy = -1.0f;
+    if (oy >  1.0f) oy =  1.0f;
+    outX = static_cast<int16_t>(std::lround(ox * 32767.0f));
+    outY = static_cast<int16_t>(std::lround(oy * 32767.0f));
+}
+
+inline void DecodeOctahedralNormal(int16_t octX,
+                                   int16_t octY,
+                                   float& outX,
+                                   float& outY,
+                                   float& outZ) noexcept {
+    constexpr float kInv = 1.0f / 32767.0f;
+    float fx = static_cast<float>(octX) * kInv;
+    float fy = static_cast<float>(octY) * kInv;
+    if (fx < -1.0f) fx = -1.0f;
+    if (fx >  1.0f) fx =  1.0f;
+    if (fy < -1.0f) fy = -1.0f;
+    if (fy >  1.0f) fy =  1.0f;
+    const float fz = 1.0f - std::fabs(fx) - std::fabs(fy);
+    if (fz < 0.0f) {
+        const float tx = (1.0f - std::fabs(fy)) * ((fx >= 0.0f) ? 1.0f : -1.0f);
+        const float ty = (1.0f - std::fabs(fx)) * ((fy >= 0.0f) ? 1.0f : -1.0f);
+        fx = tx;
+        fy = ty;
+    }
+    const float lenSq = fx * fx + fy * fy + fz * fz;
+    const float invLen = (lenSq > 1e-12f) ? (1.0f / std::sqrt(lenSq)) : 1.0f;
+    outX = fx * invLen;
+    outY = fy * invLen;
+    outZ = fz * invLen;
+}
+
+[[nodiscard]] inline uint16_t FloatToHalf(float value) noexcept {
+    uint32_t f = 0u;
+    std::memcpy(&f, &value, sizeof(f));
+    const uint32_t sign = (f >> 16u) & 0x8000u;
+    const int32_t exp   = static_cast<int32_t>((f >> 23u) & 0xFFu) - 127 + 15;
+    uint32_t mant       = f & 0x007FFFFFu;
+
+    if (exp <= 0) {
+        if (exp < -10) return static_cast<uint16_t>(sign);
+        mant |= 0x00800000u;
+        const uint32_t shift = static_cast<uint32_t>(14 - exp);
+        uint32_t res = mant >> shift;
+        if ((mant >> (shift - 1u)) & 1u) res += 1u;
+        return static_cast<uint16_t>(sign | res);
+    }
+    if (exp >= 31) {
+        return static_cast<uint16_t>(sign | 0x7C00u);
+    }
+    const uint32_t rounded = (static_cast<uint32_t>(exp) << 10u) + ((mant + 0x00001000u) >> 13u);
+    return static_cast<uint16_t>(sign | ((rounded > 0x7C00u) ? 0x7C00u : rounded));
+}
+
+[[nodiscard]] inline float HalfToFloat(uint16_t h) noexcept {
+    const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16u;
+    uint32_t exp        = static_cast<uint32_t>((h >> 10u) & 0x1Fu);
+    uint32_t mant       = static_cast<uint32_t>(h & 0x03FFu);
+    uint32_t f          = 0u;
+
+    if (exp == 0u) {
+        if (mant == 0u) {
+            f = sign;
+        } else {
+            exp = 127u - 14u;
+            while ((mant & 0x0400u) == 0u) {
+                mant <<= 1u;
+                --exp;
+            }
+            mant &= 0x03FFu;
+            f = sign | (exp << 23u) | (mant << 13u);
+        }
+    } else if (exp == 31u) {
+        f = sign | 0x7F800000u | (mant << 13u);
+    } else {
+        f = sign | ((exp + 112u) << 23u) | (mant << 13u);
+    }
+    float out = 0.0f;
+    std::memcpy(&out, &f, sizeof(out));
+    return out;
+}
 
 /**
  * @brief [OPT-331] Vértice de Malla Esquelética Articulada para Silicio Latte GX2 (80 bytes, alineado a 16 bytes).

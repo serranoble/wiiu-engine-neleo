@@ -3,6 +3,7 @@
 #include "Graphics/Render2D.hpp"
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace Neleo {
 
@@ -26,6 +27,48 @@ constexpr const char* kFragShader2D =
     "out vec4 fragColor;\n"
     "void main() {\n"
     "    fragColor = vColor;\n"
+    "}\n";
+
+constexpr const char* kVertShaderSDF =
+    "#version 330 core\n"
+    "layout(location = 0) in vec2 aPos;\n"
+    "layout(location = 1) in vec2 aTexCoord;\n"
+    "layout(location = 2) in vec4 aColor;\n"
+    "out vec2 vTexCoord;\n"
+    "out vec4 vColor;\n"
+    "void main() {\n"
+    "    float ndcX = (aPos.x / 1280.0) * 2.0 - 1.0;\n"
+    "    float ndcY = 1.0 - (aPos.y / 720.0) * 2.0;\n"
+    "    gl_Position = vec4(ndcX, ndcY, 0.0, 1.0);\n"
+    "    vTexCoord = aTexCoord;\n"
+    "    vColor = aColor;\n"
+    "}\n";
+
+constexpr const char* kFragShaderSDF =
+    "#version 330 core\n"
+    "in vec2 vTexCoord;\n"
+    "in vec4 vColor;\n"
+    "uniform sampler2D uFontAtlas;\n"
+    "uniform vec4 uSdfParams[2];\n"
+    "out vec4 FragColor;\n"
+    "void main() {\n"
+    "    float dist = texture(uFontAtlas, vTexCoord).a;\n"
+    "    float softness = max(uSdfParams[0].y, 1.0);\n"
+    "    float fw = clamp(max(fwidth(dist), 0.018) * softness, 0.015, 0.22);\n"
+    "    float fillAlpha = smoothstep(0.5 - fw, 0.5 + fw, dist);\n"
+    "    float outW = clamp(uSdfParams[0].x, 0.0, 0.35);\n"
+    "    if (outW > 0.005 && uSdfParams[1].a > 0.005) {\n"
+    "        float edgeStart = max(0.5 - outW, 0.02);\n"
+    "        float outlineAlpha = smoothstep(edgeStart - fw, edgeStart + fw, dist);\n"
+    "        vec3 rgb = mix(uSdfParams[1].rgb, vColor.rgb, fillAlpha);\n"
+    "        float finalA = max(fillAlpha * vColor.a, outlineAlpha * uSdfParams[1].a);\n"
+    "        if (finalA < 0.004) discard;\n"
+    "        FragColor = vec4(rgb, finalA);\n"
+    "    } else {\n"
+    "        float finalA = fillAlpha * vColor.a;\n"
+    "        if (finalA < 0.004) discard;\n"
+    "        FragColor = vec4(vColor.rgb, finalA);\n"
+    "    }\n"
     "}\n";
 
 Graphics::GL::GLuint CompileShader(Graphics::GL::GLenum type, const char* src) noexcept {
@@ -110,6 +153,91 @@ bool Render2DGL::Init() noexcept {
     m_vao = vao;
     m_vbo = vbo;
     m_vertexCount = 0u;
+    m_sdfVertexCount = 0u;
+    m_sdfReady = false;
+
+    // Pipeline SDF dedicado + Atlas 512x256 (0 allocs durante Begin/End)
+    const Graphics::GL::GLuint sdfVs = CompileShader(Graphics::GL::GL_VERTEX_SHADER_VAL, kVertShaderSDF);
+    const Graphics::GL::GLuint sdfFs = CompileShader(Graphics::GL::GL_FRAGMENT_SHADER_VAL, kFragShaderSDF);
+    if (sdfVs != 0u && sdfFs != 0u) {
+        const Graphics::GL::GLuint sdfProg = gl.CreateProgram();
+        if (sdfProg != 0u) {
+            gl.AttachShader(sdfProg, sdfVs);
+            gl.AttachShader(sdfProg, sdfFs);
+            gl.LinkProgram(sdfProg);
+            Graphics::GL::GLint sdfLinked = 0;
+            gl.GetProgramiv(sdfProg, Graphics::GL::GL_LINK_STATUS_VAL, &sdfLinked);
+            if (sdfLinked != 0) {
+                Graphics::GL::GLuint sdfVao = 0u, sdfVbo = 0u, sdfTex = 0u;
+                gl.GenVertexArrays(1, &sdfVao);
+                gl.GenBuffers(1, &sdfVbo);
+                gl.GenTextures(1, &sdfTex);
+                if (sdfVao != 0u && sdfVbo != 0u && sdfTex != 0u) {
+                    gl.BindVertexArray(sdfVao);
+                    gl.BindBuffer(Graphics::GL::GL_ARRAY_BUFFER_VAL, sdfVbo);
+                    gl.BufferData(Graphics::GL::GL_ARRAY_BUFFER_VAL,
+                                  static_cast<Graphics::GL::GLsizeiptr>(MAX_SDF_VERTICES * sizeof(SdfVertex2D)),
+                                  nullptr,
+                                  Graphics::GL::GL_DYNAMIC_DRAW_VAL);
+                    gl.EnableVertexAttribArray(0u);
+                    gl.VertexAttribPointer(0u, 2, Graphics::GL::GL_FLOAT_VAL, Graphics::GL::GL_FALSE_VAL,
+                                           static_cast<Graphics::GL::GLsizei>(sizeof(SdfVertex2D)), nullptr);
+                    gl.EnableVertexAttribArray(1u);
+                    gl.VertexAttribPointer(1u, 2, Graphics::GL::GL_FLOAT_VAL, Graphics::GL::GL_FALSE_VAL,
+                                           static_cast<Graphics::GL::GLsizei>(sizeof(SdfVertex2D)),
+                                           reinterpret_cast<const void*>(sizeof(float) * 2u));
+                    gl.EnableVertexAttribArray(2u);
+                    gl.VertexAttribPointer(2u, 4, Graphics::GL::GL_FLOAT_VAL, Graphics::GL::GL_FALSE_VAL,
+                                           static_cast<Graphics::GL::GLsizei>(sizeof(SdfVertex2D)),
+                                           reinterpret_cast<const void*>(sizeof(float) * 4u));
+                    gl.BindBuffer(Graphics::GL::GL_ARRAY_BUFFER_VAL, 0u);
+                    gl.BindVertexArray(0u);
+
+                    std::vector<uint8_t> sdfAtlasBytes(
+                        static_cast<size_t>(Render2D::SDF_ATLAS_WIDTH) * Render2D::SDF_ATLAS_HEIGHT * 4u, 0u);
+                    Render2D::BuildFontSDFAtlasRGBA(sdfAtlasBytes.data(), Render2D::SDF_ATLAS_WIDTH * 4u);
+
+                    gl.BindTexture(Graphics::GL::GL_TEXTURE_2D_VAL, sdfTex);
+                    if (gl.PixelStorei) gl.PixelStorei(Graphics::GL::GL_UNPACK_ALIGNMENT_VAL, 1);
+                    gl.TexParameteri(Graphics::GL::GL_TEXTURE_2D_VAL, Graphics::GL::GL_TEXTURE_MIN_FILTER_VAL,
+                                     static_cast<Graphics::GL::GLint>(Graphics::GL::GL_LINEAR_VAL));
+                    gl.TexParameteri(Graphics::GL::GL_TEXTURE_2D_VAL, Graphics::GL::GL_TEXTURE_MAG_FILTER_VAL,
+                                     static_cast<Graphics::GL::GLint>(Graphics::GL::GL_LINEAR_VAL));
+                    gl.TexParameteri(Graphics::GL::GL_TEXTURE_2D_VAL, Graphics::GL::GL_TEXTURE_WRAP_S_VAL,
+                                     static_cast<Graphics::GL::GLint>(Graphics::GL::GL_CLAMP_TO_EDGE_VAL));
+                    gl.TexParameteri(Graphics::GL::GL_TEXTURE_2D_VAL, Graphics::GL::GL_TEXTURE_WRAP_T_VAL,
+                                     static_cast<Graphics::GL::GLint>(Graphics::GL::GL_CLAMP_TO_EDGE_VAL));
+                    gl.TexImage2D(Graphics::GL::GL_TEXTURE_2D_VAL, 0,
+                                  static_cast<Graphics::GL::GLint>(Graphics::GL::GL_RGBA8_VAL),
+                                  static_cast<Graphics::GL::GLsizei>(Render2D::SDF_ATLAS_WIDTH),
+                                  static_cast<Graphics::GL::GLsizei>(Render2D::SDF_ATLAS_HEIGHT),
+                                  0, Graphics::GL::GL_RGBA_VAL, Graphics::GL::GL_UNSIGNED_BYTE_VAL,
+                                  sdfAtlasBytes.data());
+                    gl.BindTexture(Graphics::GL::GL_TEXTURE_2D_VAL, 0u);
+
+                    m_sdfProgram   = sdfProg;
+                    m_sdfVao       = sdfVao;
+                    m_sdfVbo       = sdfVbo;
+                    m_sdfAtlasTex  = sdfTex;
+                    m_sdfFontLoc   = gl.GetUniformLocation(sdfProg, "uFontAtlas");
+                    m_sdfParamsLoc = gl.GetUniformLocation(sdfProg, "uSdfParams");
+                    m_sdfReady     = true;
+                } else {
+                    if (gl.DeleteTextures && sdfTex != 0u) gl.DeleteTextures(1, &sdfTex);
+                    if (gl.DeleteBuffers && sdfVbo != 0u) gl.DeleteBuffers(1, &sdfVbo);
+                    if (gl.DeleteVertexArrays && sdfVao != 0u) gl.DeleteVertexArrays(1, &sdfVao);
+                    gl.DeleteProgram(sdfProg);
+                }
+            } else {
+                gl.DeleteProgram(sdfProg);
+            }
+        }
+    }
+    if (gl.DeleteShader) {
+        if (sdfVs != 0u) gl.DeleteShader(sdfVs);
+        if (sdfFs != 0u) gl.DeleteShader(sdfFs);
+    }
+
     m_initialized = true;
     return true;
 }
@@ -117,6 +245,30 @@ bool Render2DGL::Init() noexcept {
 void Render2DGL::Shutdown() noexcept {
     if (!m_initialized) return;
     const auto& gl = Graphics::GL::GetFunctions();
+    if (gl.DeleteTextures && m_sdfAtlasTex != 0u) {
+        const Graphics::GL::GLuint t = m_sdfAtlasTex;
+        gl.DeleteTextures(1, &t);
+    }
+    if (gl.DeleteBuffers && m_sdfVbo != 0u) {
+        const Graphics::GL::GLuint b = m_sdfVbo;
+        gl.DeleteBuffers(1, &b);
+    }
+    if (gl.DeleteVertexArrays && m_sdfVao != 0u) {
+        const Graphics::GL::GLuint a = m_sdfVao;
+        gl.DeleteVertexArrays(1, &a);
+    }
+    if (gl.DeleteProgram && m_sdfProgram != 0u) {
+        gl.DeleteProgram(m_sdfProgram);
+    }
+    m_sdfAtlasTex = 0u;
+    m_sdfVbo = 0u;
+    m_sdfVao = 0u;
+    m_sdfProgram = 0u;
+    m_sdfFontLoc = -1;
+    m_sdfParamsLoc = -1;
+    m_sdfVertexCount = 0u;
+    m_sdfReady = false;
+
     if (gl.DeleteBuffers && m_vbo != 0u) {
         const Graphics::GL::GLuint b = m_vbo;
         gl.DeleteBuffers(1, &b);
@@ -139,6 +291,9 @@ void Render2DGL::Shutdown() noexcept {
 void Render2DGL::Begin() noexcept {
     if (!m_initialized && !Init()) return;
     m_vertexCount = 0u;
+    m_sdfVertexCount = 0u;
+    m_sdfOutlineColor = ColorRGBA{0, 0, 0, 0};
+    m_sdfOutlineWidth = 0.0f;
     m_inBatch = true;
 
     const auto& gl = Graphics::GL::GetFunctions();
@@ -169,6 +324,41 @@ void Render2DGL::Flush() noexcept {
     gl.BindVertexArray(0u);
     gl.UseProgram(0u);
     m_vertexCount = 0u;
+}
+
+void Render2DGL::FlushSDF() noexcept {
+    if (m_sdfVertexCount == 0u || !m_initialized || !m_sdfReady) {
+        m_sdfVertexCount = 0u;
+        return;
+    }
+    const auto& gl = Graphics::GL::GetFunctions();
+    constexpr float kInv255 = 1.0f / 255.0f;
+    const float sdfParams[8] = {
+        m_sdfOutlineWidth, 1.0f, 0.0f, 0.0f,
+        static_cast<float>(m_sdfOutlineColor.r) * kInv255,
+        static_cast<float>(m_sdfOutlineColor.g) * kInv255,
+        static_cast<float>(m_sdfOutlineColor.b) * kInv255,
+        static_cast<float>(m_sdfOutlineColor.a) * kInv255
+    };
+
+    gl.UseProgram(m_sdfProgram);
+    if (m_sdfParamsLoc >= 0) gl.Uniform4fv(m_sdfParamsLoc, 2, sdfParams);
+    if (m_sdfFontLoc >= 0) gl.Uniform1i(m_sdfFontLoc, 0);
+    gl.ActiveTexture(Graphics::GL::GL_TEXTURE0_VAL);
+    gl.BindTexture(Graphics::GL::GL_TEXTURE_2D_VAL, m_sdfAtlasTex);
+
+    gl.BindVertexArray(m_sdfVao);
+    gl.BindBuffer(Graphics::GL::GL_ARRAY_BUFFER_VAL, m_sdfVbo);
+    gl.BufferSubData(Graphics::GL::GL_ARRAY_BUFFER_VAL, 0,
+                     static_cast<Graphics::GL::GLsizeiptr>(m_sdfVertexCount * sizeof(SdfVertex2D)),
+                     m_sdfVertices.data());
+    gl.DrawArrays(Graphics::GL::GL_TRIANGLES_VAL, 0, static_cast<Graphics::GL::GLsizei>(m_sdfVertexCount));
+
+    gl.BindBuffer(Graphics::GL::GL_ARRAY_BUFFER_VAL, 0u);
+    gl.BindVertexArray(0u);
+    gl.BindTexture(Graphics::GL::GL_TEXTURE_2D_VAL, 0u);
+    gl.UseProgram(0u);
+    m_sdfVertexCount = 0u;
 }
 
 void Render2DGL::AppendQuad(float x, float y, float w, float h, float r, float g, float b, float a) noexcept {
@@ -276,9 +466,82 @@ void Render2DGL::DrawText(std::string_view text, float x, float y, float scale, 
     }
 }
 
+void Render2DGL::DrawTextSDF(std::string_view text,
+                             float x,
+                             float y,
+                             float scale,
+                             const ColorRGBA& color,
+                             const ColorRGBA& outlineColor,
+                             float outlineWidth) noexcept {
+    if (scale <= 0.0f || text.empty() || color.a == 0u || !m_initialized || !m_sdfReady) return;
+
+    const bool outlineChanged =
+        (m_sdfOutlineColor.r != outlineColor.r) ||
+        (m_sdfOutlineColor.g != outlineColor.g) ||
+        (m_sdfOutlineColor.b != outlineColor.b) ||
+        (m_sdfOutlineColor.a != outlineColor.a) ||
+        (std::fabs(m_sdfOutlineWidth - outlineWidth) > 1e-4f);
+    if (m_sdfVertexCount > 0u && outlineChanged) {
+        FlushSDF();
+    }
+
+    m_sdfOutlineColor = outlineColor;
+    m_sdfOutlineWidth = outlineWidth;
+
+    constexpr float kInv255 = 1.0f / 255.0f;
+    const float r = static_cast<float>(color.r) * kInv255;
+    const float g = static_cast<float>(color.g) * kInv255;
+    const float b = static_cast<float>(color.b) * kInv255;
+    const float a = static_cast<float>(color.a) * kInv255;
+
+    constexpr float kInvSdfW = 1.0f / static_cast<float>(Render2D::SDF_ATLAS_WIDTH);
+    constexpr float kInvSdfH = 1.0f / static_cast<float>(Render2D::SDF_ATLAS_HEIGHT);
+
+    float curX = x;
+    float curY = y;
+    const float advanceX = 6.0f * scale;
+
+    for (char c : text) {
+        if (c == '\n') {
+            curX = x;
+            curY += 8.0f * scale;
+            continue;
+        }
+        const unsigned char uc = static_cast<unsigned char>(c);
+        if (uc > 32u && uc < 128u) {
+            if (m_sdfVertexCount + 6u > MAX_SDF_VERTICES) {
+                FlushSDF();
+            }
+
+            const uint32_t cellX = (static_cast<uint32_t>(uc) & 15u) * 32u;
+            const uint32_t cellY = (static_cast<uint32_t>(uc) >> 4u) * 32u;
+            const float u0 = static_cast<float>(cellX + 5u) * kInvSdfW;
+            const float v0 = static_cast<float>(cellY + 2u) * kInvSdfH;
+            const float u1 = static_cast<float>(cellX + 26u) * kInvSdfW;
+            const float v1 = static_cast<float>(cellY + 29u) * kInvSdfH;
+
+            const float x0 = curX - scale;
+            const float y0 = curY - scale;
+            const float x1 = curX + 6.0f * scale;
+            const float y1 = curY + 8.0f * scale;
+
+            SdfVertex2D* v = &m_sdfVertices[m_sdfVertexCount];
+            v[0] = {x0, y0, u0, v0, r, g, b, a};
+            v[1] = {x1, y0, u1, v0, r, g, b, a};
+            v[2] = {x1, y1, u1, v1, r, g, b, a};
+            v[3] = {x0, y0, u0, v0, r, g, b, a};
+            v[4] = {x1, y1, u1, v1, r, g, b, a};
+            v[5] = {x0, y1, u0, v1, r, g, b, a};
+            m_sdfVertexCount += 6u;
+        }
+        curX += advanceX;
+    }
+}
+
 void Render2DGL::End() noexcept {
     if (!m_inBatch) return;
     Flush();
+    FlushSDF();
     m_inBatch = false;
 
     const auto& gl = Graphics::GL::GetFunctions();

@@ -298,42 +298,52 @@ void PhysicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
             ClothSimulationSystem::Update(*clothWorld, 1.0f / 60.0f);
         }
 
-        bool pinsOk = true;
-        for (uint8_t c = 0u; c < 6u; ++c) {
-            const float dx = cloth.positions[c].x - static_cast<float>(c) * 0.2f;
-            const float dy = cloth.positions[c].y - 2.0f;
-            const float dz = cloth.positions[c].z;
-            if (std::fabs(dx) > 1e-5f || std::fabs(dy) > 1e-5f || std::fabs(dz) > 1e-5f) {
-                pinsOk = false;
+        auto checkClothInvariants = [](const ClothComponent& c) -> bool {
+            for (uint8_t col = 0u; col < 6u; ++col) {
+                const float dx = c.positions[col].x - static_cast<float>(col) * 0.2f;
+                const float dy = c.positions[col].y - 2.0f;
+                const float dz = c.positions[col].z;
+                if (std::fabs(dx) > 1e-5f || std::fabs(dy) > 1e-5f || std::fabs(dz) > 1e-5f) {
+                    return false;
+                }
             }
-        }
+            for (uint16_t i = 0u; i < c.particleCount; ++i) {
+                const Point3D& p = c.positions[i];
+                if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+                    return false;
+                }
+            }
+            for (uint16_t ci = 0u; ci < c.constraintCount; ++ci) {
+                const auto& con = c.constraints[ci];
+                const float curLen = (c.positions[con.idxA] - c.positions[con.idxB]).Length();
+                if (curLen > con.restLength * 1.05f) {
+                    return false;
+                }
+            }
+            return true;
+        };
 
-        bool finiteAndStretchOk = true;
-        for (uint16_t i = 0u; i < cloth.particleCount; ++i) {
-            const Point3D& p = cloth.positions[i];
-            if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
-                finiteAndStretchOk = false;
-                break;
-            }
-        }
+        const bool inv60HzOk = checkClothInvariants(cloth);
         // Verificar deformacion por viento+gravedad en esquina inferior derecha (idx 35)
         const Point3D& corner = cloth.positions[35];
         const bool movedOk = (corner.z > 0.05f) && (corner.y < 1.5f);
 
-        // Verificar estiramiento acotado de bordes estructurales (< 5%)
-        for (uint16_t ci = 0u; ci < cloth.constraintCount; ++ci) {
-            const auto& con = cloth.constraints[ci];
-            const float curLen = (cloth.positions[con.idxA] - cloth.positions[con.idxB]).Length();
-            if (curLen > con.restLength * 1.05f) {
-                finiteAndStretchOk = false;
-                break;
-            }
+        // Resiliencia ante dt/windForce NaN y estabilidad a 30 Hz
+        ClothSimulationSystem::Update(*clothWorld, std::nanf(""));
+        cloth.windForce.x = std::nanf("");
+        ClothSimulationSystem::Update(*clothWorld, 1.0f / 60.0f);
+        cloth.windForce = Point3D{1.5f, 0.0f, 0.8f};
+        const bool nanSafeOk = checkClothInvariants(cloth);
+
+        for (int frame = 0; frame < 30; ++frame) {
+            ClothSimulationSystem::Update(*clothWorld, 1.0f / 30.0f);
         }
+        const bool stable30HzOk = checkClothInvariants(cloth);
 
         clothWorld->Clear();
-        const bool ok = initOk && pinsOk && finiteAndStretchOk && movedOk;
+        const bool ok = initOk && inv60HzOk && movedOk && nanSafeOk && stable30HzOk;
         outReport.Record("PHYS", "PHYSICS_CLOTH_XPBD", ok,
-                         ok ? "CLOTH XPBD 6X6 PINS + WIND + STRETCH OK" : "FALLO PHYSICS CLOTH XPBD");
+                         ok ? "CLOTH XPBD 6X6 60/30HZ + NAN + STRETCH OK" : "FALLO PHYSICS CLOTH XPBD");
     }
 }
 

@@ -14,12 +14,16 @@ namespace Neleo {
 #if defined(__WIIU__) || defined(__wiiu__)
 inline constexpr uint8_t RHI_COMPARE_EQUAL  = static_cast<uint8_t>(GX2_COMPARE_FUNC_EQUAL);  // 2
 inline constexpr uint8_t RHI_COMPARE_LEQUAL = static_cast<uint8_t>(GX2_COMPARE_FUNC_LEQUAL); // 3
+inline constexpr uint8_t RHI_COMPARE_GEQUAL = static_cast<uint8_t>(GX2_COMPARE_FUNC_GEQUAL); // 6
 inline constexpr uint8_t RHI_COMPARE_ALWAYS = static_cast<uint8_t>(GX2_COMPARE_FUNC_ALWAYS); // 7
+inline constexpr uint8_t RHI_FRONT_FACE_CW  = static_cast<uint8_t>(GX2_FRONT_FACE_CW);     // 0
 inline constexpr uint8_t RHI_FRONT_FACE_CCW = static_cast<uint8_t>(GX2_FRONT_FACE_CCW);     // 1
 #else
 inline constexpr uint8_t RHI_COMPARE_EQUAL  = 2;
 inline constexpr uint8_t RHI_COMPARE_LEQUAL = 3;
+inline constexpr uint8_t RHI_COMPARE_GEQUAL = 6;
 inline constexpr uint8_t RHI_COMPARE_ALWAYS = 7;
+inline constexpr uint8_t RHI_FRONT_FACE_CW  = 0;
 inline constexpr uint8_t RHI_FRONT_FACE_CCW = 1;
 #endif
 
@@ -31,8 +35,12 @@ static_assert(RHI_COMPARE_EQUAL == static_cast<uint8_t>(GX2_COMPARE_FUNC_EQUAL),
               "RHI_COMPARE_EQUAL must match GX2_COMPARE_FUNC_EQUAL in Cafe OS SDK");
 static_assert(RHI_COMPARE_LEQUAL == static_cast<uint8_t>(GX2_COMPARE_FUNC_LEQUAL),
               "RHI_COMPARE_LEQUAL must match GX2_COMPARE_FUNC_LEQUAL in Cafe OS SDK");
+static_assert(RHI_COMPARE_GEQUAL == static_cast<uint8_t>(GX2_COMPARE_FUNC_GEQUAL),
+              "RHI_COMPARE_GEQUAL must match GX2_COMPARE_FUNC_GEQUAL in Cafe OS SDK");
 static_assert(RHI_COMPARE_ALWAYS == static_cast<uint8_t>(GX2_COMPARE_FUNC_ALWAYS),
               "RHI_COMPARE_ALWAYS must match GX2_COMPARE_FUNC_ALWAYS in Cafe OS SDK");
+static_assert(RHI_FRONT_FACE_CW == static_cast<uint8_t>(GX2_FRONT_FACE_CW),
+              "RHI_FRONT_FACE_CW must match GX2_FRONT_FACE_CW in Cafe OS SDK");
 static_assert(RHI_FRONT_FACE_CCW == static_cast<uint8_t>(GX2_FRONT_FACE_CCW),
               "RHI_FRONT_FACE_CCW must match GX2_FRONT_FACE_CCW in Cafe OS SDK");
 #endif

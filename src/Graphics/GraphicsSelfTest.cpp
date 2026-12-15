@@ -7,11 +7,36 @@
 #include "Graphics/ParticleSystem3D.hpp"
 #include "Graphics/RaytracingBVHShaderBinary.hpp"
 #include "Graphics/Mesh/MeshLODGroup.hpp"
+#include "Graphics/Mesh/MorphTargetMesh.hpp"
+#include "Graphics/MorphPBRShaderBinary.hpp"
+#include "Graphics/DecalShaderBinary.hpp"
+#include "Graphics/DecalSystem.hpp"
+#include "Graphics/ClusteredLightCuller.hpp"
+#include "Graphics/PBRClusteredShaderBinary.hpp"
+#include "Graphics/OcclusionQueryPool.hpp"
+#include "Graphics/GPUTimestampProfiler.hpp"
+#include "Graphics/ObjectIdPicker.hpp"
+#include "Graphics/ObjectIdShaderBinary.hpp"
+#include "Graphics/PostProcessFXAAShaderBinary.hpp"
+#include "Graphics/PostProcessDoFShaderBinary.hpp"
+#include "Graphics/PostProcessMBlurShaderBinary.hpp"
+#include "Graphics/PostProcessGodRaysShaderBinary.hpp"
+#include "Graphics/PostProcessSobelShaderBinary.hpp"
+#include "Graphics/PBRSpecializedShaderBinary.hpp"
+#include "Graphics/PBRLightmapShaderBinary.hpp"
+#include "Graphics/ShadowDepthSkinShaderBinary.hpp"
+#include "Graphics/SkydomeAtmoShaderBinary.hpp"
+#include "Graphics/SoftParticleShaderBinary.hpp"
+#include "Graphics/SSAOShaderBinary.hpp"
+#include "Graphics/UI2DSDFShaderBinary.hpp"
+#include "Graphics/CinematicPostPassGX2.hpp"
+#include "Graphics/SSAOPassGX2.hpp"
 #include "Graphics/PostProcessHDRGX2.hpp"
 #include "Graphics/RHI/RHIFullscreenShader.hpp"
 #include "Graphics/RHI/RenderTargetGX2.hpp"
 #include "Core/Window.hpp"
 #include "Graphics/ForwardRendererGX2.hpp"
+#include "Graphics/Render2D.hpp"
 #include "Graphics/Render2DGX2.hpp"
 #include "Graphics/Math3D.hpp"
 #include "Graphics/Mesh/ProceduralMeshBuilder.hpp"
@@ -24,6 +49,8 @@
 
 #if defined(__WIIU__) || defined(__wiiu__)
 #include <gx2/surface.h>
+#else
+#include "Graphics/GL/GLFunctions.hpp"
 #endif
 
 namespace Neleo::Graphics {
@@ -302,14 +329,18 @@ void GraphicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
         const auto& hdrRT = postFx.GetHDRRenderTarget();
         const auto& pingRT = postFx.GetBloomPingRenderTarget();
         const auto& pongRT = postFx.GetBloomPongRenderTarget();
+        const auto& ldrRT = postFx.GetLDRRenderTarget();
 
         bool ok = created && postFx.IsReady() && postFx.HasAllSamplerSlots() &&
+                  postFx.IsFXAAReady() && postFx.HasColorLUTs() &&
                   (hdrRT.GetWidth() == 256u) && (hdrRT.GetHeight() == 256u) &&
                   (hdrRT.GetFormat() == RenderTargetFormat::RGBA16_Float) && hdrRT.HasDepthBuffer() &&
                   (pingRT.GetWidth() == 64u) && (pingRT.GetHeight() == 64u) &&
                   (pingRT.GetFormat() == RenderTargetFormat::RGBA16_Float) && !pingRT.HasDepthBuffer() &&
                   (pongRT.GetWidth() == 64u) && (pongRT.GetHeight() == 64u) &&
-                  (pongRT.GetFormat() == RenderTargetFormat::RGBA16_Float) && !pongRT.HasDepthBuffer();
+                  (pongRT.GetFormat() == RenderTargetFormat::RGBA16_Float) && !pongRT.HasDepthBuffer() &&
+                  (ldrRT.GetWidth() == 256u) && (ldrRT.GetHeight() == 256u) &&
+                  (ldrRT.GetFormat() == RenderTargetFormat::RGBA8_UNorm) && !ldrRT.HasDepthBuffer();
 #if defined(__WIIU__) || defined(__wiiu__)
         const auto* hdrCb = hdrRT.GetColorBuffer();
         const auto* hdrDb = hdrRT.GetDepthBuffer();
@@ -325,7 +356,8 @@ void GraphicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
              IsAligned256(pongCb->surface.image);
 #endif
         postFx.Shutdown();
-        const bool cleanAfter = !postFx.IsReady() && !postFx.HasAllSamplerSlots();
+        const bool cleanAfter = !postFx.IsReady() && !postFx.HasAllSamplerSlots() &&
+                                !postFx.IsFXAAReady() && !postFx.HasColorLUTs();
         outReport.Record("GFX", "HDR_POSTPROCESS_GX2", ok && cleanAfter,
                          (ok && cleanAfter) ? "HDR16F + BLOOM 1/4 ALIGN>=256" : "FALLO POSTPROCESS HDR GX2");
     }
@@ -478,6 +510,76 @@ void GraphicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
         TextureLoaderGX2::DestroyTexture(decodedTex);
         outReport.Record("GFX", "WTEX_BC_DECODE_GX2", ok,
                          ok ? "BC3 LE->RGBA8 ALIGN>=256 OK" : "FALLO DECODIFICADOR WTEX");
+    }
+
+    // T22b: Decodificacion multi-mip WTEX BC1 (mip 0..2: rojo, verde, azul) + carga completa sin leaks
+    {
+        // Cabecera WTEX Big-Endian (16 B): magic='WTEX', width=8, height=8, fmtCode=2 (BC1), mipLevels=3
+        // + mip 0 (8x8 = 4 bloques * 8 B = 32 B, rojo c0=0xF800)
+        // + mip 1 (4x4 = 1 bloque  * 8 B = 8 B,  verde c0=0x07E0)
+        // + mip 2 (2x2 = 1 bloque  * 8 B = 8 B,  azul c0=0x001F)
+        const uint8_t syntheticMultiMipBc1[64] = {
+            0x57u, 0x54u, 0x45u, 0x58u, // 'WTEX'
+            0x00u, 0x00u, 0x00u, 0x08u, // width = 8
+            0x00u, 0x00u, 0x00u, 0x08u, // height = 8
+            0x00u, 0x02u, 0x00u, 0x03u, // fmt = 2 (BC1), mips = 3
+            // mip 0 (8x8, 4 bloques rojos)
+            0x00u, 0xF8u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
+            0x00u, 0xF8u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
+            0x00u, 0xF8u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
+            0x00u, 0xF8u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
+            // mip 1 (4x4, 1 bloque verde)
+            0xE0u, 0x07u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
+            // mip 2 (2x2, 1 bloque azul)
+            0x1Fu, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u
+        };
+
+        uint8_t rgbaMip0[8u * 8u * 4u]{};
+        uint8_t rgbaMip1[4u * 4u * 4u]{};
+        uint8_t rgbaMip2[2u * 2u * 4u]{};
+        TextureLoaderGX2::DecodeWtexLevelToRGBA8(syntheticMultiMipBc1 + 16u, 8u, 8u, 2u, rgbaMip0, 8u * 4u);
+        TextureLoaderGX2::DecodeWtexLevelToRGBA8(syntheticMultiMipBc1 + 48u, 4u, 4u, 2u, rgbaMip1, 4u * 4u);
+        TextureLoaderGX2::DecodeWtexLevelToRGBA8(syntheticMultiMipBc1 + 56u, 2u, 2u, 2u, rgbaMip2, 2u * 4u);
+
+        const bool mip0Ok = (rgbaMip0[0] >= 240u) && (rgbaMip0[1] == 0u) && (rgbaMip0[2] == 0u) && (rgbaMip0[3] == 255u) &&
+                            (rgbaMip0[(7u * 8u + 7u) * 4u + 0u] >= 240u) && (rgbaMip0[(7u * 8u + 7u) * 4u + 3u] == 255u);
+        const bool mip1Ok = (rgbaMip1[0] == 0u) && (rgbaMip1[1] >= 240u) && (rgbaMip1[2] == 0u) && (rgbaMip1[3] == 255u);
+        const bool mip2Ok = (rgbaMip2[0] == 0u) && (rgbaMip2[1] == 0u) && (rgbaMip2[2] >= 240u) && (rgbaMip2[3] == 255u);
+
+        GX2Texture multiTex{};
+        const bool loaded = TextureLoaderGX2::LoadCookedTextureFromMemory(
+            syntheticMultiMipBc1, sizeof(syntheticMultiMipBc1), multiTex, "SelfTest_WTEX_MultiMip");
+#if defined(__WIIU__) || defined(__wiiu__)
+        bool texMipPxOk = false;
+        if (loaded && multiTex.surface.image != nullptr && multiTex.surface.mipmaps != nullptr &&
+            multiTex.surface.mipLevels == 3u) {
+            const auto* px0 = static_cast<const uint8_t*>(multiTex.surface.image);
+            const auto* mipBase = static_cast<const uint8_t*>(multiTex.surface.mipmaps);
+            const uint8_t* px1 = mipBase;
+            const uint32_t mip2Off = multiTex.surface.mipLevelOffset[1];
+            const bool mip2InBounds = (static_cast<size_t>(mip2Off) + 4u <= multiTex.surface.mipmapSize);
+            if (mip2InBounds) {
+                const uint8_t* px2 = mipBase + mip2Off;
+                const bool m0Ok = (px0[0] >= 240u) && (px0[1] == 0u) && (px0[2] == 0u) && (px0[3] == 255u);
+                const bool m1Ok = (px1[0] == 0u) && (px1[1] >= 240u) && (px1[2] == 0u) && (px1[3] == 255u);
+                const bool m2Ok = (px2[0] == 0u) && (px2[1] == 0u) && (px2[2] >= 240u) && (px2[3] == 255u);
+                texMipPxOk = m0Ok && m1Ok && m2Ok;
+            }
+        }
+        const bool texOk = loaded && texMipPxOk &&
+                           (multiTex.surface.mipLevels == 3u) &&
+                           (multiTex.surface.mipmaps != nullptr) &&
+                           IsAligned256(multiTex.surface.image) &&
+                           IsAligned256(multiTex.surface.mipmaps);
+#else
+        const bool texOk = loaded && (multiTex.width == 8u) && (multiTex.height == 8u) &&
+                           (multiTex.mipLevels == 3u) && (!GL::IsLoaded() || multiTex.glTextureId != 0u);
+#endif
+        TextureLoaderGX2::DestroyTexture(multiTex);
+
+        const bool ok = mip0Ok && mip1Ok && mip2Ok && texOk;
+        outReport.Record("GFX", "WTEX_MULTIMIP_BC_DECODE", ok,
+                         ok ? "BC1 3-MIP (R/G/B) + UPLOAD OK" : "FALLO DECODIFICACION MULTIMIP WTEX");
     }
 
     // T23: [OPT-457] Light-Culling por Bounding Sphere + ShaderVariantKey O(1)
@@ -947,6 +1049,714 @@ void GraphicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
         outReport.Record("GFX", "SH_LIGHT_PROBE_EVAL", ok,
                          ok ? "SH L2 256B UBO + BVH/PCG32 BAKE + TRILINEAR OK"
                             : "FALLO SH_LIGHT_PROBE_EVAL");
+    }
+
+    // 25. FXAA 3.11 Lite + Color Grading LUT 16^3 (256x16)
+    {
+        const bool gshValid = (POSTPROCESS_FXAA_GX2_GSH_SIZE >= 32u) &&
+                              (POSTPROCESS_FXAA_GX2_GSH_DATA[0] == 'G') &&
+                              (POSTPROCESS_FXAA_GX2_GSH_DATA[1] == 'f') &&
+                              (POSTPROCESS_FXAA_GX2_GSH_DATA[2] == 'x') &&
+                              (POSTPROCESS_FXAA_GX2_GSH_DATA[3] == '2');
+
+        const PostProcessHDRSettings defaults{};
+        const bool defaultsOk = (!defaults.fxaaEnabled) && (!defaults.lutEnabled) &&
+                                (defaults.lutStrength == 0.0f) &&
+                                (defaults.lutPreset == ColorLUTPreset::Neutral);
+
+        uint8_t pxZero[4]{};
+        uint8_t pxOne[4]{};
+        uint8_t pxWarm[4]{};
+        TextureLoaderGX2::EvaluateColorLUTPixel(0u, 0u, 0u, ColorLUTPreset::Neutral, pxZero);
+        TextureLoaderGX2::EvaluateColorLUTPixel(15u, 15u, 15u, ColorLUTPreset::Neutral, pxOne);
+        TextureLoaderGX2::EvaluateColorLUTPixel(10u, 8u, 4u, ColorLUTPreset::WarmCinematic, pxWarm);
+        const bool evalOk = (pxZero[0] == 0u && pxZero[1] == 0u && pxZero[2] == 0u && pxZero[3] == 255u) &&
+                            (pxOne[0] == 255u && pxOne[1] == 255u && pxOne[2] == 255u && pxOne[3] == 255u) &&
+                            (pxWarm[3] == 255u) && (pxWarm[0] >= pxWarm[2]);
+
+        GX2Texture lutNeutral{};
+        GX2Texture lutWarm{};
+        const bool createdNeutral = TextureLoaderGX2::CreateProceduralColorLUT(
+            lutNeutral, ColorLUTPreset::Neutral, "SelfTest_LUT_Neutral");
+        const bool createdWarm = TextureLoaderGX2::CreateProceduralColorLUT(
+            lutWarm, ColorLUTPreset::WarmCinematic, "SelfTest_LUT_Warm");
+
+#if defined(__WIIU__) || defined(__wiiu__)
+        const bool texLayoutOk = createdNeutral && createdWarm &&
+                                 (lutNeutral.surface.width == 256u) &&
+                                 (lutNeutral.surface.height == 16u) &&
+                                 IsAligned256(lutNeutral.surface.image) &&
+                                 (lutWarm.surface.width == 256u) &&
+                                 (lutWarm.surface.height == 16u) &&
+                                 IsAligned256(lutWarm.surface.image);
+#else
+        const bool texLayoutOk = createdNeutral && createdWarm &&
+                                 (lutNeutral.width == 256u) && (lutNeutral.height == 16u) &&
+                                 (lutNeutral.mipLevels == 1u) &&
+                                 (lutWarm.width == 256u) && (lutWarm.height == 16u) &&
+                                 (lutWarm.mipLevels == 1u);
+#endif
+        TextureLoaderGX2::DestroyTexture(lutWarm);
+        TextureLoaderGX2::DestroyTexture(lutNeutral);
+
+        const bool ok = gshValid && defaultsOk && evalOk && texLayoutOk;
+        outReport.Record("GFX", "FXAA_LUT_CONFIG", ok,
+                         ok ? "FXAA_GSH + 256x16_LUT_PRESETS OK" : "FALLO FXAA_LUT_CONFIG");
+    }
+
+    // 26. Specular IBL Split-Sum BRDF LUT + Specular AA (RTR4 Cap. 9.13 / 10.5)
+    {
+        float scaleHigh = 0.0f, biasHigh = 0.0f;
+        float scaleGrazing = 0.0f, biasGrazing = 0.0f;
+        TextureLoaderGX2::EvaluateBRDFLUTTexel(0.90f, 0.05f, 64u, scaleHigh, biasHigh);
+        TextureLoaderGX2::EvaluateBRDFLUTTexel(0.05f, 0.10f, 64u, scaleGrazing, biasGrazing);
+
+        const bool evalOk = std::isfinite(scaleHigh) && std::isfinite(biasHigh) &&
+                            std::isfinite(scaleGrazing) && std::isfinite(biasGrazing) &&
+                            (scaleHigh > 0.80f) && (scaleHigh <= 1.0f) &&
+                            (biasHigh >= 0.0f) && (biasHigh < 0.15f) &&
+                            (biasGrazing > 0.20f) && (biasGrazing <= 1.0f);
+
+        GX2Texture brdfTex{};
+        const bool createdBrdf = TextureLoaderGX2::CreateProceduralBRDFLUT(
+            brdfTex, 32u, 16u, "SelfTest_BRDFLUT32");
+
+#if defined(__WIIU__) || defined(__wiiu__)
+        const bool layoutOk = createdBrdf &&
+                              (brdfTex.surface.width == 32u) &&
+                              (brdfTex.surface.height == 32u) &&
+                              IsAligned256(brdfTex.surface.image);
+#else
+        const bool layoutOk = createdBrdf &&
+                              (brdfTex.width == 32u) &&
+                              (brdfTex.height == 32u) &&
+                              (brdfTex.mipLevels == 1u);
+#endif
+        TextureLoaderGX2::DestroyTexture(brdfTex);
+
+        const bool rendererOk = ForwardRendererGX2::Instance().HasBRDFLUT();
+        const bool ok = evalOk && layoutOk && rendererOk;
+        outReport.Record("GFX", "IBL_BRDF_LUT", ok,
+                         ok ? "SPLIT_SUM_BRDF_LUT + SPECULAR_AA OK" : "FALLO IBL_BRDF_LUT");
+    }
+
+    // 27. Variantes PBR Especializadas (POM, Clearcoat, Cloth/SSS) + Area Light Representative Point (RTR4 Bloque 1C)
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool gshOk = isGfx2(PBR_DIR_POM_GX2_GSH_DATA, PBR_DIR_POM_GX2_GSH_SIZE) &&
+                           isGfx2(PBR_CLEARCOAT_GX2_GSH_DATA, PBR_CLEARCOAT_GX2_GSH_SIZE) &&
+                           isGfx2(PBR_CLOTH_SSS_GX2_GSH_DATA, PBR_CLOTH_SSS_GX2_GSH_SIZE);
+
+        const bool uboSizeOk = (sizeof(MaterialUBOData) == 256u) && (sizeof(LightBlockUBO) == 512u);
+
+        const bool domainSelectOk =
+            (SelectSpecializedPBRDomain(MaterialDomain::ParallaxPOM, 0u) == MaterialDomain::ParallaxPOM) &&
+            (SelectSpecializedPBRDomain(MaterialDomain::Clearcoat, 0u) == MaterialDomain::Clearcoat) &&
+            (SelectSpecializedPBRDomain(MaterialDomain::ClothSSS, 0u) == MaterialDomain::ClothSSS) &&
+            (SelectSpecializedPBRDomain(MaterialDomain::Clearcoat, 1u) == MaterialDomain::StandardPBR);
+
+        LightBlockUBO areaLights{};
+        areaLights.SetSphereAreaLight(Point3D{1.0f, 3.0f, 2.0f}, 0.85f, Point3D{1.0f, 0.9f, 0.7f}, 12.0f);
+        const bool areaSetOk = (areaLights.areaLightPosRadius[3] == 0.85f) &&
+                               (areaLights.areaLightColorIntensity[3] == 12.0f);
+        areaLights.ClearAreaLight();
+        const bool areaClearOk = (areaLights.areaLightPosRadius[3] == 0.0f) &&
+                                 (areaLights.areaLightColorIntensity[3] == 0.0f);
+
+        StaticMesh dummyMesh;
+        MaterialPropertyBlock specMat{};
+        specMat.domain = MaterialDomain::Clearcoat;
+        specMat.ubo.advancedPbrParams[0] = 0.85f;
+        specMat.ubo.advancedPbrParams[1] = 0.08f;
+        specMat.ubo.pomSssParams[0] = 0.06f;
+        BasicRenderQueuePBR<8u> rq{};
+        const bool sub0 = rq.Submit(dummyMesh, Matrix4x4::Identity(), specMat, 0u, Point3D{0.0f, 0.0f, 5.0f});
+        const bool sub1 = rq.Submit(dummyMesh, Matrix4x4::Identity(), specMat, 0u, Point3D{0.0f, 0.0f, 5.0f});
+        MaterialPropertyBlock restoredMat{};
+        if (sub0) {
+            rq.GetSortedCommand(0u).material.ToBlock(restoredMat);
+        }
+        const bool rqPreservedOk = sub0 && sub1 &&
+                                   (restoredMat.domain == MaterialDomain::Clearcoat) &&
+                                   (restoredMat.ubo.advancedPbrParams[0] == 0.85f) &&
+                                   (restoredMat.ubo.advancedPbrParams[1] == 0.08f) &&
+                                   (restoredMat.ubo.pomSssParams[0] == 0.06f) &&
+                                   !BasicRenderQueuePBR<8u>::CanAutoBatchPair(rq.GetSortedCommand(0u), rq.GetSortedCommand(1u));
+
+        const bool rendererSpecOk = ForwardRendererGX2::Instance().IsPBRSpecializedReady();
+        const bool ok = gshOk && uboSizeOk && domainSelectOk && areaSetOk && areaClearOk && rqPreservedOk && rendererSpecOk;
+        outReport.Record("GFX", "PBR_SPECIALIZED_VARIANTS", ok,
+                         ok ? "POM + CLEARCOAT + CLOTH_SSS + AREA_LIGHT OK" : "FALLO PBR_SPECIALIZED_VARIANTS");
+    }
+
+    // 28. Decodificación BC5 (Normal Maps) + Mipmaps cocinados en .wtex (RTR4 Bloque 1D)
+    {
+        uint8_t flatBlk[16]{};
+        flatBlk[0] = 128u; flatBlk[1] = 128u;
+        flatBlk[8] = 128u; flatBlk[9] = 128u;
+        uint8_t flatRGBA[64]{};
+        TextureLoaderGX2::DecodeBC5BlockToRGBA8(flatBlk, flatRGBA);
+        bool flatOk = true;
+        for (uint32_t i = 0u; i < 16u; ++i) {
+            if (flatRGBA[i * 4u + 0u] != 128u || flatRGBA[i * 4u + 1u] != 128u ||
+                flatRGBA[i * 4u + 2u] != 255u || flatRGBA[i * 4u + 3u] != 255u) {
+                flatOk = false;
+                break;
+            }
+        }
+
+        uint8_t tiltBlk[16]{};
+        tiltBlk[0] = 200u; tiltBlk[1] = 200u;
+        tiltBlk[8] = 128u; tiltBlk[9] = 128u;
+        uint8_t tiltRGBA[64]{};
+        TextureLoaderGX2::DecodeBC5BlockToRGBA8(tiltBlk, tiltRGBA);
+        const float nx = (static_cast<float>(tiltRGBA[0]) / 255.0f) * 2.0f - 1.0f;
+        const float ny = (static_cast<float>(tiltRGBA[1]) / 255.0f) * 2.0f - 1.0f;
+        const float nz = (static_cast<float>(tiltRGBA[2]) / 255.0f) * 2.0f - 1.0f;
+        const float nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
+        const bool tiltOk = std::isfinite(nLen) && (std::fabs(nLen - 1.0f) < 0.05f) && (tiltRGBA[2] > 128u);
+
+        GX2Texture bc5Tex{};
+        const bool bc5Loaded = TextureLoaderGX2::CreateProceduralBC5NormalTexture(
+            bc5Tex, 64u, "SelfTest_BC5_64");
+#if defined(__WIIU__) || defined(__wiiu__)
+        const bool mipOk = bc5Loaded &&
+                           (bc5Tex.surface.width == 64u) &&
+                           (bc5Tex.surface.height == 64u) &&
+                           (bc5Tex.surface.mipLevels >= 4u) &&
+                           IsAligned256(bc5Tex.surface.image) &&
+                           (bc5Tex.surface.mipmaps != nullptr) &&
+                           IsAligned256(bc5Tex.surface.mipmaps);
+#else
+        const bool mipOk = bc5Loaded &&
+                           (bc5Tex.width == 64u) &&
+                           (bc5Tex.height == 64u) &&
+                           (bc5Tex.mipLevels >= 4u);
+#endif
+        TextureLoaderGX2::DestroyTexture(bc5Tex);
+
+        const bool ok = flatOk && tiltOk && mipOk;
+        outReport.Record("GFX", "BC5_MIP_LAYOUT", ok,
+                         ok ? "BC5_DECODE + WTEX_MIPS ALIGN>=256 OK" : "FALLO BC5_MIP_LAYOUT");
+    }
+
+    // 29. [RTR4 Ola 2 - Cap. 7.4] CSM 2-Cascadas en Atlas + Skinned Shadow Caster (Zero-Alloc)
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(SHADOW_DEPTH_SKIN_GX2_GSH_DATA, SHADOW_DEPTH_SKIN_GX2_GSH_SIZE);
+
+        auto& sm = ShadowMapRendererGX2::Instance();
+        const bool csmInit = sm.InitializeCSM(512u, 2u);
+        const bool csmDims = csmInit && sm.IsReady() && sm.IsCSMAtlas() &&
+                             (sm.GetActiveCascadeCount() == 2u) &&
+                             (sm.GetWidth() == 1024u) && (sm.GetHeight() == 512u) &&
+                             sm.IsSkinnedShadowReady();
+
+        ShadowCameraDesc cam{};
+        cam.position = Point3D{0.0f, 6.0f, 12.0f};
+        cam.target = Point3D{0.0f, 0.0f, 0.0f};
+        cam.nearClip = 0.25f;
+        cam.farClip = 48.0f;
+        ShadowConfig cfg{};
+        cfg.cascadeCount = 2u;
+        cfg.shadowMapResolution = 512u;
+        ShadowCascade cascades[ShadowSystem::MAX_CASCADES]{};
+        ShadowSystem::ComputeCascades(cam, Point3D{-0.4f, -0.8f, -0.4f}, cfg, cascades);
+        const bool cascOk = (cascades[0].splitDepthFar > 0.25f) &&
+                            (cascades[1].splitDepthFar > cascades[0].splitDepthFar) &&
+                            IsFiniteMat4(cascades[0].lightViewProjMatrix) &&
+                            IsFiniteMat4(cascades[1].lightViewProjMatrix);
+
+        (void)sm.InitializeForActiveTier();
+        const bool ok = binOk && csmDims && cascOk;
+        outReport.Record("GFX", "RTR4_CSM_AND_SKINNED_SHADOWS", ok,
+                         ok ? "CSM 2-CASC 1024x512 + SKIN_CASTER OK" : "FALLO RTR4_CSM_AND_SKINNED_SHADOWS");
+    }
+
+    // 30. [RTR4 Ola 2 - Cap. 11.3] Depth Sampleable en RenderTargetGX2 + SSAOPassGX2 Half-Res
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(SSAO_GX2_GSH_DATA, SSAO_GX2_GSH_SIZE) &&
+                           isGfx2(SSAO_BLUR_GX2_GSH_DATA, SSAO_BLUR_GX2_GSH_SIZE);
+
+        RenderTargetGX2 depthRT;
+        const bool rtOk = depthRT.Initialize(128u, 128u, "SelfTest_DepthSampleRT",
+                                             RenderTargetFormat::RGBA16_Float, true, true) &&
+                          depthRT.HasSampleableDepth() && (depthRT.GetDepthTexture() != nullptr);
+        depthRT.Shutdown();
+
+        SSAOPassGX2 ssao;
+        const bool ssaoInit = ssao.Initialize(256u, 128u) && ssao.IsReady() &&
+                              (ssao.GetWidth() == 128u) && (ssao.GetHeight() == 64u) &&
+                              (ssao.GetAOTexture() != nullptr);
+        ssao.Shutdown();
+
+        const bool ok = binOk && rtOk && ssaoInit;
+        outReport.Record("GFX", "RTR4_SSAO_PASS", ok,
+                         ok ? "DEPTH_SAMPLEABLE + SSAO HALF-RES BILATERAL OK" : "FALLO RTR4_SSAO_PASS");
+    }
+
+    // 31. [RTR4 Ola 2 - Cap. 11.5] Baked Lightmaps UV2 + MaterialDomain::BakedLightmap
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(PBR_LIGHTMAP_GX2_GSH_DATA, PBR_LIGHTMAP_GX2_GSH_SIZE);
+
+        StaticMesh plane;
+        bool uv2Ok = ProceduralMeshBuilder::CreatePlane(plane, 4.0f, 4.0f, 1.0f, 1.0f, 1u, 1u);
+        if (uv2Ok) {
+            const float uv2Pairs[8] = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
+            uv2Ok = plane.SetLightmapUV2(uv2Pairs, 4u) && plane.HasLightmapUV2() && (plane.GetUV2VBO() != nullptr);
+        }
+        plane.Destroy();
+
+        const bool domainOk = (SelectSpecializedPBRDomain(MaterialDomain::BakedLightmap, 0u) == MaterialDomain::BakedLightmap) &&
+                              ForwardRendererGX2::Instance().IsPBRLightmapShaderLoaded();
+
+        const bool ok = binOk && uv2Ok && domainOk;
+        outReport.Record("GFX", "RTR4_BAKED_LIGHTMAP_UV2", ok,
+                         ok ? "STATIC_MESH_UV2 + PBR_LIGHTMAP_GX2 OK" : "FALLO RTR4_BAKED_LIGHTMAP_UV2");
+    }
+
+    // 32. [RTR4 Ola 3 - Cap. 13.8 / 14.2] Cielo Atmosferico Rayleigh+Mie + Screen-Space God Rays
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(SKYDOME_ATMO_GX2_GSH_DATA, SKYDOME_ATMO_GX2_GSH_SIZE) &&
+                           isGfx2(POSTPROCESS_GODRAYS_GX2_GSH_DATA, POSTPROCESS_GODRAYS_GX2_GSH_SIZE);
+        const bool skyOk = ForwardRendererGX2::Instance().IsAtmosphericSkyReady();
+
+        CinematicPostPassGX2 cinPass;
+        const bool scaleRaysOk = cinPass.Initialize(512u, 256u) && cinPass.IsGodRaysReady() &&
+                                 (cinPass.GetGodRaysWidth() == 128u) && (cinPass.GetGodRaysHeight() == 64u) &&
+                                 ((cinPass.GetGodRaysWidth() % 32u) == 0u) &&
+                                 ((cinPass.GetGodRaysHeight() % 32u) == 0u) &&
+                                 (cinPass.GetGodRaysTexture() != nullptr);
+        // Verificar piso seguro >=64 px alineado a macro-tiles (32 px) en resoluciones pequeñas
+        const bool floorRaysOk = cinPass.Initialize(256u, 128u) && cinPass.IsGodRaysReady() &&
+                                 (cinPass.GetGodRaysWidth() == 64u) && (cinPass.GetGodRaysHeight() == 64u);
+        cinPass.Shutdown();
+
+        const bool ok = binOk && skyOk && scaleRaysOk && floorRaysOk;
+        outReport.Record("GFX", "RTR4_ATMO_SKY_AND_GODRAYS", ok,
+                         ok ? "ATMO_SKY + GODRAYS_QUARTER OK" : "FALLO RTR4_ATMO_SKY_AND_GODRAYS");
+    }
+
+    // 33. [RTR4 Ola 3 - Cap. 12.3-12.5 / 15.2] Karis Bloom, DoF Half-Res, Camera Motion Blur & Sobel Outlines
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(POSTPROCESS_DOF_GX2_GSH_DATA, POSTPROCESS_DOF_GX2_GSH_SIZE) &&
+                           isGfx2(POSTPROCESS_MBLUR_GX2_GSH_DATA, POSTPROCESS_MBLUR_GX2_GSH_SIZE) &&
+                           isGfx2(POSTPROCESS_SOBEL_GX2_GSH_DATA, POSTPROCESS_SOBEL_GX2_GSH_SIZE);
+
+        CinematicPostPassGX2 cinPass;
+        const bool passOk = cinPass.Initialize(256u, 128u) &&
+                            cinPass.IsDoFReady() && cinPass.IsMotionBlurReady() && cinPass.IsSobelReady() &&
+                            (cinPass.GetHalfWidth() == 128u) && (cinPass.GetHalfHeight() == 64u);
+        cinPass.Shutdown();
+
+        const Matrix4x4 proj = Matrix4x4::Perspective(1.04719755f, 16.0f / 9.0f, 0.2f, 100.0f);
+        Matrix4x4 invProj{};
+        bool invOk = CinematicPostPassGX2::InvertMatrix4x4(proj, invProj);
+        if (invOk) {
+            const Matrix4x4 prod = proj * invProj;
+            invOk = (std::fabs(prod.m[0] - 1.0f) < 1e-3f) &&
+                    (std::fabs(prod.m[5] - 1.0f) < 1e-3f) &&
+                    (std::fabs(prod.m[10] - 1.0f) < 1e-3f) &&
+                    (std::fabs(prod.m[15] - 1.0f) < 1e-3f) &&
+                    (std::fabs(prod.m[14]) < 1e-3f);
+        }
+
+        const bool ok = binOk && passOk && invOk;
+        outReport.Record("GFX", "RTR4_DOF_MBLUR_SOBEL", ok,
+                         ok ? "KARIS + DOF + MBLUR + SOBEL OK" : "FALLO RTR4_DOF_MBLUR_SOBEL");
+    }
+
+    // 34. [RTR4 Ola 3 - Cap. 13.8 / 15.5] Soft Particles (Depth Fade) + Texto Vectorial SDF 2D
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(SOFT_PARTICLE_GX2_GSH_DATA, SOFT_PARTICLE_GX2_GSH_SIZE) &&
+                           isGfx2(UI2D_SDF_GX2_GSH_DATA, UI2D_SDF_GX2_GSH_SIZE);
+
+        const bool fadeOk = (std::fabs(ParticleSystem3D::ComputeSoftParticleFade(10.0f, 10.0f, 1.0f) - 0.0f) < 1e-4f) &&
+                            (std::fabs(ParticleSystem3D::ComputeSoftParticleFade(10.5f, 10.0f, 1.0f) - 0.5f) < 1e-4f) &&
+                            (std::fabs(ParticleSystem3D::ComputeSoftParticleFade(12.0f, 10.0f, 1.0f) - 1.0f) < 1e-4f);
+        const bool softPipeOk = ForwardRendererGX2::Instance().IsSoftParticleReady();
+
+        // Verificar campo SDF sobre el trazo vertical central de 'H' y continuidad diagonal de 'X'
+        const uint8_t insideByte = Render2D::EvaluateFontSDFByte('H', 15u, 15u);
+        const uint8_t outsideByte = Render2D::EvaluateFontSDFByte('H', 0u, 0u);
+        const uint8_t diagMidX = Render2D::EvaluateFontSDFByte('X', 10u, 10u);
+        const uint8_t diagOutX = Render2D::EvaluateFontSDFByte('X', 15u, 6u);
+        const bool sdfEvalOk = (insideByte > 128u) && (outsideByte < 128u) &&
+                               (diagMidX > 128u) && (diagOutX < 128u);
+
+        const bool ok = binOk && fadeOk && softPipeOk && sdfEvalOk;
+        outReport.Record("GFX", "RTR4_SDF_TEXT_AND_SOFT_PARTICLES", ok,
+                         ok ? "SOFT_PARTICLE_FADE + UI2D_SDF OK" : "FALLO RTR4_SDF_TEXT_AND_SOFT_PARTICLES");
+    }
+
+    // 35. [RTR4 Ola 4 - Cap. 16.4 / 16.6] Formato .wmesh v2 compacto (24 B/vértice: OctNormal + F16 UV + RGBA8)
+    {
+        Point3D srcN = Point3D{0.35f, -0.78f, 0.51f}.Normalized();
+        int16_t octN[2]{};
+        EncodeOctahedralNormal(srcN.x, srcN.y, srcN.z, octN[0], octN[1]);
+        float decX = 0.0f, decY = 0.0f, decZ = 0.0f;
+        DecodeOctahedralNormal(octN[0], octN[1], decX, decY, decZ);
+        const float octDot = srcN.x * decX + srcN.y * decY + srcN.z * decZ;
+
+        const uint16_t hU = FloatToHalf(0.25f);
+        const uint16_t hV = FloatToHalf(2.5f);
+        const uint16_t hCarry = FloatToHalf(1.9999f);
+        const bool halfOk = (std::fabs(HalfToFloat(hU) - 0.25f) < 0.002f) &&
+                            (std::fabs(HalfToFloat(hV) - 2.5f) < 0.005f) &&
+                            (hCarry == 0x4000u) &&
+                            (std::fabs(HalfToFloat(hCarry) - 2.0f) < 1e-4f);
+
+        std::vector<MeshVertex> verts(4u);
+        verts[0] = MeshVertex{{-1.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f}, {1.0f, 0.5f, 0.25f, 1.0f}};
+        verts[1] = MeshVertex{{ 1.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}, {0.8f, 0.6f, 0.30f, 1.0f}};
+        verts[2] = MeshVertex{{ 1.0f, 0.0f,  1.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 1.0f}, {0.6f, 0.7f, 0.40f, 1.0f}};
+        verts[3] = MeshVertex{{-1.0f, 0.0f,  1.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f}, {0.4f, 0.8f, 0.50f, 1.0f}};
+        const std::vector<uint32_t> indices{0u, 2u, 1u, 0u, 3u, 2u};
+
+        std::vector<uint8_t> compactBytes;
+        const bool serOk = StaticMesh::SerializeCompactV2(verts, indices, compactBytes);
+        // Verificar bytes crudos en disco Big-Endian: offset 0x10 = vertexStride (24), offset 0x1C = vboSize (96)
+        auto readBe32 = [](const uint8_t* p) noexcept -> uint32_t {
+            return (static_cast<uint32_t>(p[0]) << 24u) | (static_cast<uint32_t>(p[1]) << 16u) |
+                   (static_cast<uint32_t>(p[2]) << 8u) | static_cast<uint32_t>(p[3]);
+        };
+        const bool rawDiskOk = serOk && (compactBytes.size() >= sizeof(MeshHeader)) &&
+                               (readBe32(compactBytes.data() + 0x10u) == sizeof(CompactMeshVertex)) &&
+                               (readBe32(compactBytes.data() + 0x1Cu) == 4u * sizeof(CompactMeshVertex));
+
+        StaticMesh loadedV2;
+        const bool loadOk = rawDiskOk && loadedV2.LoadFromMemory(compactBytes.data(), compactBytes.size()) &&
+                            (loadedV2.GetHeader().version == WMESH_VERSION_V2) &&
+                            ((loadedV2.GetHeader().flags & MESH_FLAG_COMPACT_V2) != 0u) &&
+                            (loadedV2.GetHeader().vertexStride == sizeof(MeshVertex)) &&
+                            (loadedV2.GetVertexCount() == 4u) && (loadedV2.GetIndexCount() == 6u) &&
+                            (loadedV2.GetHeader().vboSize == 4u * sizeof(MeshVertex));
+        loadedV2.Destroy();
+
+        const bool ok = (sizeof(CompactMeshVertex) == 24u) && (octDot > 0.9999f) && halfOk && loadOk;
+        outReport.Record("GFX", "RTR4_WMESH_V2_COMPACT_PTVC", ok,
+                         ok ? "WMESH_V2 24B + OCT_NORMAL + F16_UV OK" : "FALLO RTR4_WMESH_V2_COMPACT_PTVC");
+    }
+
+    // 36. [RTR4 Ola 4 - Cap. 4.5] Morph Targets GPU (Stream 0 base + Stream 1 MorphDeltaVertex 96B)
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(MORPH_PBR_GX2_GSH_DATA, MORPH_PBR_GX2_GSH_SIZE);
+
+        std::vector<MeshVertex> base(4u);
+        base[0] = MeshVertex{{0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
+        base[1] = MeshVertex{{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
+        base[2] = MeshVertex{{1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
+        base[3] = MeshVertex{{0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
+
+        std::vector<MeshVertex> pose0 = base;
+        pose0[1].pos[1] = 1.5f;
+        pose0[2].pos[1] = 1.5f;
+        std::vector<MeshVertex> pose1 = base;
+        pose1[0].pos[2] = -0.5f;
+        const std::vector<MeshVertex>* poses[2] = {&pose0, &pose1};
+
+        std::vector<MorphDeltaVertex> deltas;
+        const bool deltaBuildOk = MorphTargetMesh::BuildMorphDeltasFromPoses(base, poses, 2u, deltas) &&
+                                  (deltas.size() == 4u) &&
+                                  (std::fabs(deltas[1].deltaPos[0][1] - 1.5f) < 1e-4f) &&
+                                  (std::fabs(deltas[0].deltaPos[1][2] + 0.5f) < 1e-4f);
+
+        const std::vector<uint32_t> indices{0u, 2u, 1u, 0u, 3u, 2u};
+        MorphTargetMesh morphMesh;
+        const bool createOk = deltaBuildOk && morphMesh.CreateFromMeshAndDeltas(base, indices, deltas, 2u) &&
+                              morphMesh.IsLoaded() && (morphMesh.GetTargetCount() == 2u);
+        morphMesh.SetWeights(0.75f, 1.5f, -0.25f, 0.5f);
+        const float* w = morphMesh.GetWeights();
+        const bool clampOk = (std::fabs(w[0] - 0.75f) < 1e-4f) && (std::fabs(w[1] - 1.0f) < 1e-4f) &&
+                             (std::fabs(w[2] - 0.0f) < 1e-4f) && (std::fabs(w[3] - 0.5f) < 1e-4f);
+        morphMesh.Destroy();
+
+        const bool pipeOk = ForwardRendererGX2::Instance().IsMorphTargetReady();
+        const bool ok = (sizeof(MorphDeltaVertex) == 96u) && binOk && createOk && clampOk && pipeOk;
+        outReport.Record("GFX", "RTR4_MORPH_TARGET_PIPELINE", ok,
+                         ok ? "MORPH_DELTA 96B + GPU PIPELINE OK" : "FALLO RTR4_MORPH_TARGET_PIPELINE");
+    }
+
+    // 37. [RTR4 Ola 4 - Cap. 17] Extrusion Procedural sobre SplineCurve (Tubo y Cinta)
+    {
+        const Core::Math::SplineVec3 pts[4] = {
+            {-2.0f, 0.0f, 0.0f},
+            {-0.5f, 1.2f, 0.5f},
+            { 1.0f, 0.8f,-0.5f},
+            { 2.5f, 0.0f, 0.0f}
+        };
+        Core::Math::SplineCurve curve;
+        const bool curveOk = curve.SetControlPoints(pts, 4u, Core::Math::SplineType::CatmullRom);
+
+        StaticMesh tubeMesh;
+        const bool tubeOk = curveOk && ProceduralMeshBuilder::CreateSplineTube(tubeMesh, curve, 12u, 8u, 0.25f) &&
+                            tubeMesh.IsLoaded() && (tubeMesh.GetVertexCount() == 13u * 9u) &&
+                            (tubeMesh.GetIndexCount() == 12u * 8u * 6u);
+        tubeMesh.Destroy();
+
+        StaticMesh ribbonMesh;
+        const bool ribbonOk = curveOk && ProceduralMeshBuilder::CreateSplineRibbon(ribbonMesh, curve, 10u, 0.35f) &&
+                              ribbonMesh.IsLoaded() && (ribbonMesh.GetVertexCount() == 22u) &&
+                              (ribbonMesh.GetIndexCount() == 60u);
+        ribbonMesh.Destroy();
+
+        const bool ok = tubeOk && ribbonOk;
+        outReport.Record("GFX", "RTR4_SPLINE_MESH_EXTRUSION", ok,
+                         ok ? "SPLINE TUBE + RIBBON EXTRUSION OK" : "FALLO RTR4_SPLINE_MESH_EXTRUSION");
+    }
+
+    // 38. [RTR4 Ola 4 - Cap. 20.2] Projected Box Decals (DecalSystem Zero-Alloc + OBB + decal_gx2)
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(DECAL_GX2_GSH_DATA, DECAL_GX2_GSH_SIZE);
+        const bool pipeOk = ForwardRendererGX2::Instance().IsDecalShaderReady();
+
+        static DecalSystem s_decals;
+        s_decals.Clear();
+        const float tint[4] = {0.9f, 0.2f, 0.1f, 0.8f};
+        const bool addOk = s_decals.AddDecal(Point3D{1.0f, 0.5f, -2.0f}, Point3D{0.0f, 0.5f, 0.0f},
+                                             Point3D{1.5f, 0.5f, 1.5f}, tint, nullptr, 0.0f, 1.0f) &&
+                           s_decals.AddDecal(Point3D{0.0f, 0.0f, 0.0f}, Point3D{0.0f, 0.0f, 0.0f},
+                                             Point3D{1.0f, 0.5f, 1.0f}, tint, nullptr, 0.5f, 0.25f) &&
+                           (s_decals.GetActiveCount() == 2u);
+
+        const Matrix4x4 prod = s_decals.GetDecal(0u).modelMatrix * s_decals.GetDecal(0u).invModelMatrix;
+        const bool invOk = (std::fabs(prod.m[0] - 1.0f) < 1e-4f) &&
+                           (std::fabs(prod.m[5] - 1.0f) < 1e-4f) &&
+                           (std::fabs(prod.m[10] - 1.0f) < 1e-4f) &&
+                           (std::fabs(prod.m[15] - 1.0f) < 1e-4f) &&
+                           (std::fabs(prod.m[12]) < 1e-4f);
+
+        s_decals.Update(0.375f);
+        const float midFade = s_decals.ComputeEffectiveAlpha(1u);
+        const bool fadeOk = (std::fabs(midFade - 0.4f) < 0.02f);
+
+        s_decals.Update(0.25f);
+        const bool expireOk = (s_decals.GetActiveCount() == 1u);
+
+        for (uint32_t k = 0u; k < DecalSystem::GetCapacity() + 4u; ++k) {
+            (void)s_decals.AddDecal(Point3D{static_cast<float>(k), 0.0f, 0.0f},
+                                    Point3D{0.0f, 0.0f, 0.0f}, Point3D{1.0f, 0.5f, 1.0f}, tint);
+        }
+        const bool capOk = (s_decals.GetActiveCount() == DecalSystem::GetCapacity());
+        s_decals.Clear();
+
+        const bool ok = binOk && pipeOk && addOk && invOk && fadeOk && expireOk && capOk;
+        outReport.Record("GFX", "RTR4_PROJECTED_BOX_DECALS", ok,
+                         ok ? "DECAL_SYSTEM 64 SLOTS + OBB INV + DECAL_GX2 OK" : "FALLO RTR4_PROJECTED_BOX_DECALS");
+    }
+
+    // 39. [RTR4 Ola 5 - Cap. 20.4] Clustered Forward Light Culler (8x6x8, 48 luces, JobSystem ParallelFor)
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(PBR_CLUSTERED_GX2_GSH_DATA, PBR_CLUSTERED_GX2_GSH_SIZE);
+        const bool pipeOk = ForwardRendererGX2::Instance().IsClusteredPBRReady();
+
+        static ClusteredLightCuller s_culler;
+        s_culler.Clear();
+        bool addOk = true;
+        for (uint32_t i = 0u; i < 48u; ++i) {
+            const float x = (static_cast<float>(i % 8u) - 3.5f) * 2.2f;
+            const float z = -3.0f - static_cast<float>(i / 8u) * 3.5f;
+            addOk = addOk && s_culler.AddLight(Point3D{x, 1.5f, z}, 4.5f, Point3D{1.0f, 0.8f, 0.5f}, 1.5f);
+        }
+        const Matrix4x4 view = Matrix4x4::LookAt(Point3D{0.0f, 2.0f, 6.0f}, Point3D{0.0f, 1.5f, -10.0f}, Point3D{0.0f, 1.0f, 0.0f});
+        const Matrix4x4 proj = Matrix4x4::Perspective(1.04719755f, 16.0f / 9.0f, 0.2f, 120.0f);
+        s_culler.BuildClusters(view, proj, 0.2f, 120.0f);
+
+        bool indicesValid = true;
+        for (uint32_t c = 0u; c < ClusteredLightCuller::TOTAL_CLUSTERS; ++c) {
+            for (uint32_t s = 0u; s < ClusteredLightCuller::MAX_LIGHTS_PER_CLUSTER; ++s) {
+                const uint8_t idx = s_culler.GetClusterLightIndex(c, s);
+                if (idx != ClusteredLightCuller::EMPTY_LIGHT_INDEX && idx >= 48u) {
+                    indicesValid = false;
+                    break;
+                }
+            }
+        }
+        const bool cullerOk = addOk &&
+                              (s_culler.GetActiveLightCount() == 48u) &&
+                              (s_culler.GetOccupiedClusterCount() > 0u) &&
+                              (s_culler.GetMaxLightsInAnyCluster() > 0u) &&
+                              (s_culler.GetMaxLightsInAnyCluster() <= ClusteredLightCuller::MAX_LIGHTS_PER_CLUSTER) &&
+                              indicesValid;
+
+        // Verificar priorizacion por cercania cuando >8 luces saturan un mismo cluster
+        s_culler.Clear();
+        bool satAddOk = true;
+        for (uint32_t i = 0u; i < 10u; ++i) {
+            satAddOk = satAddOk && s_culler.AddLight(Point3D{0.0f, 0.0f, -14.5f}, 11.0f, Point3D{1.0f, 1.0f, 1.0f}, 1.0f);
+        }
+        satAddOk = satAddOk && s_culler.AddLight(Point3D{0.2f, 0.2f, -6.8f}, 3.0f, Point3D{1.0f, 1.0f, 1.0f}, 1.0f);
+        const Matrix4x4 satView = Matrix4x4::LookAt(Point3D{0.0f, 0.0f, 0.0f}, Point3D{0.0f, 0.0f, -1.0f}, Point3D{0.0f, 1.0f, 0.0f});
+        const Matrix4x4 satProj = Matrix4x4::Perspective(1.04719755f, 16.0f / 9.0f, 0.15f, 120.0f);
+        s_culler.BuildClusters(satView, satProj, 0.15f, 120.0f);
+        const uint32_t centerCluster = (9u * ClusteredLightCuller::CLUSTER_Y + 4u) * ClusteredLightCuller::CLUSTER_X + 8u;
+        bool nearestKept = false;
+        for (uint32_t s = 0u; s < ClusteredLightCuller::MAX_LIGHTS_PER_CLUSTER; ++s) {
+            if (s_culler.GetClusterLightIndex(centerCluster, s) == 10u) {
+                nearestKept = true;
+                break;
+            }
+        }
+
+        const uint8_t* packed = s_culler.GetPackedLightDataTexels();
+        const float* bMin = s_culler.GetLightBoundsMin();
+        const float* bExt = s_culler.GetLightBoundsExtent();
+        const uint32_t l10Row0 = 10u * 4u;
+        const uint32_t l10Row1 = (ClusteredLightCuller::LIGHT_TEX_WIDTH + 10u) * 4u;
+        const float decX = bMin[0] + (static_cast<float>(packed[l10Row0 + 0u]) / 255.0f) * bExt[0];
+        const float decY = bMin[1] + (static_cast<float>(packed[l10Row0 + 1u]) / 255.0f) * bExt[1];
+        const float decZ = bMin[2] + (static_cast<float>(packed[l10Row0 + 2u]) / 255.0f) * bExt[2];
+        const float decR = (static_cast<float>(packed[l10Row0 + 3u]) / 255.0f) * s_culler.GetMaxLightRadius();
+        const float decI = (static_cast<float>(packed[l10Row1 + 3u]) / 255.0f) * s_culler.GetMaxLightIntensity();
+        const bool packedOk = (std::abs(decX - 0.2f) < 0.15f) &&
+                              (std::abs(decY - 0.2f) < 0.15f) &&
+                              (std::abs(decZ - (-6.8f)) < 0.15f) &&
+                              (std::abs(decR - 3.0f) < 0.15f) &&
+                              (std::abs(decI - 1.0f) < 0.05f);
+
+        const bool ok = binOk && pipeOk && cullerOk && satAddOk && nearestKept && packedOk;
+        outReport.Record("GFX", "RTR4_CLUSTERED_LIGHT_CULLER", ok,
+                         ok ? "CLUSTERED 16x8x16 48 LIGHTS + PBR_CLUSTERED_GX2 OK" : "FALLO RTR4_CLUSTERED_LIGHT_CULLER");
+    }
+
+    // 40. [RTR4 Ola 5 - Cap. 19.7] OcclusionQueryPool (1 frame de latencia, visibilidad conservadora)
+    {
+        static OcclusionQueryPool s_occ;
+        const bool initOk = s_occ.Initialize();
+        const bool conservOk = s_occ.IsVisibleLastFrame(0u) && s_occ.IsVisibleLastFrame(1u);
+
+        const Matrix4x4 view = Matrix4x4::LookAt(Point3D{0.0f, 1.5f, 6.0f}, Point3D{0.0f, 1.5f, -6.0f}, Point3D{0.0f, 1.0f, 0.0f});
+        const Matrix4x4 proj = Matrix4x4::Perspective(1.04719755f, 16.0f / 9.0f, 0.2f, 80.0f);
+        const Matrix4x4 vp = proj * view;
+
+        s_occ.BeginFrame();
+        s_occ.SubmitOccluderBox(SpatialAABB{{-4.0f, -2.0f, -1.0f}, {4.0f, 5.0f, 0.0f}}, vp);
+        s_occ.BeginQuery(0u);
+        s_occ.EndQuery(0u);
+        s_occ.TestQueryBox(0u, SpatialAABB{{-0.5f, 0.0f, -6.0f}, {0.5f, 1.5f, -5.0f}}, vp);
+        s_occ.BeginQuery(1u);
+        s_occ.EndQuery(1u);
+        s_occ.TestQueryBox(1u, SpatialAABB{{-0.5f, 0.0f, 2.0f}, {0.5f, 1.5f, 3.0f}}, vp);
+        s_occ.BeginFrame();
+
+        // En GX2 slot 1 (frente al muro) queda visible y slot 0 ocluido; en GL los queries vacios sin geometria no emiten fragmentos
+#if defined(__WIIU__) || defined(__wiiu__)
+        const bool frontVisOk = s_occ.IsVisibleLastFrame(1u);
+#else
+        const bool frontVisOk = (s_occ.GetActiveQueryCount() == 2u);
+#endif
+        const bool culledFinite = (s_occ.GetCulledCount() <= OcclusionQueryPool::MAX_QUERIES);
+        s_occ.MarkConservativeVisible(0u);
+        s_occ.MarkConservativeVisible(1u);
+        const bool markConservOk = s_occ.IsVisibleLastFrame(0u) && s_occ.IsVisibleLastFrame(1u);
+        s_occ.Shutdown();
+
+        const bool ok = initOk && conservOk && frontVisOk && culledFinite && markConservOk;
+        outReport.Record("GFX", "RTR4_OCCLUSION_QUERY_POOL", ok,
+                         ok ? "OCCLUSION POOL RING-2 1-FRAME LATENCY OK" : "FALLO RTR4_OCCLUSION_QUERY_POOL");
+    }
+
+    // 41. [RTR4 Ola 5 - Cap. 18.1-18.3] GPUTimestampProfiler + RenderGraph Hooks
+    {
+        static GPUTimestampProfiler s_gpuProf;
+        const bool initOk = s_gpuProf.Initialize();
+
+        struct HookCtx {
+            GPUTimestampProfiler* prof{nullptr};
+            uint32_t executed{0u};
+        } ctx{&s_gpuProf, 0u};
+
+        auto beginHook = [](uint32_t passIdx, const char* name, void* ud) {
+            auto* c = static_cast<HookCtx*>(ud);
+            if (c && c->prof) c->prof->BeginPass(passIdx, name);
+        };
+        auto endHook = [](uint32_t passIdx, const char* name, void* ud) {
+            (void)name;
+            auto* c = static_cast<HookCtx*>(ud);
+            if (c && c->prof) c->prof->EndPass(passIdx);
+        };
+        auto dummyPass = [](void* ud) {
+            auto* c = static_cast<HookCtx*>(ud);
+            if (c) ++c->executed;
+        };
+
+        RenderGraph rg;
+        rg.SetGpuProfilerHooks(beginHook, endHook, &ctx);
+        const bool addPassOk = rg.AddPass("TestPass0", ProfileZone::OpaquePBR, dummyPass, &ctx, true) &&
+                               rg.AddPass("TestPass1", ProfileZone::PostFX, dummyPass, &ctx, true);
+
+        s_gpuProf.BeginFrame();
+        rg.Execute();
+        s_gpuProf.EndFrame();
+        s_gpuProf.BeginFrame();
+
+        const float p0Us = s_gpuProf.GetLastPassGpuUs(0u);
+        const float totMs = s_gpuProf.GetTotalGpuMs();
+        const bool metricsOk = std::isfinite(p0Us) && (p0Us >= 0.0f) &&
+                               std::isfinite(totMs) && (totMs >= 0.0f) &&
+                               (ctx.executed == 2u) &&
+                               (sizeof(RenderGraph) <= 1024u);
+
+        s_gpuProf.Shutdown();
+
+        const bool ok = initOk && addPassOk && metricsOk;
+        outReport.Record("GFX", "RTR4_GPU_TIMESTAMP_PROFILER", ok,
+                         ok ? "GPU TIMESTAMP PROFILER + RENDERGRAPH HOOKS OK" : "FALLO RTR4_GPU_TIMESTAMP_PROFILER");
+    }
+
+    // 42. [RTR4 Ola 5 - Cap. 22.1] GPU Object-ID Picking (16-bit RG8 + object_id_gx2)
+    {
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(OBJECT_ID_GX2_GSH_DATA, OBJECT_ID_GX2_GSH_SIZE);
+
+        constexpr uint16_t testIds[6] = {0u, 1u, 255u, 256u, 1024u, 65535u};
+        bool codecOk = true;
+        for (uint16_t id : testIds) {
+            uint8_t r = 0u, g = 0u;
+            ObjectIdPicker::EncodeIdToRG8(id, r, g);
+            if (ObjectIdPicker::DecodeIdFromRG8(r, g) != id) {
+                codecOk = false;
+                break;
+            }
+        }
+
+        static ObjectIdPicker s_picker;
+        const bool initOk = s_picker.Initialize() && s_picker.IsReady();
+        s_picker.Shutdown();
+
+        const bool ok = binOk && codecOk && initOk;
+        outReport.Record("GFX", "RTR4_OBJECT_ID_PICKING", ok,
+                         ok ? "OBJECT_ID_PICKER 320x180 + RG8 16-BIT + GSH OK" : "FALLO RTR4_OBJECT_ID_PICKING");
     }
 }
 

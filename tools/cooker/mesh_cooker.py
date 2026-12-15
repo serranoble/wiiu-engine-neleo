@@ -31,6 +31,7 @@ except ImportError:
 # Constants matching MeshBinaryFormat.hpp
 WMESH_MAGIC = b'WMSH' # 0x574D5348
 WMESH_VERSION = 1
+WMESH_VERSION_V2 = 2
 
 # Flags
 MESH_FLAG_STATIC       = 1 << 0
@@ -40,8 +41,42 @@ MESH_FLAG_HAS_TEXCOORD = 1 << 3
 MESH_FLAG_HAS_NORMAL   = 1 << 4
 MESH_FLAG_BIG_ENDIAN   = 1 << 5
 MESH_FLAG_TANGENTS     = 1 << 6
+MESH_FLAG_COMPACT_V2   = 1 << 7
 
 VERTEX_STRIDE = 48 # 3 pos + 3 norm + 2 uv + 4 col (12 floats * 4 = 48 bytes)
+COMPACT_VERTEX_STRIDE = 24 # 3 float pos + 2 int16 octNorm + 2 float16 uv + 4 uint8 rgba
+
+
+def encode_octahedral_normal(nx: float, ny: float, nz: float) -> Tuple[int, int]:
+    sum_abs = abs(nx) + abs(ny) + abs(nz)
+    if sum_abs < 1e-6:
+        return (0, 0)
+    inv_sum = 1.0 / sum_abs
+    ox = nx * inv_sum
+    oy = ny * inv_sum
+    if (nz * inv_sum) < 0.0:
+        fx = (1.0 - abs(oy)) * (1.0 if ox >= 0.0 else -1.0)
+        fy = (1.0 - abs(ox)) * (1.0 if oy >= 0.0 else -1.0)
+        ox, oy = fx, fy
+    ox = max(-1.0, min(1.0, ox))
+    oy = max(-1.0, min(1.0, oy))
+    return (int(round(ox * 32767.0)), int(round(oy * 32767.0)))
+
+
+def compute_acmr(indices: List[int], cache_size: int = 16) -> float:
+    """Computes Average Cache Miss Ratio (ACMR) for a triangle index buffer."""
+    tri_count = len(indices) // 3
+    if tri_count <= 0:
+        return 0.0
+    fifo: List[int] = []
+    misses = 0
+    for idx in indices:
+        if idx not in fifo:
+            misses += 1
+            fifo.append(idx)
+            if len(fifo) > cache_size:
+                fifo.pop(0)
+    return float(misses) / float(tri_count)
 
 class Vertex:
     __slots__ = ('pos', 'norm', 'uv', 'col')
@@ -493,7 +528,7 @@ def generate_procedural_ground(size: float = 100.0, subdivisions: int = 16, tili
 # Cooker Serialization
 # ==============================================================================
 
-def cook_model(vertices: List[Vertex], indices: List[int], output_filepath: str, optimize_cache: bool = True):
+def cook_model(vertices: List[Vertex], indices: List[int], output_filepath: str, optimize_cache: bool = True, compact_v2: bool = False):
     """
     Serializes vertices and indices into the binary .wmesh format.
     Enforces Big-Endian PowerPC encoding, 256B VBO alignment and 32B IBO alignment.
@@ -510,9 +545,12 @@ def cook_model(vertices: List[Vertex], indices: List[int], output_filepath: str,
         index_stride = 2
         index_pack_fmt = '>H'
 
-    # 1. PTVC Triangle Reordering
-    if optimize_cache:
+    # 1. PTVC Triangle Reordering (Forsyth / Tipsify cache optimization)
+    if optimize_cache and index_count > 0:
+        acmr_before = compute_acmr(indices, cache_size=16)
         indices = reorder_triangles_ptvc(indices, vertex_count, cache_size=16)
+        acmr_after = compute_acmr(indices, cache_size=16)
+        print(f"  - PTVC Cache ACMR: {acmr_before:.3f} -> {acmr_after:.3f}")
 
     # 2. Bounding Volumes
     aabb_min, aabb_max = compute_aabb(vertices)
@@ -521,8 +559,10 @@ def cook_model(vertices: List[Vertex], indices: List[int], output_filepath: str,
     # 3. Calculate Layout Offsets with Hardware Alignment
     # Header is 96 bytes
     header_size = 96
+    out_version = WMESH_VERSION_V2 if compact_v2 else WMESH_VERSION
+    out_stride = COMPACT_VERTEX_STRIDE if compact_v2 else VERTEX_STRIDE
     vbo_offset = align_up(header_size, 256) # 256 bytes for GX2 DMA
-    vbo_size = vertex_count * VERTEX_STRIDE
+    vbo_size = vertex_count * out_stride
     
     raw_ibo_offset = vbo_offset + vbo_size
     ibo_offset = align_up(raw_ibo_offset, 32) # 32 bytes for Espresso L1D
@@ -535,24 +575,17 @@ def cook_model(vertices: List[Vertex], indices: List[int], output_filepath: str,
              MESH_FLAG_HAS_TEXCOORD | 
              MESH_FLAG_HAS_NORMAL | 
              MESH_FLAG_BIG_ENDIAN)
+    if compact_v2:
+        flags |= MESH_FLAG_COMPACT_V2
 
-    # 4. Pack Header in Big-Endian ('>')
-    # uint32 magic
-    # uint16 version, flags
-    # uint32 vertexCount, indexCount, vertexStride, indexFormat, vboOffset, vboSize, iboOffset, iboSize
-    # float boundingSphere[4]
-    # float aabbMin[3]
-    # float aabbMax[3]
-    # uint32 submeshCount
-    # uint32 reserved[3]
     header_bytes = struct.pack(
         '>4sHHIIIIIIII4f3f3fI3I',
         WMESH_MAGIC,
-        WMESH_VERSION,
+        out_version,
         flags,
         vertex_count,
         index_count,
-        VERTEX_STRIDE,
+        out_stride,
         index_format,
         vbo_offset,
         vbo_size,
@@ -579,16 +612,28 @@ def cook_model(vertices: List[Vertex], indices: List[int], output_filepath: str,
             
         assert f.tell() == vbo_offset, f"VBO offset mismatch: {f.tell()} vs {vbo_offset}"
 
-        # Write VBO data: each vertex is 12 floats (48 bytes) in Big-Endian
-        for v in vertices:
-            v_bytes = struct.pack(
-                '>3f3f2f4f',
-                v.pos[0], v.pos[1], v.pos[2],
-                v.norm[0], v.norm[1], v.norm[2],
-                v.uv[0], v.uv[1],
-                v.col[0], v.col[1], v.col[2], v.col[3]
-            )
-            f.write(v_bytes)
+        # Write VBO data in Big-Endian
+        if compact_v2:
+            for v in vertices:
+                ox, oy = encode_octahedral_normal(v.norm[0], v.norm[1], v.norm[2])
+                cr = max(0, min(255, int(round(v.col[0] * 255.0))))
+                cg = max(0, min(255, int(round(v.col[1] * 255.0))))
+                cb = max(0, min(255, int(round(v.col[2] * 255.0))))
+                ca = max(0, min(255, int(round(v.col[3] * 255.0))))
+                f.write(struct.pack('>3f2h2e4B',
+                                    v.pos[0], v.pos[1], v.pos[2],
+                                    ox, oy, v.uv[0], v.uv[1],
+                                    cr, cg, cb, ca))
+        else:
+            for v in vertices:
+                v_bytes = struct.pack(
+                    '>3f3f2f4f',
+                    v.pos[0], v.pos[1], v.pos[2],
+                    v.norm[0], v.norm[1], v.norm[2],
+                    v.uv[0], v.uv[1],
+                    v.col[0], v.col[1], v.col[2], v.col[3]
+                )
+                f.write(v_bytes)
 
         # Pad to IBO offset
         pad_ibo = ibo_offset - f.tell()
@@ -601,8 +646,8 @@ def cook_model(vertices: List[Vertex], indices: List[int], output_filepath: str,
         for idx in indices:
             f.write(struct.pack(index_pack_fmt, idx))
 
-    print(f"[WMESH COOKER] Exito: '{output_filepath}'")
-    print(f"  - Vertices: {vertex_count} (Stride {VERTEX_STRIDE}B, VBO {vbo_size}B @ offset 0x{vbo_offset:X})")
+    print(f"[WMESH COOKER] Exito: '{output_filepath}' (v{out_version})")
+    print(f"  - Vertices: {vertex_count} (Stride {out_stride}B, VBO {vbo_size}B @ offset 0x{vbo_offset:X})")
     print(f"  - Indices:  {index_count} ({'U16' if index_format == 0 else 'U32'}, IBO {ibo_size}B @ offset 0x{ibo_offset:X})")
     print(f"  - AABB:     [{aabb_min[0]:.2f}, {aabb_min[1]:.2f}, {aabb_min[2]:.2f}] -> [{aabb_max[0]:.2f}, {aabb_max[1]:.2f}, {aabb_max[2]:.2f}]")
     print(f"  - Esfera:   Centro ({cx:.2f}, {cy:.2f}, {cz:.2f}), Radio {radius:.2f}m")
@@ -830,8 +875,10 @@ def main():
     parser.add_argument('--output', '-o', type=str, required=True, help="Ruta de destino .wmesh o .wtex")
     parser.add_argument('--scale', '-s', type=float, default=1.0, help="Factor de escala geometrica")
     parser.add_argument('--no-cache-opt', action='store_true', help="Desactivar optimizacion PTVC")
+    parser.add_argument('--format', type=str, default='v1', choices=['v1', 'v2'], help="Formato .wmesh: v1 (48B) o v2 compacto (24B)")
     
     args = parser.parse_args()
+    use_v2 = (args.format == 'v2')
 
     if args.cook_texture:
         if not os.path.exists(args.cook_texture):
@@ -856,7 +903,7 @@ def main():
                 v.pos[0] *= args.scale
                 v.pos[1] *= args.scale
                 v.pos[2] *= args.scale
-        cook_model(verts, indices, args.output, optimize_cache=(not args.no_cache_opt))
+        cook_model(verts, indices, args.output, optimize_cache=(not args.no_cache_opt), compact_v2=use_v2)
     elif args.input:
         if not os.path.exists(args.input):
             print(f"Error: Archivo de entrada no encontrado: {args.input}")
@@ -893,7 +940,7 @@ def main():
                         v.pos[0] *= args.scale
                         v.pos[1] *= args.scale
                         v.pos[2] *= args.scale
-                cook_model(verts, indices, args.output, optimize_cache=(not args.no_cache_opt))
+                cook_model(verts, indices, args.output, optimize_cache=(not args.no_cache_opt), compact_v2=use_v2)
             elif args.mesh and args.mesh.lower() in ('all', 'combined'):
                 print("  - Combinando todas las submallas en un único modelo .wmesh...")
                 all_verts = []
@@ -908,7 +955,7 @@ def main():
                         v.pos[0] *= args.scale
                         v.pos[1] *= args.scale
                         v.pos[2] *= args.scale
-                cook_model(all_verts, all_indices, args.output, optimize_cache=(not args.no_cache_opt))
+                cook_model(all_verts, all_indices, args.output, optimize_cache=(not args.no_cache_opt), compact_v2=use_v2)
             else:
                 out_dir = os.path.dirname(os.path.abspath(args.output))
                 base_name = os.path.splitext(os.path.basename(args.output))[0]
@@ -928,7 +975,7 @@ def main():
                             v.pos[0] *= args.scale
                             v.pos[1] *= args.scale
                             v.pos[2] *= args.scale
-                    cook_model(verts, indices, target_path, optimize_cache=(not args.no_cache_opt))
+                    cook_model(verts, indices, target_path, optimize_cache=(not args.no_cache_opt), compact_v2=use_v2)
                     
                 complete_path = os.path.join(out_dir, f"{base_name}_complete.wmesh")
                 all_verts = []
@@ -943,7 +990,7 @@ def main():
                         v.pos[0] *= args.scale
                         v.pos[1] *= args.scale
                         v.pos[2] *= args.scale
-                cook_model(all_verts, all_indices, complete_path, optimize_cache=(not args.no_cache_opt))
+                cook_model(all_verts, all_indices, complete_path, optimize_cache=(not args.no_cache_opt), compact_v2=use_v2)
         else:
             print(f"[WMESH COOKER] Cargando archivo OBJ: '{args.input}'...")
             verts, indices = parse_obj(args.input)
@@ -952,7 +999,7 @@ def main():
                     v.pos[0] *= args.scale
                     v.pos[1] *= args.scale
                     v.pos[2] *= args.scale
-            cook_model(verts, indices, args.output, optimize_cache=(not args.no_cache_opt))
+            cook_model(verts, indices, args.output, optimize_cache=(not args.no_cache_opt), compact_v2=use_v2)
     else:
         print("Error: Debe especificar --input <archivo.obj|archivo.fbx> o --procedural <pillar|obelisk|beacon>")
         sys.exit(1)

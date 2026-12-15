@@ -1,6 +1,7 @@
 #include "Graphics/ShadowMapRendererGX2.hpp"
 #include "Graphics/Mesh/MeshBinaryFormat.hpp"
 #include "Graphics/ShadowDepthShaderBinary.hpp"
+#include "Graphics/ShadowDepthSkinShaderBinary.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Core/AssetManager.hpp"
 #include "Core/Config/EngineConfig.hpp"
@@ -38,13 +39,16 @@ bool ShadowMapRendererGX2::InitializeForActiveTier() {
 }
 
 bool ShadowMapRendererGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded) {
-    m_activeCascadeCount = std::clamp(profile.csmCascadeCount, 1u, ShadowSystem::MAX_CASCADES);
+    m_activeCascadeCount = std::clamp(profile.csmCascadeCount, 1u, MAX_CSM_CASCADES);
     const uint32_t targetRes = std::clamp(profile.shadowMapResolution, 256u, 2048u);
     if (!m_initialized && !initializeIfNeeded) {
         m_resolution = targetRes;
+        m_atlasWidth = targetRes;
+        m_atlasHeight = targetRes;
+        m_isCsmAtlas = false;
         return true;
     }
-    if (m_initialized && m_resolution == targetRes) {
+    if (m_initialized && !m_isCsmAtlas && m_resolution == targetRes) {
         return true;
     }
     // Shutdown() invocado dentro de Initialize() drena GX2DrawDone() bajo guarda completa ProcUI/Window
@@ -52,21 +56,50 @@ bool ShadowMapRendererGX2::ApplyTierBudget(const TierBudgetProfile& profile, boo
 }
 
 bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
-    if (m_initialized && m_resolution == resolution) return true;
+    const uint32_t clampedRes = (resolution >= 256u && resolution <= 2048u) ? resolution : DEFAULT_RESOLUTION;
+    if (m_initialized && !m_isCsmAtlas && m_resolution == clampedRes) return true;
     Shutdown();
 
-    m_resolution = (resolution >= 256u && resolution <= 2048u) ? resolution : DEFAULT_RESOLUTION;
+    m_resolution = clampedRes;
+    m_atlasWidth = clampedRes;
+    m_atlasHeight = clampedRes;
+    m_isCsmAtlas = false;
+    m_activeCascadeCount = 1u;
+    return InitializeSurface(m_atlasWidth, m_atlasHeight);
+}
 
+bool ShadowMapRendererGX2::InitializeCSM(uint32_t cascadeResolution, uint32_t cascadeCount) {
+    const uint32_t clampedCascades = std::clamp(cascadeCount, 1u, MAX_CSM_CASCADES);
+    const uint32_t clampedRes = std::clamp(cascadeResolution, 256u, 1024u);
+    const uint32_t targetW = clampedRes * clampedCascades;
+    const uint32_t targetH = clampedRes;
+    if (m_initialized && m_isCsmAtlas == (clampedCascades > 1u) &&
+        m_resolution == clampedRes && m_activeCascadeCount == clampedCascades &&
+        m_atlasWidth == targetW && m_atlasHeight == targetH) {
+        return true;
+    }
+    Shutdown();
+
+    m_resolution = clampedRes;
+    m_atlasWidth = targetW;
+    m_atlasHeight = targetH;
+    m_activeCascadeCount = clampedCascades;
+    m_isCsmAtlas = (clampedCascades > 1u);
+    return InitializeSurface(m_atlasWidth, m_atlasHeight);
+}
+
+bool ShadowMapRendererGX2::InitializeSurface(uint32_t width, uint32_t height) {
 #if defined(__WIIU__) || defined(__wiiu__)
     if (!InitDepthShader()) {
         Shutdown();
         return false;
     }
+    (void)InitDepthSkinShader();
 
     std::memset(&m_shadowDepthBuffer, 0, sizeof(m_shadowDepthBuffer));
     m_shadowDepthBuffer.surface.dim       = GX2_SURFACE_DIM_TEXTURE_2D;
-    m_shadowDepthBuffer.surface.width     = m_resolution;
-    m_shadowDepthBuffer.surface.height    = m_resolution;
+    m_shadowDepthBuffer.surface.width     = width;
+    m_shadowDepthBuffer.surface.height    = height;
     m_shadowDepthBuffer.surface.depth     = 1;
     m_shadowDepthBuffer.surface.mipLevels = 1;
     m_shadowDepthBuffer.surface.format    = GX2_SURFACE_FORMAT_FLOAT_R32;
@@ -101,16 +134,22 @@ bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
     m_shadowTexture.compMap        = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_X, GX2_SQ_SEL_X, GX2_SQ_SEL_1);
     GX2InitTextureRegs(&m_shadowTexture);
 
-    // Sampler hardware PCF 2x2 con comparacion de profundidad nativa en Latte
+    // Sampler hardware PCF 2x2 con comparacion de profundidad nativa en Latte (single-mip safe)
     GX2InitSampler(&m_shadowSampler, GX2_TEX_CLAMP_MODE_CLAMP_BORDER, GX2_TEX_XY_FILTER_MODE_LINEAR);
     GX2InitSamplerBorderType(&m_shadowSampler, GX2_TEX_BORDER_TYPE_WHITE);
     GX2InitSamplerDepthCompare(&m_shadowSampler, GX2_COMPARE_FUNC_LEQUAL);
-    GX2InitSamplerZMFilter(&m_shadowSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_POINT);
+    GX2InitSamplerXYFilter(&m_shadowSampler, GX2_TEX_XY_FILTER_MODE_LINEAR, GX2_TEX_XY_FILTER_MODE_LINEAR, GX2_TEX_ANISO_RATIO_NONE);
+    GX2InitSamplerZMFilter(&m_shadowSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_NONE);
+    GX2InitSamplerFilterAdjust(&m_shadowSampler, FALSE, GX2_TEX_MIP_PERF_MODE_DISABLE, GX2_TEX_Z_PERF_MODE_DISABLED);
+    GX2InitSamplerLOD(&m_shadowSampler, 0.0f, 0.0f, 0.0f);
 
-    // Sampler de lectura directa de profundidad (sin DepthCompare) para Hard/PCF3x3/PCF5x5/Debug
+    // Sampler de lectura directa de profundidad (sin DepthCompare, single-mip safe) para Hard/PCF/Poisson/Debug
     GX2InitSampler(&m_rawDepthSampler, GX2_TEX_CLAMP_MODE_CLAMP_BORDER, GX2_TEX_XY_FILTER_MODE_POINT);
     GX2InitSamplerBorderType(&m_rawDepthSampler, GX2_TEX_BORDER_TYPE_WHITE);
-    GX2InitSamplerZMFilter(&m_rawDepthSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_POINT);
+    GX2InitSamplerXYFilter(&m_rawDepthSampler, GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_ANISO_RATIO_NONE);
+    GX2InitSamplerZMFilter(&m_rawDepthSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_NONE);
+    GX2InitSamplerFilterAdjust(&m_rawDepthSampler, FALSE, GX2_TEX_MIP_PERF_MODE_DISABLE, GX2_TEX_Z_PERF_MODE_DISABLED);
+    GX2InitSamplerLOD(&m_rawDepthSampler, 0.0f, 0.0f, 0.0f);
 
     // ContextState dedicado Depth-Only (sin ColorBuffer RT0 enlazado, evitando conflicto 1280x720 vs 1024x1024 en Cemu/Latte)
     m_shadowContextState = static_cast<GX2ContextState*>(MemoryManager::Instance().AllocAligned(
@@ -184,6 +223,95 @@ bool ShadowMapRendererGX2::InitDepthShader() {
 #endif
 }
 
+bool ShadowMapRendererGX2::InitDepthSkinShader() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (m_skinShaderLoaded) return true;
+
+    std::vector<uint8_t> shaderData;
+    if (!AssetManager::LoadBinaryFile("shaders/shadow_depth_skin_gx2.gsh", shaderData) || shaderData.empty()) {
+        shaderData.assign(SHADOW_DEPTH_SKIN_GX2_GSH_DATA,
+                          SHADOW_DEPTH_SKIN_GX2_GSH_DATA + SHADOW_DEPTH_SKIN_GX2_GSH_SIZE);
+    }
+    if (shaderData.empty()) return false;
+
+    const uint32_t vsHdrSize  = GFDGetVertexShaderHeaderSize(0, shaderData.data());
+    const uint32_t vsProgSize = GFDGetVertexShaderProgramSize(0, shaderData.data());
+    const uint32_t psHdrSize  = GFDGetPixelShaderHeaderSize(0, shaderData.data());
+    const uint32_t psProgSize = GFDGetPixelShaderProgramSize(0, shaderData.data());
+    if (vsHdrSize == 0 || vsProgSize == 0 || psHdrSize == 0 || psProgSize == 0) {
+        return false;
+    }
+
+    m_depthSkinVs        = static_cast<GX2VertexShader*>(MemoryManager::Instance().Alloc(vsHdrSize, MemoryTag::ShaderProgram, "ShadowSkin_VS_Hdr"));
+    m_depthSkinVsProgram = MemoryManager::Instance().AllocAligned(256, vsProgSize, MemoryTag::ShaderProgram, "ShadowSkin_VS_Prog");
+    m_depthSkinPs        = static_cast<GX2PixelShader*>(MemoryManager::Instance().Alloc(psHdrSize, MemoryTag::ShaderProgram, "ShadowSkin_PS_Hdr"));
+    m_depthSkinPsProgram = MemoryManager::Instance().AllocAligned(256, psProgSize, MemoryTag::ShaderProgram, "ShadowSkin_PS_Prog");
+
+    if (!m_depthSkinVs || !m_depthSkinVsProgram || !m_depthSkinPs || !m_depthSkinPsProgram ||
+        !GFDGetVertexShader(m_depthSkinVs, m_depthSkinVsProgram, 0, shaderData.data()) ||
+        !GFDGetPixelShader(m_depthSkinPs, m_depthSkinPsProgram, 0, shaderData.data())) {
+        return false;
+    }
+
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_depthSkinVsProgram, vsProgSize);
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_depthSkinPsProgram, psProgSize);
+
+    m_depthSkinMvpReg = 0u;
+    m_depthSkinBonesReg = 16u;
+    if (m_depthSkinVs->uniformVars) {
+        for (uint32_t i = 0u; i < m_depthSkinVs->uniformVarCount; ++i) {
+            const char* vname = m_depthSkinVs->uniformVars[i].name;
+            if (!vname) continue;
+            if (std::strcmp(vname, "uLightMVP") == 0) {
+                m_depthSkinMvpReg = m_depthSkinVs->uniformVars[i].offset;
+            } else if (std::strcmp(vname, "uBones") == 0 || std::strcmp(vname, "uBones[0]") == 0) {
+                m_depthSkinBonesReg = m_depthSkinVs->uniformVars[i].offset;
+            }
+        }
+    }
+
+    GX2AttribStream attrs[3]{};
+    attrs[0].location   = 0;
+    attrs[0].buffer     = 0;
+    attrs[0].offset     = offsetof(SkinnedMeshVertex, pos);
+    attrs[0].format     = GX2_ATTRIB_FORMAT_FLOAT_32_32_32;
+    attrs[0].type       = GX2_ATTRIB_INDEX_PER_VERTEX;
+    attrs[0].aluDivisor = 0;
+    attrs[0].mask       = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_1);
+    attrs[0].endianSwap = GX2_ENDIAN_SWAP_DEFAULT;
+
+    attrs[1].location   = 1;
+    attrs[1].buffer     = 0;
+    attrs[1].offset     = offsetof(SkinnedMeshVertex, boneIndices);
+    attrs[1].format     = GX2_ATTRIB_FORMAT_UINT_8_8_8_8;
+    attrs[1].type       = GX2_ATTRIB_INDEX_PER_VERTEX;
+    attrs[1].aluDivisor = 0;
+    attrs[1].mask       = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_W);
+    attrs[1].endianSwap = GX2_ENDIAN_SWAP_NONE;
+
+    attrs[2].location   = 2;
+    attrs[2].buffer     = 0;
+    attrs[2].offset     = offsetof(SkinnedMeshVertex, boneWeights);
+    attrs[2].format     = GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32;
+    attrs[2].type       = GX2_ATTRIB_INDEX_PER_VERTEX;
+    attrs[2].aluDivisor = 0;
+    attrs[2].mask       = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_W);
+    attrs[2].endianSwap = GX2_ENDIAN_SWAP_DEFAULT;
+
+    const uint32_t fsSize = GX2CalcFetchShaderSizeEx(3, GX2_FETCH_SHADER_TESSELLATION_NONE, GX2_TESSELLATION_MODE_DISCRETE);
+    m_depthSkinFsProgram = MemoryManager::Instance().AllocAligned(256, fsSize, MemoryTag::ShaderProgram, "ShadowSkin_FS_Prog");
+    if (!m_depthSkinFsProgram) return false;
+
+    GX2InitFetchShaderEx(&m_depthSkinFs, static_cast<uint8_t*>(m_depthSkinFsProgram), 3, attrs,
+                         GX2_FETCH_SHADER_TESSELLATION_NONE, GX2_TESSELLATION_MODE_DISCRETE);
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_depthSkinFsProgram, fsSize);
+    m_skinShaderLoaded = true;
+    return true;
+#else
+    return true;
+#endif
+}
+
 void ShadowMapRendererGX2::Shutdown() {
 #if defined(__WIIU__) || defined(__wiiu__)
     if (m_surfaceCreated || m_shaderLoaded) {
@@ -208,6 +336,13 @@ void ShadowMapRendererGX2::Shutdown() {
     if (m_depthPsProgram) { MemoryManager::Instance().FreeAligned(m_depthPsProgram); m_depthPsProgram = nullptr; }
     if (m_depthFsProgram) { MemoryManager::Instance().FreeAligned(m_depthFsProgram); m_depthFsProgram = nullptr; }
     m_shaderLoaded = false;
+    if (m_depthSkinVs)        { void* p = m_depthSkinVs; MemoryManager::Instance().Free(p); m_depthSkinVs = nullptr; }
+    if (m_depthSkinVsProgram) { MemoryManager::Instance().FreeAligned(m_depthSkinVsProgram); m_depthSkinVsProgram = nullptr; }
+    if (m_depthSkinPs)        { void* p = m_depthSkinPs; MemoryManager::Instance().Free(p); m_depthSkinPs = nullptr; }
+    if (m_depthSkinPsProgram) { MemoryManager::Instance().FreeAligned(m_depthSkinPsProgram); m_depthSkinPsProgram = nullptr; }
+    if (m_depthSkinFsProgram) { MemoryManager::Instance().FreeAligned(m_depthSkinFsProgram); m_depthSkinFsProgram = nullptr; }
+    m_skinShaderLoaded = false;
+    m_skinShaderBound = false;
 #endif
     m_shadowPassStartTicks = 0u;
     m_initialized = false;
@@ -223,13 +358,14 @@ bool ShadowMapRendererGX2::BeginShadowPass(const Matrix4x4& lightViewProj, GX2Co
     }
 
     m_lightViewProj = lightViewProj;
+    m_cascadeLightVP[0] = lightViewProj;
     GX2SetContextState(m_shadowContextState);
     GX2ClearDepthStencilEx(&m_shadowDepthBuffer, 1.0f, 0, GX2_CLEAR_FLAGS_DEPTH);
 
     GX2SetContextState(m_shadowContextState);
     GX2SetDepthBuffer(&m_shadowDepthBuffer);
-    GX2SetViewport(0.0f, 0.0f, static_cast<float>(m_resolution), static_cast<float>(m_resolution), 0.0f, 1.0f);
-    GX2SetScissor(0, 0, m_resolution, m_resolution);
+    GX2SetViewport(0.0f, 0.0f, static_cast<float>(m_atlasWidth), static_cast<float>(m_atlasHeight), 0.0f, 1.0f);
+    GX2SetScissor(0, 0, m_atlasWidth, m_atlasHeight);
 
     // Modo Z-only a doble tasa de AMD Latte: Color Writes OFF + Null Pixel Shader + Slope Depth Bias hardware
     GX2SetColorControl(GX2_LOGIC_OP_COPY, 0x00, FALSE, FALSE);
@@ -252,8 +388,39 @@ bool ShadowMapRendererGX2::BeginShadowPass(const Matrix4x4& lightViewProj, GX2Co
     GX2SetVertexShader(m_depthVs);
     // En Cemu 2.6 HLE, pasar nullptr a GX2SetPixelShader provoca 0xc0000005; enlazar PS ligero con Color Writes OFF.
     GX2SetPixelShader(m_depthPs);
+    m_skinShaderBound = false;
     m_shadowPassStartTicks = PlatformClock::GetPerformanceCounter();
     return true;
+}
+
+bool ShadowMapRendererGX2::BeginShadowPassCSM(const ShadowCascade* cascades,
+                                              uint32_t cascadeCount,
+                                              GX2ContextState* contextState,
+                                              bool cullFrontFaces,
+                                              float depthBiasUnits,
+                                              float depthBiasSlope) {
+    if (!cascades || cascadeCount == 0u) return false;
+    const uint32_t count = std::min(cascadeCount, m_activeCascadeCount);
+    for (uint32_t i = 0u; i < count; ++i) {
+        m_cascadeLightVP[i] = cascades[i].lightViewProjMatrix;
+        m_cascadeSplitFar[i] = cascades[i].splitDepthFar;
+    }
+    if (!BeginShadowPass(m_cascadeLightVP[0], contextState, cullFrontFaces, depthBiasUnits, depthBiasSlope)) {
+        return false;
+    }
+    SelectCascade(0u);
+    return true;
+}
+
+void ShadowMapRendererGX2::SelectCascade(uint32_t cascadeIndex) {
+    if (!m_initialized || m_activeCascadeCount == 0u) return;
+    const uint32_t idx = std::min(cascadeIndex, m_activeCascadeCount - 1u);
+    m_lightViewProj = m_cascadeLightVP[idx];
+    const uint32_t x = m_isCsmAtlas ? (idx * m_resolution) : 0u;
+    GX2SetViewport(static_cast<float>(x), 0.0f,
+                   static_cast<float>(m_resolution), static_cast<float>(m_resolution),
+                   0.0f, 1.0f);
+    GX2SetScissor(x, 0u, m_resolution, m_resolution);
 }
 
 void ShadowMapRendererGX2::RenderCaster(const StaticMesh& mesh, const Matrix4x4& modelMatrix) {
@@ -271,6 +438,13 @@ void ShadowMapRendererGX2::RenderCasterBuffers(GX2RBuffer& vbo, GX2RBuffer& ibo,
                                                bool use32BitIndices) {
     if (!m_initialized || indexCount == 0) return;
 
+    if (m_skinShaderBound) {
+        GX2SetFetchShader(&m_depthFs);
+        GX2SetVertexShader(m_depthVs);
+        GX2SetPixelShader(m_depthPs);
+        m_skinShaderBound = false;
+    }
+
     const Matrix4x4 lightMVP = m_lightViewProj * modelMatrix;
     alignas(256) float ubo[16];
     std::memcpy(ubo, lightMVP.m, sizeof(ubo));
@@ -280,6 +454,49 @@ void ShadowMapRendererGX2::RenderCasterBuffers(GX2RBuffer& vbo, GX2RBuffer& ibo,
     GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, &ibo,
                     use32BitIndices ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16,
                     indexCount, 0, 0, 1);
+}
+
+void ShadowMapRendererGX2::RenderSkinnedCaster(const StaticMesh& skinnedMesh,
+                                               const Matrix4x4& modelMatrix,
+                                               const Matrix4x4* boneMatrices,
+                                               uint32_t boneCount) {
+    if (!m_initialized || !m_skinShaderLoaded || !skinnedMesh.IsLoaded() ||
+        !skinnedMesh.GetVBO() || !skinnedMesh.GetIBO() || skinnedMesh.GetIndexCount() == 0u ||
+        !boneMatrices || boneCount == 0u ||
+        skinnedMesh.GetHeader().vertexStride < SKINNED_VERTEX_STRIDE) {
+        return;
+    }
+
+    if (!m_skinShaderBound) {
+        GX2SetFetchShader(&m_depthSkinFs);
+        GX2SetVertexShader(m_depthSkinVs);
+        GX2SetPixelShader(m_depthSkinPs);
+        m_skinShaderBound = true;
+    }
+
+    const Matrix4x4 lightMVP = m_lightViewProj * modelMatrix;
+    alignas(256) float mvpBuf[16];
+    alignas(256) float bonePaletteBuf[24 * 16];
+    std::memcpy(mvpBuf, lightMVP.m, sizeof(mvpBuf));
+
+    const uint32_t clampedBones = (boneCount > 24u) ? 24u : boneCount;
+    const Matrix4x4 ident = Matrix4x4::Identity();
+    for (uint32_t b = 0u; b < clampedBones; ++b) {
+        std::memcpy(&bonePaletteBuf[b * 16u], boneMatrices[b].m, 16u * sizeof(float));
+    }
+    for (uint32_t b = clampedBones; b < 24u; ++b) {
+        std::memcpy(&bonePaletteBuf[b * 16u], ident.m, 16u * sizeof(float));
+    }
+
+    GX2SetVertexUniformReg(m_depthSkinMvpReg, 16u, mvpBuf);
+    GX2SetVertexUniformReg(m_depthSkinBonesReg, 24u * 16u, bonePaletteBuf);
+
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(skinnedMesh.GetVBO()), 0u,
+                           skinnedMesh.GetHeader().vertexStride, 0u);
+    GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES,
+                    const_cast<GX2RBuffer*>(skinnedMesh.GetIBO()),
+                    (skinnedMesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16,
+                    skinnedMesh.GetIndexCount(), 0u, 0u, 1u);
 }
 
 void ShadowMapRendererGX2::EndShadowPass(GX2ContextState* contextState,

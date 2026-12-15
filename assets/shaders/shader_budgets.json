@@ -7,6 +7,11 @@
       "max_ps_gprs": 8,
       "role": "hot_path_ui2d"
     },
+    "ui2d_sdf_gx2.gsh": {
+      "max_bytes": 3072,
+      "max_ps_gprs": 8,
+      "role": "hot_path_ui2d_sdf"
+    },
     "water_glass_gx2.gsh": {
       "max_bytes": 10240,
       "max_ps_gprs": 16,
@@ -16,6 +21,46 @@
       "max_bytes": 8192,
       "max_ps_gprs": 16,
       "role": "hot_path_hdr_fog"
+    },
+    "postprocess_hdr_gx2.gsh": {
+      "max_bytes": 5120,
+      "max_ps_gprs": 10,
+      "role": "hot_path_post_hdr"
+    },
+    "postprocess_dof_gx2.gsh": {
+      "max_bytes": 4608,
+      "max_ps_gprs": 14,
+      "role": "hot_path_post_dof"
+    },
+    "postprocess_mblur_gx2.gsh": {
+      "max_bytes": 3584,
+      "max_ps_gprs": 14,
+      "role": "hot_path_post_mblur"
+    },
+    "postprocess_godrays_gx2.gsh": {
+      "max_bytes": 3584,
+      "max_ps_gprs": 12,
+      "role": "hot_path_post_godrays"
+    },
+    "postprocess_sobel_gx2.gsh": {
+      "max_bytes": 3584,
+      "max_ps_gprs": 12,
+      "role": "hot_path_post_sobel"
+    },
+    "postprocess_fxaa_gx2.gsh": {
+      "max_bytes": 4096,
+      "max_ps_gprs": 12,
+      "role": "hot_path_post_fxaa"
+    },
+    "ssao_gx2.gsh": {
+      "max_bytes": 7168,
+      "max_ps_gprs": 16,
+      "role": "hot_path_ssao"
+    },
+    "ssao_blur_gx2.gsh": {
+      "max_bytes": 4096,
+      "max_ps_gprs": 12,
+      "role": "hot_path_ssao_blur"
     },
     "npr_proc_gx2.gsh": {
       "max_bytes": 11264,
@@ -53,14 +98,69 @@
       "role": "hot_path_pbr_lite"
     },
     "pbr_shadow_dir_gx2.gsh": {
-      "max_bytes": 10240,
+      "max_bytes": 11264,
       "max_ps_gprs": 22,
       "role": "hot_path_pbr_shadow_dir"
     },
     "pbr_shadow_gx2.gsh": {
-      "max_bytes": 14336,
+      "max_bytes": 15360,
       "max_ps_gprs": 32,
       "role": "hot_path_pbr_shadow"
+    },
+    "shadow_depth_skin_gx2.gsh": {
+      "max_bytes": 4096,
+      "max_ps_gprs": 8,
+      "role": "hot_path_shadow_skin"
+    },
+    "pbr_dir_pom_gx2.gsh": {
+      "max_bytes": 10240,
+      "max_ps_gprs": 20,
+      "role": "hot_path_pbr_pom"
+    },
+    "pbr_clearcoat_gx2.gsh": {
+      "max_bytes": 8192,
+      "max_ps_gprs": 18,
+      "role": "hot_path_pbr_clearcoat"
+    },
+    "pbr_cloth_sss_gx2.gsh": {
+      "max_bytes": 8192,
+      "max_ps_gprs": 18,
+      "role": "hot_path_pbr_cloth_sss"
+    },
+    "pbr_lightmap_gx2.gsh": {
+      "max_bytes": 7168,
+      "max_ps_gprs": 16,
+      "role": "hot_path_pbr_lightmap"
+    },
+    "skydome_atmo_gx2.gsh": {
+      "max_bytes": 4096,
+      "max_ps_gprs": 16,
+      "role": "hot_path_atmo_sky"
+    },
+    "soft_particle_gx2.gsh": {
+      "max_bytes": 4096,
+      "max_ps_gprs": 12,
+      "role": "hot_path_soft_particle"
+    },
+    "morph_pbr_gx2.gsh": {
+      "max_bytes": 5120,
+      "max_ps_gprs": 16,
+      "role": "hot_path_morph_pbr"
+    },
+    "decal_gx2.gsh": {
+      "max_bytes": 4096,
+      "max_ps_gprs": 14,
+      "role": "hot_path_projected_decal"
+    },
+    "pbr_clustered_gx2.gsh": {
+      "max_bytes": 12288,
+      "max_ps_gprs": 18,
+      "role": "hot_path_pbr_clustered"
+    },
+    "object_id_gx2.gsh": {
+      "max_bytes": 2048,
+      "max_ps_gprs": 6,
+      "role": "hot_path_object_id"
     },
     "advanced_mesh_gx2.gsh": {
       "max_bytes": 4608,

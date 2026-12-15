@@ -402,25 +402,48 @@ def check_gx2_invariants() -> list[str]:
         vs_text = pbr_vs.read_text(encoding="utf-8", errors="replace")
         vs_has_loc_out = bool(re.search(r"layout\s*\(\s*location\s*=\s*\d+\s*\)\s*out\b", vs_text))
         loc_in_pat = re.compile(r"layout\s*\(\s*location\s*=\s*\d+\s*\)\s*in\b")
-        for frag_name in (
-            "pbr_template_gx2.frag",
-            "pbr_mesh_gx2.frag",
-            "pbr_lite_gx2.frag",
-            "pbr_shadow_gx2.frag",
-            "water_glass_gx2.frag",
-            "hdr_fog_gx2.frag",
-            "npr_proc_gx2.frag",
+        for vs_name, frags in (
+            ("pbr_mesh_gx2.vert", (
+                "pbr_template_gx2.frag",
+                "pbr_mesh_gx2.frag",
+                "pbr_lite_gx2.frag",
+                "pbr_shadow_gx2.frag",
+                "water_glass_gx2.frag",
+                "hdr_fog_gx2.frag",
+                "npr_proc_gx2.frag",
+                "soft_particle_gx2.frag",
+            )),
+            ("pbr_shadow_csm_gx2.vert", ("pbr_template_gx2.frag",)),
+            ("pbr_lightmap_gx2.vert", ("pbr_lightmap_gx2.frag",)),
+            ("skydome_atmo_gx2.vert", ("skydome_atmo_gx2.frag",)),
+            ("morph_pbr_gx2.vert", ("morph_pbr_gx2.frag",)),
+            ("decal_gx2.vert", ("decal_gx2.frag",)),
+            ("pbr_clustered_gx2.vert", ("pbr_clustered_gx2.frag",)),
+            ("object_id_gx2.vert", ("object_id_gx2.frag",)),
+            ("ui2d_gx2.vert", ("ui2d_gx2.frag", "ui2d_sdf_gx2.frag")),
+            ("postprocess_hdr_gx2.vert", (
+                "postprocess_hdr_gx2.frag",
+                "postprocess_dof_gx2.frag",
+                "postprocess_mblur_gx2.frag",
+                "postprocess_godrays_gx2.frag",
+                "postprocess_sobel_gx2.frag",
+            )),
         ):
-            fp = ROOT / "assets" / "shaders" / frag_name
-            if not fp.exists():
+            vp = ROOT / "assets" / "shaders" / vs_name
+            if not vp.exists():
                 continue
-            ftext = fp.read_text(encoding="utf-8", errors="replace")
-            fs_has_loc_in = bool(loc_in_pat.search(ftext))
-            if fs_has_loc_in != vs_has_loc_out:
-                issues.append(
-                    f"assets/shaders/{frag_name}: varying layout(location) mismatch with pbr_mesh_gx2.vert "
-                    f"(VS={vs_has_loc_out}, PS={fs_has_loc_in}) — corrupts SPI_PS_INPUT_CNTL in CafeGLSL"
-                )
+            v_loc = bool(re.search(r"layout\s*\(\s*location\s*=\s*\d+\s*\)\s*out\b", vp.read_text(encoding="utf-8", errors="replace")))
+            for frag_name in frags:
+                fp = ROOT / "assets" / "shaders" / frag_name
+                if not fp.exists():
+                    continue
+                ftext = fp.read_text(encoding="utf-8", errors="replace")
+                fs_has_loc_in = bool(loc_in_pat.search(ftext))
+                if fs_has_loc_in != v_loc:
+                    issues.append(
+                        f"assets/shaders/{frag_name}: varying layout(location) mismatch with {vs_name} "
+                        f"(VS={v_loc}, PS={fs_has_loc_in}) — corrupts SPI_PS_INPUT_CNTL in CafeGLSL"
+                    )
     return issues
 
 
@@ -441,11 +464,11 @@ def check_cooked_wmesh() -> tuple[int, list[str]]:
         if magic != 0x574D5348:
             issues.append(f"{rel}: invalid magic 0x{magic:08X} (expected Big-Endian 0x574D5348)")
             continue
-        if ver != 1:
-            issues.append(f"{rel}: unsupported version {ver} (expected 1)")
+        if ver not in (1, 2):
+            issues.append(f"{rel}: unsupported version {ver} (expected 1 or 2)")
             continue
-        if stride not in (48, 80):
-            issues.append(f"{rel}: unexpected vertexStride {stride} (expected 48 or 80)")
+        if (ver == 1 and stride not in (48, 80)) or (ver == 2 and stride != 24):
+            issues.append(f"{rel}: unexpected vertexStride {stride} for v{ver}")
             continue
         if ifmt not in (0, 1):
             issues.append(f"{rel}: invalid indexFormat {ifmt} (expected 0=U16 or 1=U32)")
@@ -484,6 +507,108 @@ def check_cooked_wmesh() -> tuple[int, list[str]]:
                     break
 
     return len(wmesh_files), issues
+
+
+def check_wtex_mipmap_integrity() -> tuple[int, list[str]]:
+    issues: list[str] = []
+    models_dir = ROOT / "assets" / "models"
+    if not models_dir.exists():
+        return 0, issues
+
+    wtex_files = sorted(models_dir.rglob("*.wtex"))
+    zero8 = b"\x00" * 8
+    for p in wtex_files:
+        rel = p.relative_to(ROOT)
+        data = p.read_bytes()
+        if len(data) < 16:
+            issues.append(f"{rel}: file smaller than 16B WTEX header ({len(data)} B)")
+            continue
+        magic, width, height, packed_mf = struct.unpack(">4I", data[:16])
+        if magic != 0x57544558:
+            issues.append(f"{rel}: invalid magic 0x{magic:08X} (expected 0x57544558)")
+            continue
+        fmt_code = (packed_mf >> 16) & 0xFFFF
+        mip_count = packed_mf & 0xFFFF
+        if width == 0 or width > 2048 or height == 0 or height > 2048:
+            issues.append(f"{rel}: invalid dimensions {width}x{height}")
+            continue
+        if fmt_code > 4 or mip_count < 1:
+            issues.append(f"{rel}: invalid fmtCode={fmt_code} or mipCount={mip_count}")
+            continue
+
+        eff_fmt = 1 if fmt_code == 0 else fmt_code
+        is_bc = eff_fmt in (2, 3, 4)
+        blk_bytes = 8 if eff_fmt == 2 else (16 if eff_fmt in (3, 4) else 4)
+
+        cursor = 16
+        mw, mh = width, height
+        levels: list[tuple[int, int, int, int, int]] = []
+        truncated = False
+        for m in range(mip_count):
+            bw = ((mw + 3) >> 2) if is_bc else mw
+            bh = ((mh + 3) >> 2) if is_bc else mh
+            lvl_bytes = bw * bh * blk_bytes
+            if cursor + lvl_bytes > len(data):
+                issues.append(f"{rel}: truncated mip {m} ({mw}x{mh}, needs {cursor + lvl_bytes} B, has {len(data)} B)")
+                truncated = True
+                break
+            levels.append((m, mw, mh, cursor, lvl_bytes))
+            cursor += lvl_bytes
+            if mw == 1 and mh == 1:
+                break
+            mw = max(1, mw >> 1)
+            mh = max(1, mh >> 1)
+        if truncated or not levels:
+            continue
+        if len(levels) != mip_count:
+            issues.append(f"{rel}: declared mipCount={mip_count} exceeds max chain length {len(levels)}")
+            continue
+
+        if eff_fmt in (2, 3) and len(levels) > 1:
+            mv = memoryview(data)
+            color_off = 0 if eff_fmt == 2 else 8
+            step = blk_bytes
+            _m0, _w0, _h0, off0, sz0 = levels[0]
+            tot0 = sz0 // step
+            nz0 = sum(
+                1 for pos in range(off0, off0 + sz0, step)
+                if mv[pos + color_off:pos + color_off + 8] != zero8
+            )
+            frac0 = (nz0 / tot0) if tot0 > 0 else 0.0
+
+            if eff_fmt == 3 and frac0 >= 0.5 and tot0 > 0:
+                zero_alpha0 = sum(
+                    1 for pos in range(off0, off0 + sz0, step)
+                    if mv[pos] == 0 and mv[pos + 1] == 0
+                )
+                if (zero_alpha0 / tot0) > 0.90:
+                    issues.append(f"{rel}: BC3 mip 0 has {100.0 * zero_alpha0 / tot0:.1f}% zeroed alpha blocks")
+
+            if frac0 >= 0.5:
+                for m, mw_l, mh_l, off_l, sz_l in levels[1:]:
+                    if mw_l < 8 or mh_l < 8:
+                        continue
+                    tot_l = sz_l // step
+                    nz_l = sum(
+                        1 for pos in range(off_l, off_l + sz_l, step)
+                        if mv[pos + color_off:pos + color_off + 8] != zero8
+                    )
+                    frac_l = (nz_l / tot_l) if tot_l > 0 else 0.0
+                    if frac_l < 0.20:
+                        issues.append(
+                            f"{rel}: corrupt/zeroed mip {m} ({mw_l}x{mh_l}, color={100.0 * frac_l:.1f}% vs mip0={100.0 * frac0:.1f}%)"
+                        )
+                        break
+                    if eff_fmt == 3 and frac_l >= 0.5 and tot_l > 0:
+                        zero_alpha_l = sum(
+                            1 for pos in range(off_l, off_l + sz_l, step)
+                            if mv[pos] == 0 and mv[pos + 1] == 0
+                        )
+                        if (zero_alpha_l / tot_l) > 0.90:
+                            issues.append(f"{rel}: BC3 mip {m} has {100.0 * zero_alpha_l / tot_l:.1f}% zeroed alpha blocks")
+                            break
+
+    return len(wtex_files), issues
 
 
 def parse_gsh_metrics(path: Path) -> tuple[int, int | None, int | None, int]:
@@ -709,6 +834,8 @@ def check_phase5_physics_audio_guards() -> list[str]:
         issues.append("ClothComponent.hpp: missing MAX_PARTICLES=64 / MAX_CONSTRAINTS=256")
     if "std::isfinite(dt)" not in cc_t:
         issues.append("ClothSimulationSystem.cpp: missing std::isfinite(dt)")
+    if "kSubsteps" not in cc_t or "itersPerSubstep" not in cc_t:
+        issues.append("ClothSimulationSystem.cpp: missing bounded XPBD substepping")
     issues.extend(_check_no_hot_allocs(cloth_hpp, "ClothComponent.hpp"))
     issues.extend(_check_no_hot_allocs(cloth_cpp, "ClothSimulationSystem.cpp"))
 
@@ -765,6 +892,88 @@ def check_phase6_light_probe_guards() -> list[str]:
     return issues
 
 
+def check_rtr4_wave4_guards() -> list[str]:
+    issues: list[str] = []
+    checks = (
+        (ROOT / "include" / "Graphics" / "Mesh" / "MeshBinaryFormat.hpp",
+         ("sizeof(CompactMeshVertex) == 24", "WMESH_VERSION_V2", "MESH_FLAG_COMPACT_V2"), False),
+        (ROOT / "include" / "Graphics" / "Mesh" / "MorphTargetMesh.hpp",
+         ("sizeof(MorphDeltaVertex) == 96u", "MAX_MORPH_TARGETS = 4u"), False),
+        (ROOT / "include" / "Core" / "Math" / "SplineCurve.hpp",
+         ("MAX_CONTROL_POINTS = 32u", "TransportParallelFrame"), True),
+        (ROOT / "include" / "Graphics" / "DecalSystem.hpp",
+         ("alignas(32)", "MAX_DECALS = 64u"), True),
+        (ROOT / "src" / "Graphics" / "DecalSystem.cpp",
+         ("InvertMatrix4x4",), True),
+        (ROOT / "src" / "Graphics" / "ForwardRendererGX2.cpp",
+         ("RHI_COMPARE_GEQUAL", "RHI_FRONT_FACE_CW"), False),
+        (ROOT / "src" / "Graphics" / "GL" / "ForwardRendererGL.cpp",
+         ("RHI_COMPARE_GEQUAL",), False),
+        (ROOT / "src" / "Core" / "Diagnostics" / "CoreSelfTest.cpp",
+         ("SPLINE_CURVE_BEZIER_CATMULL",), False),
+        (ROOT / "src" / "Graphics" / "GraphicsSelfTest.cpp",
+         ("RTR4_WMESH_V2_COMPACT_PTVC", "RTR4_MORPH_TARGET_PIPELINE",
+          "RTR4_SPLINE_MESH_EXTRUSION", "RTR4_PROJECTED_BOX_DECALS"), False),
+    )
+    for path, symbols, no_alloc in checks:
+        if not path.exists():
+            issues.append(f"{path.relative_to(ROOT)}: missing file")
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for sym in symbols:
+            if sym not in text:
+                issues.append(f"{path.relative_to(ROOT)}: missing '{sym}'")
+        if no_alloc:
+            issues.extend(_check_no_hot_allocs(path, str(path.relative_to(ROOT))))
+    return issues
+
+
+def check_rtr4_wave5_guards() -> list[str]:
+    issues: list[str] = []
+    checks = (
+        (ROOT / "include" / "Core" / "Spatial" / "SceneBVH.hpp",
+         ("alignas(32)", "MAX_OBJECTS = 256u", "MAX_NODES = 511u"), True),
+        (ROOT / "src" / "Core" / "Spatial" / "SceneBVH.cpp",
+         ("QueryFrustum", "QueryRay"), True),
+        (ROOT / "include" / "Core" / "Spatial" / "PortalCuller.hpp",
+         ("alignas(32)", "MAX_CELLS = 16u", "MAX_PORTALS = 32u"), True),
+        (ROOT / "src" / "Core" / "Spatial" / "PortalCuller.cpp",
+         ("ComputeVisibleCells", "ProjectPortalToRect"), True),
+        (ROOT / "include" / "Graphics" / "ClusteredLightCuller.hpp",
+         ("alignas(32)", "TOTAL_CLUSTERS = CLUSTER_X * CLUSTER_Y * CLUSTER_Z", "MAX_LIGHTS = 64u"), True),
+        (ROOT / "src" / "Graphics" / "ClusteredLightCuller.cpp",
+         ("ParallelFor", "BuildClusters"), True),
+        (ROOT / "src" / "Graphics" / "OcclusionQueryPoolGX2.cpp",
+         ("Window::HasForeground()", "Window::IsExitingProcUI()", "SubmitOccluderBox"), False),
+        (ROOT / "src" / "Graphics" / "GPUTimestampProfilerGX2.cpp",
+         ("Window::HasForeground()", "Window::IsExitingProcUI()", "GX2GetRetiredTimeStamp", "GX2GetLastSubmittedTimeStamp"), False),
+        (ROOT / "src" / "Graphics" / "ObjectIdPickerGX2.cpp",
+         ("Window::HasForeground()", "Window::IsExitingProcUI()", "GX2CopySurface"), False),
+        (ROOT / "assets" / "shaders" / "shader_budgets.json",
+         ("pbr_clustered_gx2.gsh", "object_id_gx2.gsh"), False),
+        (ROOT / "include" / "Scene" / "GraphicsQAModal.hpp",
+         ("SUITE_COUNT = 15u",), False),
+        (ROOT / "src" / "Scene" / "GraphicsQAModal.cpp",
+         ("SceneQA_RTR4_ClusteredDecals", "qa.suite.g15"), False),
+        (ROOT / "src" / "Core" / "Diagnostics" / "CoreSelfTest.cpp",
+         ("SCENE_BVH_AND_PORTAL_CULLING",), False),
+        (ROOT / "src" / "Graphics" / "GraphicsSelfTest.cpp",
+         ("RTR4_CLUSTERED_LIGHT_CULLER", "RTR4_OCCLUSION_QUERY_POOL",
+          "RTR4_GPU_TIMESTAMP_PROFILER", "RTR4_OBJECT_ID_PICKING"), False),
+    )
+    for path, symbols, no_alloc in checks:
+        if not path.exists():
+            issues.append(f"{path.relative_to(ROOT)}: missing file")
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for sym in symbols:
+            if sym not in text:
+                issues.append(f"{path.relative_to(ROOT)}: missing '{sym}'")
+        if no_alloc:
+            issues.extend(_check_no_hot_allocs(path, str(path.relative_to(ROOT))))
+    return issues
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     crlf = check_crlf(fix=args.fix_lf)
     leaks = check_core_leaks()
@@ -772,6 +981,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     gx2_issues = check_gx2_invariants()
     gl_issues = check_gl_invariants()
     wmesh_count, wmesh_issues = check_cooked_wmesh()
+    wtex_count, wtex_issues = check_wtex_mipmap_integrity()
     shader_count, shader_budget_issues = check_shader_budgets()
     sdl_status, sdl_count = check_sdl_symbols()
     dll_status, dll_unexpected = check_win_dlls()
@@ -783,6 +993,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     phase3_issues = check_phase3_motion_ecs_guards()
     phase5_issues = check_phase5_physics_audio_guards()
     phase6_issues = check_phase6_light_probe_guards()
+    wave4_issues = check_rtr4_wave4_guards()
+    wave5_issues = check_rtr4_wave5_guards()
 
     print(f"CRLF_CHECK: {'PASS (0)' if not crlf else f'FAIL ({len(crlf)})'}")
     for f in crlf[:15]:
@@ -807,6 +1019,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     print(f"COOKED_WMESH_CHECK: {'PASS' if not wmesh_issues else 'FAIL'} ({wmesh_count} files, {len(wmesh_issues)} issues)")
     for wi in wmesh_issues[:15]:
         print(f"  WMESH: {wi}")
+
+    print(f"WTEX_MIPMAP_INTEGRITY: {'PASS' if not wtex_issues else 'FAIL'} ({wtex_count} files, {len(wtex_issues)} issues)")
+    for wti in wtex_issues[:15]:
+        print(f"  WTEX:  {wti}")
 
     print(f"SHADER_BUDGET_CHECK: {'PASS' if not shader_budget_issues else 'FAIL'} ({shader_count} shaders, {len(shader_budget_issues)} issues)")
     for sbi in shader_budget_issues[:15]:
@@ -844,6 +1060,14 @@ def cmd_check(args: argparse.Namespace) -> int:
     for p6i in phase6_issues[:15]:
         print(f"  PH6:  {p6i}")
 
+    print(f"RTR4_WAVE4_GUARDS: {'PASS (0)' if not wave4_issues else f'FAIL ({len(wave4_issues)})'}")
+    for w4i in wave4_issues[:15]:
+        print(f"  RTR4W4: {w4i}")
+
+    print(f"RTR4_WAVE5_GUARDS: {'PASS (0)' if not wave5_issues else f'FAIL ({len(wave5_issues)})'}")
+    for w5i in wave5_issues[:15]:
+        print(f"  RTR4W5: {w5i}")
+
     print(f"ELF_SDL_SYMBOLS: {sdl_status} ({sdl_count})")
     print(f"WIN_DLL_CHECK: {dll_status} ({len(dll_unexpected)})")
     for du in dll_unexpected[:15]:
@@ -858,6 +1082,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         or bool(gx2_issues)
         or bool(gl_issues)
         or bool(wmesh_issues)
+        or bool(wtex_issues)
         or bool(shader_budget_issues)
         or bool(loc_issues)
         or bool(debug_tools_issues)
@@ -867,6 +1092,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         or bool(phase3_issues)
         or bool(phase5_issues)
         or bool(phase6_issues)
+        or bool(wave4_issues)
+        or bool(wave5_issues)
         or (sdl_count > 0)
         or bool(dll_unexpected)
         or dll_status.startswith("ERROR")
@@ -996,6 +1223,28 @@ def cmd_build(args: argparse.Namespace) -> int:
     return rc
 
 
+def cmd_test(args: argparse.Namespace) -> int:
+    exe = ROOT / "build-win" / "wiiu_demos.exe"
+    if not exe.exists():
+        print("SELF-TEST: ERROR (build-win/wiiu_demos.exe not found; run 'build --win' first)")
+        return 1
+    flag = "--selftest-verbose" if args.verbose else "--selftest"
+    proc = subprocess.run(
+        [str(exe), flag],
+        cwd=ROOT / "build-win",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    if proc.stdout:
+        print(proc.stdout.rstrip())
+    if proc.stderr:
+        print(proc.stderr.rstrip(), file=sys.stderr)
+    return proc.returncode
+
+
 def cmd_opt(args: argparse.Namespace) -> int:
     anexo = ROOT / "ANEXO_OPTIMIZACIONES_PENDIENTES.md"
     if not anexo.exists():
@@ -1078,6 +1327,10 @@ def main() -> int:
     p_opt = sub.add_parser("opt", help="Query OPT-XXX or 'tail' in ANEXO without reading full file")
     p_opt.add_argument("query", help="OPT-442, 442, or tail")
     p_opt.set_defaults(func=cmd_opt)
+
+    p_tst = sub.add_parser("test", help="Run EngineSelfTestSuite via build-win/wiiu_demos.exe --selftest")
+    p_tst.add_argument("-v", "--verbose", action="store_true", help="Print every individual self-test item")
+    p_tst.set_defaults(func=cmd_test)
 
     args = parser.parse_args()
     return args.func(args)

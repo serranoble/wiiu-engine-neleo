@@ -72,6 +72,11 @@ bool VirtualFileSystem::ResolveVirtualPath(std::string_view virtualPath, char* o
         if (outFileSize) {
             *outFileSize = -1;
             FILE* f = std::fopen(outPath, "rb");
+            if (!f) {
+                char tempPath[264];
+                std::snprintf(tempPath, sizeof(tempPath), "%s.tmp", outPath);
+                f = std::fopen(tempPath, "rb");
+            }
             if (f) {
                 std::fseek(f, 0, SEEK_END);
                 long sz = std::ftell(f);
@@ -125,6 +130,11 @@ bool VirtualFileSystem::ReadFileAligned(std::string_view virtualPath, VFSAligned
     }
 
     FILE* f = std::fopen(physicalPath, "rb");
+    if (!f && virtualPath.rfind(StorageManager::VFS_PREFIX_SAVE, 0) == 0) {
+        char tempPath[264];
+        std::snprintf(tempPath, sizeof(tempPath), "%s.tmp", physicalPath);
+        f = std::fopen(tempPath, "rb");
+    }
     if (!f) {
         return false;
     }

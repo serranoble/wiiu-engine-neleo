@@ -67,6 +67,15 @@ public:
     // Dibuja texto pixel art 5x7 escalado
     void DrawText(std::string_view text, float x, float y, float scale, const ColorRGBA& color);
 
+    // [RTR4 Ola 3 - Cap. 15.5] Dibuja texto vectorial SDF suavizado por fwidth() con borde opcional
+    void DrawTextSDF(std::string_view text,
+                     float x,
+                     float y,
+                     float scale,
+                     const ColorRGBA& color,
+                     const ColorRGBA& outlineColor = ColorRGBA{0, 0, 0, 0},
+                     float outlineWidth = 0.0f);
+
     // Dibuja un botón interactivo estilizado
     void DrawButton(std::string_view label, float x, float y, float w, float h, bool isHovered,
                     const ColorRGBA& normalFill, const ColorRGBA& hoverFill,
@@ -105,6 +114,13 @@ public:
         return m_initialized;
 #endif
     }
+    [[nodiscard]] bool IsSDFTextReady() const noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+        return m_initialized && m_sdfShaderLoaded && m_sdfAtlasCreated;
+#else
+        return m_initialized;
+#endif
+    }
     [[nodiscard]] size_t GetQueuedVertices() const noexcept { return m_vertexBatch.size(); }
 
 private:
@@ -116,9 +132,16 @@ private:
     Render2DGX2(Render2DGX2&&) = delete;
     Render2DGX2& operator=(Render2DGX2&&) = delete;
 
+    void FlushBatchToRing(const std::vector<Render2DVertexGX2>& batch);
+    void FlushSDFBatch();
+
     static constexpr size_t MAX_VERTICES = 48000;
+    static constexpr size_t MAX_SDF_VERTICES = 8192;
     static constexpr size_t BUFFER_SLOTS = 3;
     std::vector<Render2DVertexGX2> m_vertexBatch;
+    std::vector<Render2DVertexGX2> m_sdfBatch;
+    ColorRGBA m_sdfOutlineColor{0, 0, 0, 0};
+    float m_sdfOutlineWidth{0.0f};
     bool m_initialized{false};
 
 #if defined(__WIIU__) || defined(__wiiu__)
@@ -134,6 +157,8 @@ private:
     void* m_directVsProgram{nullptr};
     GX2PixelShader* m_directPs{nullptr};
     void* m_directPsProgram{nullptr};
+    GX2PixelShader* m_sdfPs{nullptr};
+    void* m_sdfPsProgram{nullptr};
     GX2FetchShader m_directFetchShader{};
     void* m_directFsProgram{nullptr};
 
@@ -141,6 +166,12 @@ private:
     GX2Sampler m_fontSampler{};
     int32_t m_fontSamplerSlot{0};
     bool m_fontAtlasCreated{false};
+
+    GX2Texture m_sdfAtlas{};
+    GX2Sampler m_sdfSampler{};
+    int32_t m_sdfSamplerSlot{0};
+    bool m_sdfShaderLoaded{false};
+    bool m_sdfAtlasCreated{false};
 #endif
 };
 

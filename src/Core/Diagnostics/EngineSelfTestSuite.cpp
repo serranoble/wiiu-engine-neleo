@@ -14,6 +14,8 @@
 #include "Net/NetSocket.hpp"
 #include "Net/NetSelfTest.hpp"
 #include "Scene/ModalStack.hpp"
+#include "Scene/GraphicsQAModal.hpp"
+#include "Core/Localization/LocalizationManager.hpp"
 #include "Core/Config/CVarRegistry.hpp"
 #include "Framework/Debug/DebugConsole.hpp"
 #include "Framework/Debug/ScreenshotCapture.hpp"
@@ -153,6 +155,29 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
         const bool ok = ringOk && hdrOk && bgrOk && cmdOk && zeroAllocOk;
         report.Record("FW", "DEBUG_CONSOLE_AND_CAPTURE", ok,
                       ok ? "CONSOLE/TGA24/ZERO-ALLOC OK" : "FALLO DEBUG CONSOLE/CAPTURE");
+    }
+    {
+        // Validación de partición en 2 listas de GraphicsQAModal (G1-G8 y G9-G15) + claves de pestañas
+        const bool pageCountOk = (GraphicsQAModal::PAGE_COUNT == 2u) &&
+                                 (GraphicsQAModal::GetPageStart(0u) == 0u) &&
+                                 (GraphicsQAModal::GetPageCount(0u) == 8u) &&
+                                 (GraphicsQAModal::GetPageStart(1u) == 8u) &&
+                                 (GraphicsQAModal::GetPageCount(1u) == 7u) &&
+                                 ((GraphicsQAModal::GetPageCount(0u) + GraphicsQAModal::GetPageCount(1u)) ==
+                                  GraphicsQAModal::SUITE_COUNT) &&
+                                 (GraphicsQAModal::GetPageCount(2u) == 0u);
+        const bool mappingOk = (GraphicsQAModal::GetPageForSuite(0u) == 0u) &&
+                               (GraphicsQAModal::GetPageForSuite(7u) == 0u) &&
+                               (GraphicsQAModal::GetPageForSuite(8u) == 1u) &&
+                               (GraphicsQAModal::GetPageForSuite(14u) == 1u);
+        const auto& loc = LocalizationManager::Instance();
+        const std::string_view tabCore = loc.Get("qa.tab.core");
+        const std::string_view tabAdv  = loc.Get("qa.tab.advanced");
+        const bool locOk = !tabCore.empty() && (tabCore != "qa.tab.core") &&
+                           !tabAdv.empty()  && (tabAdv != "qa.tab.advanced");
+        const bool ok = pageCountOk && mappingOk && locOk;
+        report.Record("FW", "QA_MODAL_DUAL_LIST", ok,
+                      ok ? "2 LISTAS (8+7) + LOC OK" : "FALLO PARTICION QA MODAL");
     }
 
     return report;

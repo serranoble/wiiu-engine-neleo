@@ -68,6 +68,8 @@ add_library(engine_core STATIC
     src/Core/JobSystem.cpp
     src/Core/Math/PRNG.cpp
     src/Core/Spatial/SpatialBVH.cpp
+    src/Core/Spatial/SceneBVH.cpp
+    src/Core/Spatial/PortalCuller.cpp
     src/Core/ECS/ECSWorld.cpp
     src/Core/ECS/ECSConcurrentScheduler.cpp
     src/Core/ECS/SceneSerializer.cpp
@@ -140,8 +142,13 @@ if(WUT)
         src/Graphics/Texture/TextureLoaderGX2.cpp
         src/Graphics/ShadowMapRendererGX2.cpp
         src/Graphics/PostProcessHDRGX2.cpp
+        src/Graphics/CinematicPostPassGX2.cpp
+        src/Graphics/SSAOPassGX2.cpp
         src/Graphics/RHI/RenderTargetGX2.cpp
         src/Graphics/RHI/RHIFullscreenShader.cpp
+        src/Graphics/OcclusionQueryPoolGX2.cpp
+        src/Graphics/GPUTimestampProfilerGX2.cpp
+        src/Graphics/ObjectIdPickerGX2.cpp
     )
 else()
     list(APPEND ENGINE_GRAPHICS_BACKEND_SOURCES
@@ -152,7 +159,12 @@ else()
         src/Graphics/GL/RenderTargetGL.cpp
         src/Graphics/GL/ShadowMapRendererGL.cpp
         src/Graphics/GL/PostProcessHDRGL.cpp
+        src/Graphics/GL/CinematicPostPassGL.cpp
+        src/Graphics/GL/SSAOPassGL.cpp
         src/Graphics/GL/RHIFullscreenShaderGL.cpp
+        src/Graphics/GL/OcclusionQueryPoolGL.cpp
+        src/Graphics/GL/GPUTimestampProfilerGL.cpp
+        src/Graphics/GL/ObjectIdPickerGL.cpp
     )
 endif()
 add_library(engine_graphics STATIC
@@ -166,7 +178,10 @@ add_library(engine_graphics STATIC
     src/Graphics/ShadowSystem.cpp
     src/Graphics/SkyboxRenderPass.cpp
     src/Graphics/Mesh/StaticMesh.cpp
+    src/Graphics/Mesh/MorphTargetMesh.cpp
     src/Graphics/Mesh/ProceduralMeshBuilder.cpp
+    src/Graphics/DecalSystem.cpp
+    src/Graphics/ClusteredLightCuller.cpp
     src/Graphics/GraphicsSelfTest.cpp
     src/Graphics/RHI/RHIPipelineCache.cpp
     src/Graphics/RHI/RHIRenderPass.cpp
@@ -259,6 +274,10 @@ set(DEMO_SOURCES
     src/Scene/SceneQA_GameplaySystems.cpp
     src/Scene/SceneQA_PhysicsAudioStreaming.cpp
     src/Scene/SceneQA_LightProbesAnim4thEd.cpp
+    src/Scene/SceneQA_RTR4_MaterialsAA.cpp
+    src/Scene/SceneQA_RTR4_ShadowsSSAO.cpp
+    src/Scene/SceneQA_RTR4_AtmoPostNPR.cpp
+    src/Scene/SceneQA_RTR4_ClusteredDecals.cpp
     src/Scene/SceneModelHouse.cpp
     src/Scene/SceneModelBird.cpp
 )

@@ -1,5 +1,6 @@
 #include "Graphics/PostProcessHDRGX2.hpp"
 #include "Graphics/PostProcessHDRShaderBinary.hpp"
+#include "Graphics/PostProcessFXAAShaderBinary.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Core/AssetManager.hpp"
 #include "Core/Config/EngineConfig.hpp"
@@ -61,15 +62,42 @@ bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height) {
     const uint32_t bloomW = (rawBloomW + 31u) & ~31u;
     const uint32_t bloomH = (rawBloomH + 31u) & ~31u;
 
-    if (!m_hdrRT.Initialize(m_width, m_height, "PostFX_HDR_RT", RenderTargetFormat::RGBA16_Float, true) ||
+    if (!m_hdrRT.Initialize(m_width, m_height, "PostFX_HDR_RT", RenderTargetFormat::RGBA16_Float, true, true) ||
         !m_bloomPingRT.Initialize(bloomW, bloomH, "PostFX_BloomPing_RT", RenderTargetFormat::RGBA16_Float, false) ||
         !m_bloomPongRT.Initialize(bloomW, bloomH, "PostFX_BloomPong_RT", RenderTargetFormat::RGBA16_Float, false) ||
+        !m_ldrRT.Initialize(m_width, m_height, "PostFX_LDR_RT", RenderTargetFormat::RGBA8_UNorm, false) ||
+        !m_ssaoPass.Initialize(m_width, m_height) ||
+        !m_cinematicPass.Initialize(m_width, m_height) ||
+        !InitColorLUTs() ||
         !InitShaderAndQuad()) {
         Shutdown();
         return false;
     }
 
     m_initialized = true;
+    return true;
+}
+
+bool PostProcessHDRGX2::InitColorLUTs() {
+    static constexpr ColorLUTPreset kPresets[4] = {
+        ColorLUTPreset::Neutral,
+        ColorLUTPreset::WarmCinematic,
+        ColorLUTPreset::CoolNoir,
+        ColorLUTPreset::Vivid
+    };
+    static constexpr const char* kLabels[4] = {
+        "PostFX_LUT_Neutral",
+        "PostFX_LUT_Warm",
+        "PostFX_LUT_Cool",
+        "PostFX_LUT_Vivid"
+    };
+    for (size_t i = 0u; i < m_lutTextures.size(); ++i) {
+        if (!TextureLoaderGX2::CreateProceduralColorLUT(m_lutTextures[i], kPresets[i], kLabels[i])) {
+            m_lutReady = false;
+            return false;
+        }
+    }
+    m_lutReady = true;
     return true;
 }
 
@@ -104,9 +132,11 @@ bool PostProcessHDRGX2::InitShaderAndQuad() {
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_vsProgram, vsProgSize);
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_psProgram, psProgSize);
 
-    // Reflexión dinámica de slots TMU (uSceneHDR y uBloomTex)
-    m_sceneTexSlot = -1;
-    m_bloomTexSlot = -1;
+    // Reflexión dinámica de slots TMU (uSceneHDR, uBloomTex, uSsaoTex y uGodRaysTex)
+    m_sceneTexSlot   = -1;
+    m_bloomTexSlot   = -1;
+    m_ssaoTexSlot    = -1;
+    m_godRaysTexSlot = -1;
     if (m_ps->samplerVarCount > 0u && m_ps->samplerVars != nullptr) {
         for (uint32_t i = 0u; i < m_ps->samplerVarCount; ++i) {
             const auto& sv = m_ps->samplerVars[i];
@@ -115,12 +145,18 @@ bool PostProcessHDRGX2::InitShaderAndQuad() {
                 m_sceneTexSlot = static_cast<int32_t>(sv.location);
             } else if (std::strcmp(sv.name, "uBloomTex") == 0) {
                 m_bloomTexSlot = static_cast<int32_t>(sv.location);
+            } else if (std::strcmp(sv.name, "uSsaoTex") == 0) {
+                m_ssaoTexSlot = static_cast<int32_t>(sv.location);
+            } else if (std::strcmp(sv.name, "uGodRaysTex") == 0) {
+                m_godRaysTexSlot = static_cast<int32_t>(sv.location);
             }
         }
     }
     m_hasReflectedSamplers = (m_sceneTexSlot >= 0 && m_bloomTexSlot >= 0);
-    if (m_sceneTexSlot < 0) m_sceneTexSlot = 0;
-    if (m_bloomTexSlot < 0) m_bloomTexSlot = 1;
+    if (m_sceneTexSlot < 0)   m_sceneTexSlot   = 0;
+    if (m_bloomTexSlot < 0)   m_bloomTexSlot   = 1;
+    if (m_ssaoTexSlot < 0)    m_ssaoTexSlot    = 2;
+    if (m_godRaysTexSlot < 0) m_godRaysTexSlot = 3;
 
     GX2AttribStream attrs[2]{};
     attrs[0].location   = 0u;
@@ -152,6 +188,8 @@ bool PostProcessHDRGX2::InitShaderAndQuad() {
     GX2InitSampler(&m_linearClampSampler, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_LINEAR);
     GX2InitSamplerXYFilter(&m_linearClampSampler, GX2_TEX_XY_FILTER_MODE_LINEAR, GX2_TEX_XY_FILTER_MODE_LINEAR, GX2_TEX_ANISO_RATIO_NONE);
     GX2InitSamplerZMFilter(&m_linearClampSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_NONE);
+    GX2InitSamplerFilterAdjust(&m_linearClampSampler, FALSE, GX2_TEX_MIP_PERF_MODE_DISABLE, GX2_TEX_Z_PERF_MODE_DISABLED);
+    GX2InitSamplerLOD(&m_linearClampSampler, 0.0f, 0.0f, 0.0f);
 
     // Quad fullscreen en TRIANGLE_STRIP (GX2: y=+1 es arriba -> v=0; y=-1 es abajo -> v=1)
     static constexpr float kQuadVerts[16] = {
@@ -177,18 +215,58 @@ bool PostProcessHDRGX2::InitShaderAndQuad() {
     std::memcpy(mapped, kQuadVerts, sizeof(kQuadVerts));
     GX2RUnlockBufferEx(&m_quadVBO, GX2R_RESOURCE_BIND_NONE);
     m_quadCreated = true;
+
+    // Cargar Pixel Shader especializado FXAA 3.11 Lite + Color LUT (reutiliza m_vs y m_fs)
+    std::vector<uint8_t> fxaaShaderData;
+    if (!AssetManager::LoadBinaryFile("shaders/postprocess_fxaa_gx2.gsh", fxaaShaderData) || fxaaShaderData.empty()) {
+        fxaaShaderData.assign(POSTPROCESS_FXAA_GX2_GSH_DATA,
+                              POSTPROCESS_FXAA_GX2_GSH_DATA + POSTPROCESS_FXAA_GX2_GSH_SIZE);
+    }
+    if (!fxaaShaderData.empty()) {
+        const uint32_t fxaaPsHdrSize  = GFDGetPixelShaderHeaderSize(0, fxaaShaderData.data());
+        const uint32_t fxaaPsProgSize = GFDGetPixelShaderProgramSize(0, fxaaShaderData.data());
+        if (fxaaPsHdrSize > 0u && fxaaPsProgSize > 0u) {
+            m_fxaaPs        = static_cast<GX2PixelShader*>(MemoryManager::Instance().Alloc(fxaaPsHdrSize, MemoryTag::ShaderProgram, "PostFXAA_PS_Hdr"));
+            m_fxaaPsProgram = MemoryManager::Instance().AllocAligned(256u, fxaaPsProgSize, MemoryTag::ShaderProgram, "PostFXAA_PS_Prog");
+            if (m_fxaaPs && m_fxaaPsProgram &&
+                GFDGetPixelShader(m_fxaaPs, m_fxaaPsProgram, 0, fxaaShaderData.data())) {
+                GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_fxaaPsProgram, fxaaPsProgSize);
+                m_fxaaSceneSlot = -1;
+                m_fxaaLutSlot = -1;
+                if (m_fxaaPs->samplerVarCount > 0u && m_fxaaPs->samplerVars != nullptr) {
+                    for (uint32_t i = 0u; i < m_fxaaPs->samplerVarCount; ++i) {
+                        const auto& sv = m_fxaaPs->samplerVars[i];
+                        if (!sv.name) continue;
+                        if (std::strcmp(sv.name, "uLdrScene") == 0) {
+                            m_fxaaSceneSlot = static_cast<int32_t>(sv.location);
+                        } else if (std::strcmp(sv.name, "uColorLUT") == 0) {
+                            m_fxaaLutSlot = static_cast<int32_t>(sv.location);
+                        }
+                    }
+                }
+                if (m_fxaaSceneSlot < 0) m_fxaaSceneSlot = 0;
+                if (m_fxaaLutSlot < 0)   m_fxaaLutSlot   = 1;
+                m_fxaaReady = true;
+            }
+        }
+    }
 #else
     m_sceneTexSlot = 0;
     m_bloomTexSlot = 1;
+    m_fxaaSceneSlot = 0;
+    m_fxaaLutSlot = 1;
     m_hasReflectedSamplers = true;
+    m_fxaaReady = true;
 #endif
     return true;
 }
 
 void PostProcessHDRGX2::Shutdown() {
 #if defined(__WIIU__) || defined(__wiiu__)
-    const bool hasGpu = m_quadCreated || m_vs || m_ps || m_fsProgram ||
-                        m_hdrRT.IsReady() || m_bloomPingRT.IsReady() || m_bloomPongRT.IsReady();
+    const bool hasGpu = m_quadCreated || m_vs || m_vsProgram || m_ps || m_psProgram ||
+                        m_fxaaPs || m_fxaaPsProgram || m_fsProgram ||
+                        m_hdrRT.IsReady() || m_bloomPingRT.IsReady() || m_bloomPongRT.IsReady() ||
+                        m_ldrRT.IsReady() || m_lutReady;
     if (hasGpu && ProcUIIsRunning() && ProcUIInForeground() && !ProcUIInShutdown() &&
         Window::HasForeground() && !Window::IsExitingProcUI()) {
         GX2DrawDone();
@@ -199,18 +277,32 @@ void PostProcessHDRGX2::Shutdown() {
         std::memset(&m_quadVBO, 0, sizeof(m_quadVBO));
         m_quadCreated = false;
     }
-    if (m_vs)        { void* raw = m_vs; MemoryManager::Instance().Free(raw); m_vs = nullptr; }
-    if (m_vsProgram) { MemoryManager::Instance().FreeAligned(m_vsProgram); m_vsProgram = nullptr; }
-    if (m_ps)        { void* raw = m_ps; MemoryManager::Instance().Free(raw); m_ps = nullptr; }
-    if (m_psProgram) { MemoryManager::Instance().FreeAligned(m_psProgram); m_psProgram = nullptr; }
-    if (m_fsProgram) { MemoryManager::Instance().FreeAligned(m_fsProgram); m_fsProgram = nullptr; }
+    if (m_vs)            { void* raw = m_vs; MemoryManager::Instance().Free(raw); m_vs = nullptr; }
+    if (m_vsProgram)     { MemoryManager::Instance().FreeAligned(m_vsProgram); m_vsProgram = nullptr; }
+    if (m_ps)            { void* raw = m_ps; MemoryManager::Instance().Free(raw); m_ps = nullptr; }
+    if (m_psProgram)     { MemoryManager::Instance().FreeAligned(m_psProgram); m_psProgram = nullptr; }
+    if (m_fxaaPs)        { void* raw = m_fxaaPs; MemoryManager::Instance().Free(raw); m_fxaaPs = nullptr; }
+    if (m_fxaaPsProgram) { MemoryManager::Instance().FreeAligned(m_fxaaPsProgram); m_fxaaPsProgram = nullptr; }
+    if (m_fsProgram)     { MemoryManager::Instance().FreeAligned(m_fsProgram); m_fsProgram = nullptr; }
 #endif
+    for (auto& lut : m_lutTextures) {
+        TextureLoaderGX2::DestroyTexture(lut);
+    }
+    m_lutReady = false;
+    m_fxaaReady = false;
+    m_fxaaSceneSlot = -1;
+    m_fxaaLutSlot = -1;
+    m_cinematicPass.Shutdown();
+    m_ssaoPass.Shutdown();
+    m_ldrRT.Shutdown();
     m_bloomPongRT.Shutdown();
     m_bloomPingRT.Shutdown();
     m_hdrRT.Shutdown();
     m_hasReflectedSamplers = false;
     m_sceneTexSlot = -1;
     m_bloomTexSlot = -1;
+    m_ssaoTexSlot = -1;
+    m_godRaysTexSlot = -1;
     m_initialized = false;
 }
 
@@ -222,7 +314,9 @@ bool PostProcessHDRGX2::BeginHDRScenePass(float clearR, float clearG, float clea
 
 void PostProcessHDRGX2::DrawFullscreenPass(const float postData[16],
                                            GX2Texture* sceneTex,
-                                           GX2Texture* bloomTex) {
+                                           GX2Texture* bloomTex,
+                                           GX2Texture* ssaoTex,
+                                           GX2Texture* godRaysTex) {
     GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_REGISTER);
     GX2SetFetchShader(&m_fs);
     GX2SetVertexShader(m_vs);
@@ -240,6 +334,53 @@ void PostProcessHDRGX2::DrawFullscreenPass(const float postData[16],
     if (bloomTex && m_bloomTexSlot >= 0) {
         const uint32_t slot = static_cast<uint32_t>(m_bloomTexSlot);
         GX2SetPixelTexture(bloomTex, slot);
+        GX2SetPixelSampler(&m_linearClampSampler, slot);
+    }
+    GX2Texture* safeSsao = ssaoTex ? ssaoTex : sceneTex;
+    if (safeSsao && m_ssaoTexSlot >= 0) {
+        const uint32_t slot = static_cast<uint32_t>(m_ssaoTexSlot);
+        GX2SetPixelTexture(safeSsao, slot);
+        GX2SetPixelSampler(&m_linearClampSampler, slot);
+    }
+    GX2Texture* safeRays = godRaysTex ? godRaysTex : sceneTex;
+    if (safeRays && m_godRaysTexSlot >= 0) {
+        const uint32_t slot = static_cast<uint32_t>(m_godRaysTexSlot);
+        GX2SetPixelTexture(safeRays, slot);
+        GX2SetPixelSampler(&m_linearClampSampler, slot);
+    }
+
+    RHIPipelineCache::Instance().BindState(
+        RHIPipelineState(false, false, RHI_COMPARE_ALWAYS, BlendMode::Opaque, false));
+
+    GX2RSetAttributeBuffer(&m_quadVBO, 0u, m_quadVBO.elemSize, 0u);
+    GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLE_STRIP, 4u, 0u, 1u);
+}
+
+void PostProcessHDRGX2::DrawFXAAPass(const float fxaaData[8],
+                                     GX2Texture* ldrTex,
+                                     GX2Texture* lutTex) {
+    if (!m_fxaaPs) return;
+
+    GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_REGISTER);
+    GX2SetFetchShader(&m_fs);
+    GX2SetVertexShader(m_vs);
+    GX2SetPixelShader(m_fxaaPs);
+
+    alignas(256) float alignedData[8];
+    std::memcpy(alignedData, fxaaData, sizeof(alignedData));
+    GX2SetPixelUniformReg(0u, 8u, alignedData);
+
+    GX2Texture* safeLdr = ldrTex ? ldrTex : m_hdrRT.GetColorTexture();
+    GX2Texture* safeLut = lutTex ? lutTex : safeLdr;
+
+    if (safeLdr && m_fxaaSceneSlot >= 0) {
+        const uint32_t slot = static_cast<uint32_t>(m_fxaaSceneSlot);
+        GX2SetPixelTexture(safeLdr, slot);
+        GX2SetPixelSampler(&m_linearClampSampler, slot);
+    }
+    if (safeLut && m_fxaaLutSlot >= 0) {
+        const uint32_t slot = static_cast<uint32_t>(m_fxaaLutSlot);
+        GX2SetPixelTexture(safeLut, slot);
         GX2SetPixelSampler(&m_linearClampSampler, slot);
     }
 
@@ -274,11 +415,58 @@ void PostProcessHDRGX2::EndHDRScenePassAndCompose(const PostProcessHDRSettings& 
     postData[8]  = settings.vignetteStrength;
     postData[9]  = settings.bloomEnabled ? 1.0f : 0.0f;
 
-    // 1. Pases de Bloom Kawase 2D Isotrópico (Bright-Pass -> Kawase r=1.5 -> Kawase r=2.75)
+    const bool ssaoActive = (settings.ssaoEnabled || settings.ssaoDebugView) &&
+                            m_ssaoPass.IsReady() && m_hdrRT.HasSampleableDepth();
+    if (ssaoActive) {
+        const float aspect = static_cast<float>(std::max(1u, m_width)) / static_cast<float>(std::max(1u, m_height));
+        m_ssaoPass.Execute(m_hdrRT.GetDepthTexture(),
+                           settings.cameraFovYRad, aspect,
+                           settings.cameraNear, settings.cameraFar,
+                           settings.ssaoRadius, settings.ssaoIntensity);
+    }
+    postData[11] = ssaoActive ? settings.ssaoIntensity : 0.0f;
+    postData[12] = (ssaoActive && settings.ssaoDebugView) ? 1.0f : 0.0f;
+    postData[13] = settings.karisBloom ? 1.0f : 0.0f;
+
+    // 0b. Pases cinematográficos opcionales (DoF, Motion Blur, God Rays, Sobel Outlines)
+    CinematicPostParams cinParams{};
+    cinParams.dofEnabled          = settings.dofEnabled;
+    cinParams.dofFocusDist        = settings.dofFocusDist;
+    cinParams.dofFocusRange       = settings.dofFocusRange;
+    cinParams.dofMaxBlur          = settings.dofMaxBlur;
+    cinParams.motionBlurEnabled   = settings.motionBlurEnabled;
+    cinParams.motionBlurStrength  = settings.motionBlurStrength;
+    cinParams.invViewProj         = settings.invViewProj;
+    cinParams.prevViewProj        = settings.prevViewProj;
+    cinParams.hasPrevViewProj     = settings.hasPrevViewProj;
+    cinParams.godRaysEnabled      = settings.godRaysEnabled;
+    cinParams.sunScreenX          = settings.sunScreenX;
+    cinParams.sunScreenY          = settings.sunScreenY;
+    cinParams.godRaysDensity      = settings.godRaysDensity;
+    cinParams.godRaysIntensity    = settings.godRaysIntensity;
+    cinParams.sunInFront          = settings.sunInFront;
+    cinParams.sobelOutlineEnabled = settings.sobelOutlineEnabled;
+    cinParams.sobelStrength       = settings.sobelStrength;
+    cinParams.sobelDepthThreshold = settings.sobelDepthThreshold;
+    cinParams.cameraNear          = settings.cameraNear;
+    cinParams.cameraFar           = settings.cameraFar;
+
+    GX2Texture* activeHdrTex = const_cast<GX2Texture*>(m_cinematicPass.Execute(
+        m_hdrRT.GetColorTexture(),
+        m_hdrRT.HasSampleableDepth() ? m_hdrRT.GetDepthTexture() : nullptr,
+        cinParams));
+    if (!activeHdrTex) {
+        activeHdrTex = m_hdrRT.GetColorTexture();
+    }
+    const bool godRaysActive = settings.godRaysEnabled && m_cinematicPass.IsGodRaysReady() && m_hdrRT.HasSampleableDepth();
+    GX2Texture* godRaysTex   = godRaysActive ? const_cast<GX2Texture*>(m_cinematicPass.GetGodRaysTexture()) : activeHdrTex;
+    postData[14] = godRaysActive ? settings.godRaysIntensity : 0.0f;
+
+    // 1. Pases de Bloom Kawase 2D Isotrópico (Bright-Pass Karis -> Kawase r=1.5 -> Kawase r=2.75)
     if (settings.bloomEnabled) {
         if (m_bloomPingRT.BeginPass(0.0f, 0.0f, 0.0f, 1.0f)) {
             postData[0] = 0.0f; // BrightPass
-            DrawFullscreenPass(postData, m_hdrRT.GetColorTexture(), m_hdrRT.GetColorTexture());
+            DrawFullscreenPass(postData, activeHdrTex, activeHdrTex, nullptr, godRaysTex);
             m_bloomPingRT.FlushForSampling();
         }
         if (m_bloomPongRT.BeginPass(0.0f, 0.0f, 0.0f, 1.0f)) {
@@ -295,12 +483,38 @@ void PostProcessHDRGX2::EndHDRScenePassAndCompose(const PostProcessHDRSettings& 
         }
     }
 
-    // 2. Restaurar framebuffer principal TV (1280x720) y ejecutar Composite HDR + Tone Mapping + sRGB
+    // 2. Restaurar framebuffer principal TV (1280x720) o encadenar Composite -> LDR -> FXAA/LUT -> TV
+    GX2Texture* bloomTex = settings.bloomEnabled ? m_bloomPingRT.GetColorTexture() : activeHdrTex;
+    GX2Texture* ssaoTex  = ssaoActive ? m_ssaoPass.GetAOTexture() : activeHdrTex;
+    const bool lutActive = settings.lutEnabled && (settings.lutStrength > 0.001f) && m_lutReady;
+    const bool runFxaaOrLut = (settings.fxaaEnabled || lutActive) && m_ldrRT.IsReady() && m_fxaaReady && (m_fxaaPs != nullptr);
+
+    if (runFxaaOrLut && m_ldrRT.BeginPass(0.0f, 0.0f, 0.0f, 1.0f)) {
+        postData[0] = 3.0f; // Composite HDR -> LDR RGBA8
+        DrawFullscreenPass(postData, activeHdrTex, bloomTex, ssaoTex, godRaysTex);
+        m_ldrRT.FlushForSampling();
+
+        m_hdrRT.EndPass(restoreContext, restoreColor, restoreDepth, restoreWidth, restoreHeight);
+
+        const float fxaaData[8] = {
+            1.0f / static_cast<float>(std::max(1u, m_width)),
+            1.0f / static_cast<float>(std::max(1u, m_height)),
+            settings.fxaaEnabled ? 1.0f : 0.0f,
+            lutActive ? std::clamp(settings.lutStrength, 0.0f, 1.0f) : 0.0f,
+            0.0312f, // edgeThresholdMin
+            0.125f,  // edgeThreshold
+            0.75f,   // subpixQuality
+            16.0f
+        };
+        const size_t lutIdx = std::min<size_t>(static_cast<size_t>(settings.lutPreset), m_lutTextures.size() - 1u);
+        DrawFXAAPass(fxaaData, m_ldrRT.GetColorTexture(), &m_lutTextures[lutIdx]);
+        return;
+    }
+
     m_hdrRT.EndPass(restoreContext, restoreColor, restoreDepth, restoreWidth, restoreHeight);
 
-    postData[0] = 3.0f; // Composite
-    GX2Texture* bloomTex = settings.bloomEnabled ? m_bloomPingRT.GetColorTexture() : m_hdrRT.GetColorTexture();
-    DrawFullscreenPass(postData, m_hdrRT.GetColorTexture(), bloomTex);
+    postData[0] = 3.0f; // Composite directo
+    DrawFullscreenPass(postData, activeHdrTex, bloomTex, ssaoTex, godRaysTex);
 }
 #endif
 

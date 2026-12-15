@@ -92,6 +92,19 @@ public:
         return m;
     }
 
+    /**
+     * @brief [RTR4 Ola 3 - Cap. 13.8] Atenuación suave de Soft Particles frente a geometría opaca.
+     *        Calcula smoothstep hermítico sobre (sceneLinZ - particleLinZ) / softRange en [0, 1].
+     */
+    [[nodiscard]] static float ComputeSoftParticleFade(float sceneLinZ,
+                                                       float particleLinZ,
+                                                       float softRange) noexcept {
+        const float safeRange = (softRange > 0.001f) ? softRange : 0.001f;
+        const float raw = (sceneLinZ - particleLinZ) / safeRange;
+        const float t = (raw < 0.0f) ? 0.0f : ((raw > 1.0f) ? 1.0f : raw);
+        return t * t * (3.0f - 2.0f * t);
+    }
+
     [[nodiscard]] const std::array<Particle, MAX_PARTICLES>& GetParticles() const noexcept { return m_pool; }
     [[nodiscard]] uint32_t GetActiveCount() const noexcept { return m_activeCount; }
 

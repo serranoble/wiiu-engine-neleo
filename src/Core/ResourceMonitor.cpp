@@ -127,6 +127,7 @@ void ResourceMonitor::SampleMetrics() {
     m_metrics.passSkyboxWaterMs = prof.GetSmoothedUs(ProfileZone::SkyboxWater) * 0.001f;
     m_metrics.passPostFxMs      = prof.GetSmoothedUs(ProfileZone::PostFX) * 0.001f;
     m_metrics.passUi2dMs        = prof.GetSmoothedUs(ProfileZone::Render2D) * 0.001f;
+    m_metrics.gpuPassTotalMs    = prof.GetTotalGpuPassUs() * 0.001f;
 
     const TierBudgetProfile tierProf = EngineConfig::Instance().graphics.GetActiveTierProfile();
     m_metrics.activeTierIndex = static_cast<uint32_t>(tierProf.tier);
@@ -204,7 +205,14 @@ void ResourceMonitor::Render() {
     // Bloque jerarquico de tiempos por pase (16.667 ms budget)
     Render2D::DrawRect(panelX + 16, rowY + 2, barW, 1, ColorRGBA{0, 180, 220, 140});
     StackString<48> passesHdr;
-    passesHdr.Format("PASSES (T%u SHD %u)", m_metrics.activeTierIndex, m_metrics.activeShadowRes);
+    if (m_metrics.gpuPassTotalMs > 0.001f) {
+        passesHdr.Format("PASSES T%u SHD%u GPU:%4.2fms",
+                         m_metrics.activeTierIndex,
+                         m_metrics.activeShadowRes,
+                         static_cast<double>(m_metrics.gpuPassTotalMs));
+    } else {
+        passesHdr.Format("PASSES (T%u SHD %u)", m_metrics.activeTierIndex, m_metrics.activeShadowRes);
+    }
     Render2D::DrawPixelString(passesHdr.string_view(), panelX + 16, rowY + 6, 2, ColorRGBA{0, 220, 255, 255});
 
     struct PassRow {

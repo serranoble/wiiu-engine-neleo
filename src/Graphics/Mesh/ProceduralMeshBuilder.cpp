@@ -77,6 +77,29 @@ bool CreatePlane(StaticMesh& outMesh,
     return outMesh.CreateFromVertices(vertices, indices);
 }
 
+bool CreateQuadXY(StaticMesh& outMesh,
+                  float width,
+                  float height,
+                  float uvScaleX,
+                  float uvScaleY,
+                  float r,
+                  float g,
+                  float b) {
+    if (width <= 0.0f || height <= 0.0f) return false;
+    const float hw = width * 0.5f;
+    const float hh = height * 0.5f;
+
+    std::vector<MeshVertex> vertices;
+    vertices.reserve(4u);
+    vertices.push_back(MakeVertex(-hw, -hh, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f,     0.0f,     r, g, b));
+    vertices.push_back(MakeVertex( hw, -hh, 0.0f, 0.0f, 0.0f, 1.0f, uvScaleX, 0.0f,     r, g, b));
+    vertices.push_back(MakeVertex(-hw,  hh, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f,     uvScaleY, r, g, b));
+    vertices.push_back(MakeVertex( hw,  hh, 0.0f, 0.0f, 0.0f, 1.0f, uvScaleX, uvScaleY, r, g, b));
+
+    const std::vector<uint32_t> indices = {0u, 1u, 2u, 1u, 3u, 2u};
+    return outMesh.CreateFromVertices(vertices, indices);
+}
+
 bool CreateCube(StaticMesh& outMesh,
                 float size,
                 float uvScale,
@@ -286,6 +309,128 @@ bool CreateHeightmapTerrain(StaticMesh& outMesh,
             indices.push_back(i2);
             indices.push_back(i3);
         }
+    }
+
+    return outMesh.CreateFromVertices(vertices, indices);
+}
+
+bool CreateSplineTube(StaticMesh& outMesh,
+                      const Core::Math::SplineCurve& curve,
+                      uint32_t pathSegments,
+                      uint32_t radialSegments,
+                      float radius,
+                      float r,
+                      float g,
+                      float b) {
+    if (!curve.IsValid() || pathSegments < 2u || radialSegments < 3u || radius <= 0.0f) {
+        return false;
+    }
+
+    const uint32_t pSegs = std::min(pathSegments, 128u);
+    const uint32_t rSegs = std::min(radialSegments, 32u);
+    const uint32_t ringVerts = rSegs + 1u;
+
+    std::vector<MeshVertex> vertices;
+    vertices.reserve(static_cast<size_t>(pSegs + 1u) * static_cast<size_t>(ringVerts));
+
+    Core::Math::SplineVec3 prevT = curve.EvaluateTangent(0.0f);
+    Core::Math::SplineVec3 frameN{}, frameB{};
+    Core::Math::SplineCurve::BuildInitialFrame(prevT, frameN, frameB);
+
+    constexpr float kTwoPi = 6.283185307f;
+    for (uint32_t i = 0u; i <= pSegs; ++i) {
+        const float u = static_cast<float>(i) / static_cast<float>(pSegs);
+        const Core::Math::SplineVec3 center = curve.EvaluatePosition(u);
+        const Core::Math::SplineVec3 currT = curve.EvaluateTangent(u);
+        if (i > 0u) {
+            Core::Math::SplineCurve::TransportParallelFrame(prevT, currT, frameN, frameB);
+            prevT = currT;
+        }
+
+        for (uint32_t j = 0u; j <= rSegs; ++j) {
+            const float v = static_cast<float>(j) / static_cast<float>(rSegs);
+            const float theta = v * kTwoPi;
+            const float c = std::cos(theta);
+            const float s = std::sin(theta);
+
+            const Core::Math::SplineVec3 nrm = (frameN * c) + (frameB * s);
+            const Core::Math::SplineVec3 pos = center + (nrm * radius);
+            vertices.push_back(MakeVertex(
+                pos.x, pos.y, pos.z,
+                nrm.x, nrm.y, nrm.z,
+                u * 4.0f, v,
+                r, g, b
+            ));
+        }
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(static_cast<size_t>(pSegs) * static_cast<size_t>(rSegs) * 6u);
+    for (uint32_t i = 0u; i < pSegs; ++i) {
+        for (uint32_t j = 0u; j < rSegs; ++j) {
+            const uint32_t i0 = i * ringVerts + j;
+            const uint32_t i1 = i0 + 1u;
+            const uint32_t i2 = i0 + ringVerts;
+            const uint32_t i3 = i2 + 1u;
+            indices.push_back(i0);
+            indices.push_back(i2);
+            indices.push_back(i1);
+            indices.push_back(i1);
+            indices.push_back(i2);
+            indices.push_back(i3);
+        }
+    }
+
+    return outMesh.CreateFromVertices(vertices, indices);
+}
+
+bool CreateSplineRibbon(StaticMesh& outMesh,
+                        const Core::Math::SplineCurve& curve,
+                        uint32_t pathSegments,
+                        float halfWidth,
+                        float r,
+                        float g,
+                        float b) {
+    if (!curve.IsValid() || pathSegments < 2u || halfWidth <= 0.0f) {
+        return false;
+    }
+
+    const uint32_t pSegs = std::min(pathSegments, 128u);
+    std::vector<MeshVertex> vertices;
+    vertices.reserve(static_cast<size_t>(pSegs + 1u) * 2u);
+
+    Core::Math::SplineVec3 prevT = curve.EvaluateTangent(0.0f);
+    Core::Math::SplineVec3 frameN{}, frameB{};
+    Core::Math::SplineCurve::BuildInitialFrame(prevT, frameN, frameB);
+
+    for (uint32_t i = 0u; i <= pSegs; ++i) {
+        const float u = static_cast<float>(i) / static_cast<float>(pSegs);
+        const Core::Math::SplineVec3 center = curve.EvaluatePosition(u);
+        const Core::Math::SplineVec3 currT = curve.EvaluateTangent(u);
+        if (i > 0u) {
+            Core::Math::SplineCurve::TransportParallelFrame(prevT, currT, frameN, frameB);
+            prevT = currT;
+        }
+
+        const Core::Math::SplineVec3 leftPos  = center - (frameB * halfWidth);
+        const Core::Math::SplineVec3 rightPos = center + (frameB * halfWidth);
+        vertices.push_back(MakeVertex(leftPos.x, leftPos.y, leftPos.z, frameN.x, frameN.y, frameN.z, u * 4.0f, 0.0f, r, g, b));
+        vertices.push_back(MakeVertex(rightPos.x, rightPos.y, rightPos.z, frameN.x, frameN.y, frameN.z, u * 4.0f, 1.0f, r, g, b));
+    }
+
+    std::vector<uint32_t> indices;
+    indices.reserve(static_cast<size_t>(pSegs) * 6u);
+    for (uint32_t i = 0u; i < pSegs; ++i) {
+        const uint32_t i0 = i * 2u;
+        const uint32_t i1 = i0 + 1u;
+        const uint32_t i2 = i0 + 2u;
+        const uint32_t i3 = i0 + 3u;
+        indices.push_back(i0);
+        indices.push_back(i2);
+        indices.push_back(i1);
+        indices.push_back(i1);
+        indices.push_back(i2);
+        indices.push_back(i3);
     }
 
     return outMesh.CreateFromVertices(vertices, indices);

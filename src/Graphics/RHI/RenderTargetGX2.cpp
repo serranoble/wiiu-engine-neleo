@@ -22,9 +22,10 @@ bool RenderTargetGX2::Initialize(uint32_t width,
                                  uint32_t height,
                                  const char* debugLabel,
                                  RenderTargetFormat format,
-                                 bool withDepth) {
+                                 bool withDepth,
+                                 bool sampleableDepth) {
     if (m_initialized && m_width == width && m_height == height &&
-        m_format == format && m_withDepth == withDepth) {
+        m_format == format && m_withDepth == withDepth && m_sampleableDepth == sampleableDepth) {
         return true;
     }
     Shutdown();
@@ -37,6 +38,7 @@ bool RenderTargetGX2::Initialize(uint32_t width,
     m_height = height;
     m_format = format;
     m_withDepth = withDepth;
+    m_sampleableDepth = withDepth && sampleableDepth;
 
 #if defined(__WIIU__) || defined(__wiiu__)
     const char* label = (debugLabel && debugLabel[0] != '\0') ? debugLabel : "RenderTargetGX2";
@@ -79,15 +81,21 @@ bool RenderTargetGX2::Initialize(uint32_t width,
         m_depthBuffer.surface.mipLevels = 1u;
         m_depthBuffer.surface.format    = GX2_SURFACE_FORMAT_FLOAT_R32;
         m_depthBuffer.surface.aa        = GX2_AA_MODE1X;
-        m_depthBuffer.surface.use       = GX2_SURFACE_USE_DEPTH_BUFFER;
+        m_depthBuffer.surface.use       = m_sampleableDepth
+            ? static_cast<GX2SurfaceUse>(GX2_SURFACE_USE_DEPTH_BUFFER | GX2_SURFACE_USE_TEXTURE)
+            : GX2_SURFACE_USE_DEPTH_BUFFER;
         m_depthBuffer.surface.tileMode  = GX2_TILE_MODE_DEFAULT;
         m_depthBuffer.viewNumSlices     = 1u;
         m_depthBuffer.depthClear        = 1.0f;
         GX2CalcSurfaceSizeAndAlignment(&m_depthBuffer.surface);
 
-        const auto depthFlags = static_cast<GX2RResourceFlags>(
-            GX2R_RESOURCE_BIND_DEPTH_BUFFER |
-            GX2R_RESOURCE_USAGE_GPU_WRITE | GX2R_RESOURCE_USAGE_GPU_READ);
+        const auto depthFlags = m_sampleableDepth
+            ? static_cast<GX2RResourceFlags>(
+                GX2R_RESOURCE_BIND_DEPTH_BUFFER | GX2R_RESOURCE_BIND_TEXTURE |
+                GX2R_RESOURCE_USAGE_GPU_WRITE | GX2R_RESOURCE_USAGE_GPU_READ)
+            : static_cast<GX2RResourceFlags>(
+                GX2R_RESOURCE_BIND_DEPTH_BUFFER |
+                GX2R_RESOURCE_USAGE_GPU_WRITE | GX2R_RESOURCE_USAGE_GPU_READ);
         if (!GX2RCreateSurface(&m_depthBuffer.surface, depthFlags)) {
             Shutdown();
             return false;
@@ -95,6 +103,18 @@ bool RenderTargetGX2::Initialize(uint32_t width,
         GX2InitDepthBufferRegs(&m_depthBuffer);
         GX2InitDepthBufferHiZEnable(&m_depthBuffer, FALSE);
         m_depthCreated = true;
+
+        if (m_sampleableDepth) {
+            std::memset(&m_depthTexture, 0, sizeof(m_depthTexture));
+            m_depthTexture.surface        = m_depthBuffer.surface;
+            m_depthTexture.surface.format = GX2_SURFACE_FORMAT_FLOAT_R32;
+            m_depthTexture.viewFirstMip   = 0u;
+            m_depthTexture.viewNumMips    = 1u;
+            m_depthTexture.viewFirstSlice = 0u;
+            m_depthTexture.viewNumSlices  = 1u;
+            m_depthTexture.compMap        = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_X, GX2_SQ_SEL_X, GX2_SQ_SEL_1);
+            GX2InitTextureRegs(&m_depthTexture);
+        }
     }
 
     // 3. Vista GX2Texture aliased sobre el Color Buffer para lectura directa en TMU
@@ -141,6 +161,7 @@ void RenderTargetGX2::Shutdown() {
     if (m_depthCreated) {
         GX2RDestroySurfaceEx(&m_depthBuffer.surface, GX2R_RESOURCE_BIND_NONE);
         std::memset(&m_depthBuffer, 0, sizeof(m_depthBuffer));
+        std::memset(&m_depthTexture, 0, sizeof(m_depthTexture));
         m_depthCreated = false;
     }
     if (m_colorCreated) {
@@ -155,6 +176,7 @@ void RenderTargetGX2::Shutdown() {
     m_height = 0u;
     m_format = RenderTargetFormat::RGBA8_UNorm;
     m_withDepth = true;
+    m_sampleableDepth = false;
 }
 
 #if defined(__WIIU__) || defined(__wiiu__)
@@ -194,6 +216,12 @@ void RenderTargetGX2::FlushForSampling() {
                   m_colorBuffer.surface.image, m_colorBuffer.surface.imageSize);
     GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE,
                   m_colorTexture.surface.image, m_colorTexture.surface.imageSize);
+    if (m_withDepth && m_depthCreated && m_sampleableDepth && m_depthBuffer.surface.image) {
+        GX2Invalidate(GX2_INVALIDATE_MODE_DEPTH_BUFFER,
+                      m_depthBuffer.surface.image, m_depthBuffer.surface.imageSize);
+        GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE,
+                      m_depthTexture.surface.image, m_depthTexture.surface.imageSize);
+    }
 }
 
 void RenderTargetGX2::EndPass(GX2ContextState* restoreContext,

@@ -15,6 +15,19 @@ public:
     static void DrawLine(int x0, int y0, int x1, int y1, const ColorRGBA& color, float width = 1.5f);
     static void DrawPixelChar(char c, int x, int y, int scale, const ColorRGBA& color);
     static void DrawPixelString(std::string_view text, int x, int y, int scale, const ColorRGBA& color);
+    // [RTR4 Ola 3 - Cap. 15.5] Texto vectorial SDF con suavizado fwidth() y borde configurable
+    static void DrawTextSDF(std::string_view text,
+                            float x,
+                            float y,
+                            float scale,
+                            const ColorRGBA& color,
+                            const ColorRGBA& outlineColor = ColorRGBA{0, 0, 0, 0},
+                            float outlineWidth = 0.0f);
+    // Construye en inicialización el atlas SDF RGBA8 512x256 (16x8 celdas de 32x32) desde la fuente 5x7
+    static constexpr uint32_t SDF_ATLAS_WIDTH  = 512u;
+    static constexpr uint32_t SDF_ATLAS_HEIGHT = 256u;
+    static void BuildFontSDFAtlasRGBA(uint8_t* dstRgba, uint32_t pitchBytes) noexcept;
+    [[nodiscard]] static uint8_t EvaluateFontSDFByte(char c, uint32_t localX, uint32_t localY) noexcept;
     static void DrawShrinkingRing(int cx, int cy, float radius, const ColorRGBA& color);
     static void DrawBox(int x, int y, int w, int h, const ColorRGBA& fillColor, const ColorRGBA& borderColor);
 

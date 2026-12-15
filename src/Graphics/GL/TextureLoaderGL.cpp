@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -51,7 +53,8 @@ bool UploadRGBA8ToGL(GX2Texture& outTex,
                      uint32_t width,
                      uint32_t height,
                      bool generateMips,
-                     bool isCubeAtlas) noexcept {
+                     bool isCubeAtlas,
+                     bool clampToEdge = false) noexcept {
     if (!rgba || width == 0u || height == 0u) {
         return false;
     }
@@ -109,128 +112,13 @@ bool UploadRGBA8ToGL(GX2Texture& outTex,
 
     gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_MAG_FILTER_VAL,
                      static_cast<GL::GLint>(GL::GL_LINEAR_VAL));
-    const GL::GLint wrap = static_cast<GL::GLint>(isCubeAtlas ? GL::GL_CLAMP_TO_EDGE_VAL : GL::GL_REPEAT_VAL);
+    const GL::GLint wrap = static_cast<GL::GLint>((isCubeAtlas || clampToEdge) ? GL::GL_CLAMP_TO_EDGE_VAL : GL::GL_REPEAT_VAL);
     gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_WRAP_S_VAL, wrap);
     gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_WRAP_T_VAL, wrap);
     gl.BindTexture(GL::GL_TEXTURE_2D_VAL, 0u);
 
     outTex.glTextureId = texId;
     return true;
-}
-
-void DecodeBC1BC3ToRGBA8(const uint8_t* srcCursor,
-                         uint32_t width,
-                         uint32_t height,
-                         bool isBC3,
-                         uint8_t* dstRgba) noexcept {
-    const uint32_t bw = (width + 3u) >> 2u;
-    const uint32_t bh = (height + 3u) >> 2u;
-    const uint32_t strideBytes = width * 4u;
-    const uint8_t* blkPtr = srcCursor;
-
-    for (uint32_t by = 0u; by < bh; ++by) {
-        const uint32_t y0 = by * 4u;
-        for (uint32_t bx = 0u; bx < bw; ++bx) {
-            const uint32_t x0 = bx * 4u;
-
-            uint8_t aLut[8] = {255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u};
-            uint64_t alphaBits = 0u;
-            const uint8_t* colorBlk = blkPtr;
-
-            if (isBC3) {
-                const uint8_t a0 = blkPtr[0];
-                const uint8_t a1 = blkPtr[1];
-                aLut[0] = a0;
-                aLut[1] = a1;
-                if (a0 > a1) {
-                    aLut[2] = static_cast<uint8_t>((6u * a0 + 1u * a1 + 3u) / 7u);
-                    aLut[3] = static_cast<uint8_t>((5u * a0 + 2u * a1 + 3u) / 7u);
-                    aLut[4] = static_cast<uint8_t>((4u * a0 + 3u * a1 + 3u) / 7u);
-                    aLut[5] = static_cast<uint8_t>((3u * a0 + 4u * a1 + 3u) / 7u);
-                    aLut[6] = static_cast<uint8_t>((2u * a0 + 5u * a1 + 3u) / 7u);
-                    aLut[7] = static_cast<uint8_t>((1u * a0 + 6u * a1 + 3u) / 7u);
-                } else {
-                    aLut[2] = static_cast<uint8_t>((4u * a0 + 1u * a1 + 2u) / 5u);
-                    aLut[3] = static_cast<uint8_t>((3u * a0 + 2u * a1 + 2u) / 5u);
-                    aLut[4] = static_cast<uint8_t>((2u * a0 + 3u * a1 + 2u) / 5u);
-                    aLut[5] = static_cast<uint8_t>((1u * a0 + 4u * a1 + 2u) / 5u);
-                    aLut[6] = 0u;
-                    aLut[7] = 255u;
-                }
-                for (uint32_t ab = 0u; ab < 6u; ++ab) {
-                    alphaBits |= (static_cast<uint64_t>(blkPtr[2u + ab]) << (8u * ab));
-                }
-                colorBlk = blkPtr + 8u;
-            }
-
-            const uint16_t c0 = static_cast<uint16_t>(colorBlk[0]) |
-                                static_cast<uint16_t>(static_cast<uint16_t>(colorBlk[1]) << 8u);
-            const uint16_t c1 = static_cast<uint16_t>(colorBlk[2]) |
-                                static_cast<uint16_t>(static_cast<uint16_t>(colorBlk[3]) << 8u);
-
-            const uint32_t r0 = (((c0 >> 11u) & 0x1Fu) * 527u + 23u) >> 6u;
-            const uint32_t g0 = (((c0 >>  5u) & 0x3Fu) * 259u + 33u) >> 6u;
-            const uint32_t b0 = (( c0         & 0x1Fu) * 527u + 23u) >> 6u;
-
-            const uint32_t r1 = (((c1 >> 11u) & 0x1Fu) * 527u + 23u) >> 6u;
-            const uint32_t g1 = (((c1 >>  5u) & 0x3Fu) * 259u + 33u) >> 6u;
-            const uint32_t b1 = (( c1         & 0x1Fu) * 527u + 23u) >> 6u;
-
-            uint8_t pal[4][4]{};
-            pal[0][0] = static_cast<uint8_t>(r0); pal[0][1] = static_cast<uint8_t>(g0);
-            pal[0][2] = static_cast<uint8_t>(b0); pal[0][3] = 255u;
-
-            pal[1][0] = static_cast<uint8_t>(r1); pal[1][1] = static_cast<uint8_t>(g1);
-            pal[1][2] = static_cast<uint8_t>(b1); pal[1][3] = 255u;
-
-            if (c0 > c1 || isBC3) {
-                pal[2][0] = static_cast<uint8_t>((2u * r0 + r1 + 1u) / 3u);
-                pal[2][1] = static_cast<uint8_t>((2u * g0 + g1 + 1u) / 3u);
-                pal[2][2] = static_cast<uint8_t>((2u * b0 + b1 + 1u) / 3u);
-                pal[2][3] = 255u;
-
-                pal[3][0] = static_cast<uint8_t>((r0 + 2u * r1 + 1u) / 3u);
-                pal[3][1] = static_cast<uint8_t>((g0 + 2u * g1 + 1u) / 3u);
-                pal[3][2] = static_cast<uint8_t>((b0 + 2u * b1 + 1u) / 3u);
-                pal[3][3] = 255u;
-            } else {
-                pal[2][0] = static_cast<uint8_t>((r0 + r1) >> 1u);
-                pal[2][1] = static_cast<uint8_t>((g0 + g1) >> 1u);
-                pal[2][2] = static_cast<uint8_t>((b0 + b1) >> 1u);
-                pal[2][3] = 255u;
-
-                pal[3][0] = 0u; pal[3][1] = 0u; pal[3][2] = 0u; pal[3][3] = 0u;
-            }
-
-            const uint32_t cBits = static_cast<uint32_t>(colorBlk[4]) |
-                                  (static_cast<uint32_t>(colorBlk[5]) << 8u) |
-                                  (static_cast<uint32_t>(colorBlk[6]) << 16u) |
-                                  (static_cast<uint32_t>(colorBlk[7]) << 24u);
-
-            for (uint32_t dy = 0u; dy < 4u; ++dy) {
-                const uint32_t py = y0 + dy;
-                if (py >= height) break;
-                uint8_t* dstRow = dstRgba + static_cast<size_t>(py) * strideBytes;
-                for (uint32_t dx = 0u; dx < 4u; ++dx) {
-                    const uint32_t px = x0 + dx;
-                    if (px >= width) break;
-                    const uint32_t idx = dy * 4u + dx;
-                    const uint32_t cCode = (cBits >> (2u * idx)) & 0x3u;
-                    uint8_t* pOut = dstRow + static_cast<size_t>(px) * 4u;
-                    pOut[0] = pal[cCode][0];
-                    pOut[1] = pal[cCode][1];
-                    pOut[2] = pal[cCode][2];
-                    if (isBC3) {
-                        const uint32_t aCode = static_cast<uint32_t>((alphaBits >> (3u * idx)) & 0x7u);
-                        pOut[3] = aLut[aCode];
-                    } else {
-                        pOut[3] = pal[cCode][3];
-                    }
-                }
-            }
-            blkPtr += (isBC3 ? 16u : 8u);
-        }
-    }
 }
 
 inline void EvaluateProceduralSkyPixel(float dx,
@@ -311,31 +199,121 @@ bool LoadCookedTextureFromMemory(const uint8_t* data,
     const uint32_t width = ReadBE32(data + 4);
     const uint32_t height = ReadBE32(data + 8);
     const uint32_t rawMipAndFmt = ReadBE32(data + 12);
+    const uint32_t rawMips = rawMipAndFmt & 0xFFFFu;
+    const uint32_t mipCount = (rawMips >= 1u && rawMips <= 13u) ? rawMips : 1u;
     uint32_t fmtCode = (rawMipAndFmt >> 16) & 0xFFFFu;
     if (fmtCode == 0u) fmtCode = 1u;
 
-    if (magic != WTEX_MAGIC || width == 0u || height == 0u || width > 2048u || height > 2048u || fmtCode > 3u) {
+    if (magic != WTEX_MAGIC || width == 0u || height == 0u || width > 2048u || height > 2048u || fmtCode > 4u) {
         return false;
     }
 
     const bool isBC1 = (fmtCode == 2u);
     const bool isBC3 = (fmtCode == 3u);
-    const bool isBlockCompressed = isBC1 || isBC3;
-    const uint32_t blockBytes = isBC1 ? 8u : (isBC3 ? 16u : 4u);
-    const uint32_t bw = isBlockCompressed ? ((width + 3u) >> 2u) : width;
-    const uint32_t bh = isBlockCompressed ? ((height + 3u) >> 2u) : height;
-    const size_t level0Bytes = static_cast<size_t>(bw) * static_cast<size_t>(bh) * static_cast<size_t>(blockBytes);
-    if (size < (16ULL + level0Bytes)) {
+    const bool isBC5 = (fmtCode == 4u);
+    const bool isBlockCompressed = isBC1 || isBC3 || isBC5;
+    const uint32_t blockBytes = isBC1 ? 8u : ((isBC3 || isBC5) ? 16u : 4u);
+
+    auto calcLevelBytes = [&](uint32_t w, uint32_t h) noexcept -> size_t {
+        const uint32_t bw = isBlockCompressed ? ((w + 3u) >> 2u) : w;
+        const uint32_t bh = isBlockCompressed ? ((h + 3u) >> 2u) : h;
+        return static_cast<size_t>(bw) * static_cast<size_t>(bh) * static_cast<size_t>(blockBytes);
+    };
+
+    uint32_t mipW[13]{};
+    uint32_t mipH[13]{};
+    size_t mipOff[13]{};
+    size_t scanCursor = 16ULL;
+    uint32_t loadedMips = 0u;
+    uint32_t mw = width;
+    uint32_t mh = height;
+    for (uint32_t m = 0u; m < mipCount && m < 13u; ++m) {
+        const size_t lvlBytes = calcLevelBytes(mw, mh);
+        if (scanCursor + lvlBytes > size) {
+            break;
+        }
+        mipW[m] = mw;
+        mipH[m] = mh;
+        mipOff[m] = scanCursor;
+        scanCursor += lvlBytes;
+        ++loadedMips;
+        if (mw == 1u && mh == 1u) {
+            break;
+        }
+        mw = (mw > 1u) ? (mw >> 1u) : 1u;
+        mh = (mh > 1u) ? (mh >> 1u) : 1u;
+    }
+    if (loadedMips == 0u) {
         return false;
     }
 
-    if (!isBlockCompressed) {
-        return UploadRGBA8ToGL(outTex, data + 16ULL, width, height, true, false);
+    if (loadedMips == 1u) {
+        if (!isBlockCompressed) {
+            return UploadRGBA8ToGL(outTex, data + mipOff[0], width, height, true, false);
+        }
+        std::unique_ptr<uint8_t[]> decoded(new (std::nothrow) uint8_t[static_cast<size_t>(width) * height * 4u]());
+        if (!decoded) return false;
+        DecodeWtexLevelToRGBA8(data + mipOff[0], width, height, fmtCode, decoded.get(), width * 4u);
+        return UploadRGBA8ToGL(outTex, decoded.get(), width, height, true, false);
     }
 
-    std::vector<uint8_t> decoded(static_cast<size_t>(width) * static_cast<size_t>(height) * 4u, 255u);
-    DecodeBC1BC3ToRGBA8(data + 16ULL, width, height, isBC3, decoded.data());
-    return UploadRGBA8ToGL(outTex, decoded.data(), width, height, true, false);
+    DestroyTexture(outTex);
+    outTex.width = width;
+    outTex.height = height;
+    outTex.mipLevels = loadedMips;
+    outTex.isCubeAtlas = false;
+
+    if (!GL::IsLoaded()) {
+        return true;
+    }
+
+    const auto& gl = GL::GetFunctions();
+    if (!gl.GenTextures || !gl.BindTexture || !gl.TexImage2D || !gl.TexParameteri) {
+        return false;
+    }
+
+    GL::GLuint texId = 0u;
+    gl.GenTextures(1, &texId);
+    if (texId == 0u) {
+        return false;
+    }
+
+    if (gl.ActiveTexture) gl.ActiveTexture(GL::GL_TEXTURE0_VAL);
+    gl.BindTexture(GL::GL_TEXTURE_2D_VAL, texId);
+    if (gl.PixelStorei) gl.PixelStorei(GL::GL_UNPACK_ALIGNMENT_VAL, 1);
+
+    std::unique_ptr<uint8_t[]> scratch(new (std::nothrow) uint8_t[static_cast<size_t>(width) * height * 4u]());
+    if (!scratch) {
+        if (gl.DeleteTextures) gl.DeleteTextures(1, &texId);
+        return false;
+    }
+
+    for (uint32_t m = 0u; m < loadedMips; ++m) {
+        const uint8_t* levelPixels = data + mipOff[m];
+        if (isBlockCompressed) {
+            DecodeWtexLevelToRGBA8(levelPixels, mipW[m], mipH[m], fmtCode, scratch.get(), mipW[m] * 4u);
+            levelPixels = scratch.get();
+        }
+        gl.TexImage2D(GL::GL_TEXTURE_2D_VAL,
+                      static_cast<GL::GLint>(m),
+                      static_cast<GL::GLint>(GL::GL_RGBA8_VAL),
+                      static_cast<GL::GLsizei>(mipW[m]),
+                      static_cast<GL::GLsizei>(mipH[m]),
+                      0,
+                      GL::GL_RGBA_VAL,
+                      GL::GL_UNSIGNED_BYTE_VAL,
+                      levelPixels);
+    }
+
+    gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_MAX_LEVEL_VAL, static_cast<GL::GLint>(loadedMips - 1u));
+    gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_MIN_FILTER_VAL, static_cast<GL::GLint>(GL::GL_LINEAR_MIPMAP_LINEAR_VAL));
+    gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_MAG_FILTER_VAL, static_cast<GL::GLint>(GL::GL_LINEAR_VAL));
+    gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_WRAP_S_VAL, static_cast<GL::GLint>(GL::GL_REPEAT_VAL));
+    gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_WRAP_T_VAL, static_cast<GL::GLint>(GL::GL_REPEAT_VAL));
+    gl.BindTexture(GL::GL_TEXTURE_2D_VAL, 0u);
+
+    outTex.glTextureId = texId;
+    return true;
 }
 
 bool LoadCookedTextureFromFile(std::string_view filepath,
@@ -673,6 +651,60 @@ bool CreateProceduralAlphaCutoutTexture(GX2Texture& outTex,
     }
 
     return UploadRGBA8ToGL(outTex, pixels.data(), size, size, false, false);
+}
+
+bool CreateProceduralColorLUT(GX2Texture& outTex,
+                              ColorLUTPreset preset,
+                              const char* debugLabel) noexcept {
+    (void)debugLabel;
+    constexpr uint32_t kWidth = 256u;
+    constexpr uint32_t kHeight = 16u;
+    uint8_t pixels[kWidth * kHeight * 4u]{};
+
+    for (uint32_t gIdx = 0u; gIdx < 16u; ++gIdx) {
+        uint8_t* rowPtr = pixels + static_cast<size_t>(gIdx) * kWidth * 4u;
+        for (uint32_t bIdx = 0u; bIdx < 16u; ++bIdx) {
+            for (uint32_t rIdx = 0u; rIdx < 16u; ++rIdx) {
+                const uint32_t x = bIdx * 16u + rIdx;
+                EvaluateColorLUTPixel(rIdx, gIdx, bIdx, preset, rowPtr + static_cast<size_t>(x) * 4u);
+            }
+        }
+    }
+
+    return UploadRGBA8ToGL(outTex, pixels, kWidth, kHeight, false, false, true);
+}
+
+bool CreateProceduralBRDFLUT(GX2Texture& outTex,
+                             uint32_t size,
+                             uint32_t sampleCount,
+                             const char* debugLabel) noexcept {
+    (void)debugLabel;
+    if (size < 32u || size > 256u || (size & (size - 1u)) != 0u) {
+        return false;
+    }
+
+    std::unique_ptr<uint8_t[]> pixels(new (std::nothrow) uint8_t[static_cast<size_t>(size) * size * 4u]());
+    if (!pixels) {
+        return false;
+    }
+    const float invSize = 1.0f / static_cast<float>(size);
+
+    for (uint32_t y = 0u; y < size; ++y) {
+        const float roughness = (static_cast<float>(y) + 0.5f) * invSize;
+        uint8_t* rowPtr = pixels.get() + static_cast<size_t>(y) * size * 4u;
+        for (uint32_t x = 0u; x < size; ++x) {
+            const float nDotV = (static_cast<float>(x) + 0.5f) * invSize;
+            float scale = 0.0f;
+            float bias = 0.0f;
+            EvaluateBRDFLUTTexel(nDotV, roughness, sampleCount, scale, bias);
+            rowPtr[x * 4u + 0u] = FloatToU8(scale);
+            rowPtr[x * 4u + 1u] = FloatToU8(bias);
+            rowPtr[x * 4u + 2u] = 0u;
+            rowPtr[x * 4u + 3u] = 255u;
+        }
+    }
+
+    return UploadRGBA8ToGL(outTex, pixels.get(), size, size, false, false, true);
 }
 
 void DestroyTexture(GX2Texture& tex) noexcept {

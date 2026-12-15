@@ -33,9 +33,13 @@ struct CompactMaterialPBR {
     float materialParams[4]{0.0f, 1.0f, 2.0f, 0.38f};
     float pbrParams[4]{0.5f, 0.0f, 1.0f, 0.0f};
     float emissive[4]{0.0f, 0.0f, 0.0f, 0.0f};
+    float advancedPbrParams[4]{0.0f, 0.12f, 0.0f, 0.0f};
+    float pomSssParams[4]{0.04f, 6.0f, 0.95f, 0.28f};
     RHITexturePtr diffuseTexture{nullptr};
     RHITexturePtr envCubeMap{nullptr};
+    RHITexturePtr lightmapTexture{nullptr};
     uint16_t shaderId{0u};
+    MaterialDomain domain{MaterialDomain::StandardPBR};
     BlendMode blendMode{BlendMode::Opaque};
     bool depthTest{true};
     bool depthWrite{true};
@@ -46,9 +50,13 @@ struct CompactMaterialPBR {
         std::memcpy(materialParams, src.ubo.materialParams, sizeof(materialParams));
         std::memcpy(pbrParams, src.ubo.pbrParams, sizeof(pbrParams));
         std::memcpy(emissive, src.ubo.emissive, sizeof(emissive));
+        std::memcpy(advancedPbrParams, src.ubo.advancedPbrParams, sizeof(advancedPbrParams));
+        std::memcpy(pomSssParams, src.ubo.pomSssParams, sizeof(pomSssParams));
         diffuseTexture = src.diffuseTexture;
         envCubeMap = src.envCubeMap;
+        lightmapTexture = src.lightmapTexture;
         shaderId = src.shaderId;
+        domain = src.domain;
         blendMode = src.blendMode;
         depthTest = src.depthTest;
         depthWrite = src.depthWrite;
@@ -60,9 +68,13 @@ struct CompactMaterialPBR {
         std::memcpy(dst.ubo.materialParams, materialParams, sizeof(materialParams));
         std::memcpy(dst.ubo.pbrParams, pbrParams, sizeof(pbrParams));
         std::memcpy(dst.ubo.emissive, emissive, sizeof(emissive));
+        std::memcpy(dst.ubo.advancedPbrParams, advancedPbrParams, sizeof(advancedPbrParams));
+        std::memcpy(dst.ubo.pomSssParams, pomSssParams, sizeof(pomSssParams));
         dst.diffuseTexture = diffuseTexture;
         dst.envCubeMap = envCubeMap;
+        dst.lightmapTexture = lightmapTexture;
         dst.shaderId = shaderId;
+        dst.domain = domain;
         dst.blendMode = blendMode;
         dst.depthTest = depthTest;
         dst.depthWrite = depthWrite;
@@ -76,7 +88,7 @@ struct RenderCommandPBR {
     CompactMaterialPBR material{};
     uint32_t shadingMode{0u};
 };
-static_assert(sizeof(RenderCommandPBR) <= 192u, "RenderCommandPBR debe permanecer compacto (<= 192 B, sin alignas(256))");
+static_assert(sizeof(RenderCommandPBR) <= 208u, "RenderCommandPBR debe permanecer compacto (<= 208 B, sin alignas(256))");
 
 /**
  * @brief Entrada ligera de 16 bytes para ordenamiento L1D cache-friendly (256 x 16 B = 4 KB).
@@ -188,8 +200,10 @@ static_assert(sizeof(SortEntryPBR) == 16u, "SortEntryPBR debe medir 16 bytes");
     const uint64_t bucketBits = (static_cast<uint64_t>(bucket) & 0x3ull) << 62u;
     const uint64_t depthBits  = static_cast<uint64_t>(orderedDepth) << 46u;
     const uint64_t modeBits   = (static_cast<uint64_t>(shadingMode) & 0x3Full) << 40u;
-    const uint64_t stateTag   = (reinterpret_cast<uintptr_t>(material.diffuseTexture) ^
-                                 (reinterpret_cast<uintptr_t>(&mesh) >> 4u)) & 0xFFFFFFFFFFull;
+    const uint64_t domainBits = (static_cast<uint64_t>(material.domain) & 0x7ull) << 37u;
+    const uint64_t ptrTag     = (reinterpret_cast<uintptr_t>(material.diffuseTexture) ^
+                                 (reinterpret_cast<uintptr_t>(&mesh) >> 4u)) & 0x1FFFFFFFFFull;
+    const uint64_t stateTag   = domainBits | ptrTag;
 
     return bucketBits | depthBits | modeBits | stateTag;
 }
@@ -249,6 +263,10 @@ public:
                                                const RenderCommandPBR& b) noexcept {
         if (!a.mesh || a.mesh != b.mesh) return false;
         if (a.shadingMode != 0u || b.shadingMode != 0u) return false;
+        if (a.material.domain != MaterialDomain::StandardPBR ||
+            b.material.domain != MaterialDomain::StandardPBR) {
+            return false;
+        }
         if (a.material.shaderId != b.material.shaderId) return false;
         if (a.material.blendMode != BlendMode::Opaque || b.material.blendMode != BlendMode::Opaque) return false;
         if (a.material.diffuseTexture != b.material.diffuseTexture ||

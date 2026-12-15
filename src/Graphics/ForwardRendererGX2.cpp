@@ -1,6 +1,8 @@
 #include "Graphics/ForwardRendererGX2.hpp"
 #include "Core/Diagnostics/EngineProfiler.hpp"
 #include "Graphics/Mesh/MeshBinaryFormat.hpp"
+#include "Graphics/Mesh/MorphTargetMesh.hpp"
+#include "Graphics/DecalSystem.hpp"
 #include "Core/MemoryManager.hpp"
 #include "Core/AssetManager.hpp"
 #if defined(__WIIU__) || defined(__wiiu__)
@@ -13,10 +15,19 @@
 #include "Graphics/ShadowDepthShaderBinary.hpp"
 #include "Graphics/PBRMeshShaderBinary.hpp"
 #include "Graphics/PBRVariantsShaderBinary.hpp"
+#include "Graphics/PBRSpecializedShaderBinary.hpp"
+#include "Graphics/PBRLightmapShaderBinary.hpp"
 #include "Graphics/WaterGlassShaderBinary.hpp"
 #include "Graphics/HDRFogShaderBinary.hpp"
 #include "Graphics/NPRProcShaderBinary.hpp"
+#include "Graphics/SkydomeAtmoShaderBinary.hpp"
+#include "Graphics/SoftParticleShaderBinary.hpp"
+#include "Graphics/MorphPBRShaderBinary.hpp"
+#include "Graphics/DecalShaderBinary.hpp"
+#include "Graphics/PBRClusteredShaderBinary.hpp"
+#include "Graphics/ClusteredLightCuller.hpp"
 #include "Graphics/ShadowMapRendererGX2.hpp"
+#include "Graphics/Texture/TextureLoaderGX2.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -87,7 +98,19 @@ bool ForwardRendererGX2::Initialize() {
     (void)InitWaterGlassShader();
     (void)InitHDRFogShader();
     (void)InitNPRProcShader();
+    (void)InitPBRSpecializedShaders();
     (void)InitPBRInstancedShader();
+    (void)InitAtmosphericAndParticleShaders();
+    (void)InitMorphTargetShader();
+    (void)InitDecalShader();
+    (void)InitClusteredPBRShader();
+
+    GX2InitSampler(&m_depthPointSampler, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_POINT);
+    GX2InitSamplerXYFilter(&m_depthPointSampler, GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_ANISO_RATIO_NONE);
+    GX2InitSamplerZMFilter(&m_depthPointSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_NONE);
+    GX2InitSamplerFilterAdjust(&m_depthPointSampler, FALSE, GX2_TEX_MIP_PERF_MODE_DISABLE, GX2_TEX_Z_PERF_MODE_DISABLED);
+    GX2InitSamplerLOD(&m_depthPointSampler, 0.0f, 0.0f, 0.0f);
+    m_depthPointSamplerCreated = true;
 
     // Inicializar Samplers GX2 (todos los samplers single-mip fijan MIP_FILTER_NONE + MIP_PERF_DISABLE + LOD 0..0
     // para evitar bloqueos TA/TD en AMD Latte R700 cuando MIP_ADDRESS == NULL)
@@ -140,6 +163,16 @@ bool ForwardRendererGX2::Initialize() {
         m_defaultTexCreated = true;
     }
 
+    alignas(256) static uint8_t s_defaultWhiteTexData[4096]{};
+    m_defaultWhiteTex = m_defaultNeutralTex;
+    if (m_defaultWhiteTex.surface.imageSize <= sizeof(s_defaultWhiteTexData)) {
+        std::memset(s_defaultWhiteTexData, 0xFF, m_defaultWhiteTex.surface.imageSize);
+        m_defaultWhiteTex.surface.image = s_defaultWhiteTexData;
+        GX2InitTextureRegs(&m_defaultWhiteTex);
+        GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, s_defaultWhiteTexData, m_defaultWhiteTex.surface.imageSize);
+        m_defaultWhiteTexCreated = true;
+    }
+
     // CubeMap neutro fallback 1x1 (6 caras) en bufer estatico alineado a 256B (0 leaks)
     alignas(256) static uint8_t s_defaultNeutralCubeData[16384]{};
     std::memset(&m_defaultNeutralCubeMap, 0, sizeof(m_defaultNeutralCubeMap));
@@ -167,6 +200,7 @@ bool ForwardRendererGX2::Initialize() {
     }
 #endif
 
+    m_brdfLutCreated = Graphics::TextureLoaderGX2::CreateProceduralBRDFLUT(m_brdfLutTex, 64u, 64u, "Forward_BRDFLUT");
     m_initialized = true;
     return true;
 }
@@ -183,9 +217,15 @@ void ForwardRendererGX2::Shutdown() {
     const bool hasGpuResources =
         m_skyShaderLoaded || m_meshShaderLoaded || m_skelShaderLoaded ||
         m_instShaderLoaded || m_depthPreShaderLoaded || m_pbrShaderLoaded || anyPbrVariant ||
-        m_waterGlassShaderLoaded || m_hdrFogPipe.loaded || m_nprProcPipe.loaded || m_pbrInstShaderLoaded || m_instanceBufferCreated ||
+        m_waterGlassShaderLoaded || m_hdrFogPipe.loaded || m_nprProcPipe.loaded || m_pbrInstShaderLoaded ||
+        m_pbrPomPipe.loaded || m_pbrClearcoatPipe.loaded || m_pbrClothSssPipe.loaded || m_pbrLightmapPipe.loaded ||
+        m_atmoSkyPipe.loaded || m_softParticlePipe.loaded || m_morphPipe.loaded || m_decalPipe.loaded ||
+        m_clusteredPipe.loaded || m_clusteredTexCreated ||
+        m_instanceBufferCreated || m_brdfLutCreated ||
         m_skyVs || m_meshVs || m_skelVs || m_instVs || m_depthPreVs || m_pbrVs ||
-        m_waterGlassVs || m_hdrFogPipe.vs || m_nprProcPipe.vs || m_pbrInstVs;
+        m_waterGlassVs || m_hdrFogPipe.vs || m_nprProcPipe.vs || m_pbrInstVs ||
+        m_pbrPomPipe.vs || m_pbrClearcoatPipe.vs || m_pbrClothSssPipe.vs || m_pbrLightmapPipe.vs ||
+        m_atmoSkyPipe.vs || m_softParticlePipe.vs || m_morphPipe.vs || m_decalPipe.vs || m_clusteredPipe.vs;
     if (hasGpuResources && ProcUIIsRunning() && ProcUIInForeground() && !ProcUIInShutdown() &&
         Window::HasForeground() && !Window::IsExitingProcUI()) {
         GX2DrawDone();
@@ -241,6 +281,8 @@ void ForwardRendererGX2::Shutdown() {
         v.diffuseSlot = 0;
         v.skyboxSlot = -1;
         v.shadowSlot = -1;
+        v.brdfLutSlot = -1;
+        v.lightmapSlot = -1;
         v.loaded = false;
     }
 
@@ -261,15 +303,49 @@ void ForwardRendererGX2::Shutdown() {
     m_nprProcPipe.shadowSlot = -1;
     m_nprProcPipe.loaded = false;
 
+    for (PBRShaderPipeline* specPipe : {&m_pbrPomPipe, &m_pbrClearcoatPipe, &m_pbrClothSssPipe, &m_pbrLightmapPipe, &m_atmoSkyPipe, &m_softParticlePipe, &m_morphPipe, &m_decalPipe, &m_clusteredPipe}) {
+        freeShaderPtrs(specPipe->vs, specPipe->vsProgram, specPipe->ps, specPipe->psProgram, specPipe->fsProgram);
+        specPipe->diffuseSlot = 0;
+        specPipe->skyboxSlot = -1;
+        specPipe->shadowSlot = -1;
+        specPipe->brdfLutSlot = -1;
+        specPipe->lightmapSlot = -1;
+        specPipe->loaded = false;
+    }
+    for (uint32_t s = 0u; s < CLUSTER_TEX_SLOTS; ++s) {
+        if (m_clusterGridTexData[s]) {
+            MemoryManager::Instance().FreeAligned(m_clusterGridTexData[s]);
+            m_clusterGridTexData[s] = nullptr;
+        }
+        if (m_lightDataTexData[s]) {
+            MemoryManager::Instance().FreeAligned(m_lightDataTexData[s]);
+            m_lightDataTexData[s] = nullptr;
+        }
+    }
+    std::memset(m_clusterGridTex, 0, sizeof(m_clusterGridTex));
+    std::memset(m_lightDataTex, 0, sizeof(m_lightDataTex));
+    m_clusterTexSlot = 0u;
+    m_clusteredTexCreated = false;
+    m_uploadedClusterGen = 0u;
+    m_uploadedClusterPtr = nullptr;
+    m_activeClusteredCuller = nullptr;
+    m_depthPointSamplerCreated = false;
+    m_defaultWhiteTexCreated = false;
+
     void* dummyFs = nullptr;
     freeShaderPtrs(m_pbrInstVs, m_pbrInstVsProgram, m_pbrInstPs, m_pbrInstPsProgram, dummyFs);
     m_pbrInstDiffuseSlot = 0;
     m_pbrInstSkyboxSlot = -1;
+    m_pbrInstBrdfLutSlot = -1;
     m_pbrInstShaderLoaded = false;
 
     m_boundShaderKind = BoundShaderKind::None;
     m_boundPbrVariantIndex = 0xFFu;
 #endif
+    if (m_brdfLutCreated) {
+        Graphics::TextureLoaderGX2::DestroyTexture(m_brdfLutTex);
+        m_brdfLutCreated = false;
+    }
     m_renderQueue.Clear();
     m_initialized = false;
 }
@@ -299,6 +375,8 @@ void ForwardRendererGX2::BeginFrame(const Point3D& camPos, const Matrix4x4& view
     m_instancedDrawCalls = 0;
     m_instancedCount = 0;
     m_shadowMode = 0u;
+    m_csmEnabled = false;
+    m_activeClusteredCuller = nullptr;
     ClearActiveSHProbe();
 }
 
@@ -595,7 +673,8 @@ void ForwardRendererGX2::SubmitStaticMeshPBR(const StaticMesh& mesh,
     if (!m_initialized || !mesh.IsLoaded()) {
         return;
     }
-    if (m_frustumCullingEnabled && !IsMeshVisibleInFrustum(mesh, modelMatrix, m_activeFrustum)) {
+    if (m_frustumCullingEnabled && shadingMode != 6u &&
+        !IsMeshVisibleInFrustum(mesh, modelMatrix, m_activeFrustum)) {
         ++m_frustumCulledCount;
         return;
     }
@@ -655,7 +734,8 @@ void ForwardRendererGX2::FlushRenderQueue() {
 #endif
     const bool canAutoBatch = m_autoBatchingEnabled && pbrInstReady && (m_shadowMode == 0u) &&
                               (activeLights.activePointLights == 0u) &&
-                              (activeLights.spotLightIntensity <= 0.01f);
+                              (activeLights.spotLightIntensity <= 0.01f) &&
+                              (activeLights.areaLightColorIntensity[3] <= 0.01f);
     constexpr uint32_t kAutoBatchMinRun = 4u;
     constexpr uint32_t kAutoBatchMaxRun = 64u;
     Matrix4x4 batchMatrices[kAutoBatchMaxRun];
@@ -1233,7 +1313,9 @@ bool LoadPBRVariantFromGSH(const uint8_t* raw,
                            void*& outFsProgram,
                            int32_t& outDiffuseSlot,
                            int32_t& outSkyboxSlot,
-                           int32_t* outShadowSlot) {
+                           int32_t* outShadowSlot,
+                           int32_t* outBrdfLutSlot = nullptr,
+                           int32_t* outLightmapSlot = nullptr) {
     if (!raw || rawSize == 0u) {
         return false;
     }
@@ -1269,10 +1351,10 @@ bool LoadPBRVariantFromGSH(const uint8_t* raw,
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, outVsProgram, vsProgSize);
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, outPsProgram, psProgSize);
 
-    GX2AttribStream attrs[4]{};
+    GX2AttribStream attrs[5]{};
     uint32_t numAttrs = 0u;
     if (outVs->attribVarCount > 0u && outVs->attribVars != nullptr) {
-        for (uint32_t i = 0u; i < outVs->attribVarCount && numAttrs < 4u; ++i) {
+        for (uint32_t i = 0u; i < outVs->attribVarCount && numAttrs < 5u; ++i) {
             const auto& var = outVs->attribVars[i];
             if (!var.name) continue;
             if (std::strcmp(var.name, "aPos") == 0) {
@@ -1294,6 +1376,11 @@ bool LoadPBRVariantFromGSH(const uint8_t* raw,
                 attrs[numAttrs] = {var.location, 0u, static_cast<uint32_t>(offsetof(MeshVertex, color)),
                                    GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32, GX2_ATTRIB_INDEX_PER_VERTEX, 0u,
                                    GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_W), GX2_ENDIAN_SWAP_DEFAULT};
+                ++numAttrs;
+            } else if (std::strcmp(var.name, "aTexCoord2") == 0) {
+                attrs[numAttrs] = {var.location, 1u, 0u,
+                                   GX2_ATTRIB_FORMAT_FLOAT_32_32, GX2_ATTRIB_INDEX_PER_VERTEX, 0u,
+                                   GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_0, GX2_SQ_SEL_1), GX2_ENDIAN_SWAP_DEFAULT};
                 ++numAttrs;
             }
         }
@@ -1320,6 +1407,12 @@ bool LoadPBRVariantFromGSH(const uint8_t* raw,
     if (outShadowSlot) {
         *outShadowSlot = -1;
     }
+    if (outBrdfLutSlot) {
+        *outBrdfLutSlot = -1;
+    }
+    if (outLightmapSlot) {
+        *outLightmapSlot = -1;
+    }
     if (outPs->samplerVarCount > 0u && outPs->samplerVars != nullptr) {
         for (uint32_t s = 0u; s < outPs->samplerVarCount; ++s) {
             const auto& svar = outPs->samplerVars[s];
@@ -1330,6 +1423,10 @@ bool LoadPBRVariantFromGSH(const uint8_t* raw,
                 outSkyboxSlot = static_cast<int32_t>(svar.location);
             } else if (outShadowSlot && std::strcmp(svar.name, "uShadowMap") == 0) {
                 *outShadowSlot = static_cast<int32_t>(svar.location);
+            } else if (outBrdfLutSlot && std::strcmp(svar.name, "uBrdfLUT") == 0) {
+                *outBrdfLutSlot = static_cast<int32_t>(svar.location);
+            } else if (outLightmapSlot && std::strcmp(svar.name, "uLightmap") == 0) {
+                *outLightmapSlot = static_cast<int32_t>(svar.location);
             }
         }
     }
@@ -1390,7 +1487,7 @@ bool ForwardRendererGX2::InitPBRVariants() {
         slot.loaded = LoadPBRVariantFromGSH(
             d.data, d.size, d.vsHdr, d.vsProg, d.psHdr, d.psProg, d.fsProg,
             slot.vs, slot.vsProgram, slot.ps, slot.psProgram, slot.fs, slot.fsProgram,
-            slot.diffuseSlot, slot.skyboxSlot, d.hasShadow ? &slot.shadowSlot : nullptr);
+            slot.diffuseSlot, slot.skyboxSlot, d.hasShadow ? &slot.shadowSlot : nullptr, &slot.brdfLutSlot);
         if (!slot.loaded) {
             allOk = false;
         }
@@ -1443,6 +1540,45 @@ bool ForwardRendererGX2::InitNPRProcShader() {
 #endif
 }
 
+bool ForwardRendererGX2::InitPBRSpecializedShaders() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    struct SpecDesc {
+        PBRShaderPipeline* pipe;
+        const uint8_t* data;
+        uint32_t size;
+        const char* vsHdr;
+        const char* vsProg;
+        const char* psHdr;
+        const char* psProg;
+        const char* fsProg;
+    };
+    const SpecDesc descs[4] = {
+        {&m_pbrPomPipe, PBR_DIR_POM_GX2_GSH_DATA, static_cast<uint32_t>(PBR_DIR_POM_GX2_GSH_SIZE),
+         "PBRPom_VS_Hdr", "PBRPom_VS_Prog", "PBRPom_PS_Hdr", "PBRPom_PS_Prog", "PBRPom_FS_Prog"},
+        {&m_pbrClearcoatPipe, PBR_CLEARCOAT_GX2_GSH_DATA, static_cast<uint32_t>(PBR_CLEARCOAT_GX2_GSH_SIZE),
+         "PBRCC_VS_Hdr", "PBRCC_VS_Prog", "PBRCC_PS_Hdr", "PBRCC_PS_Prog", "PBRCC_FS_Prog"},
+        {&m_pbrClothSssPipe, PBR_CLOTH_SSS_GX2_GSH_DATA, static_cast<uint32_t>(PBR_CLOTH_SSS_GX2_GSH_SIZE),
+         "PBRClS_VS_Hdr", "PBRClS_VS_Prog", "PBRClS_PS_Hdr", "PBRClS_PS_Prog", "PBRClS_FS_Prog"},
+        {&m_pbrLightmapPipe, PBR_LIGHTMAP_GX2_GSH_DATA, static_cast<uint32_t>(PBR_LIGHTMAP_GX2_GSH_SIZE),
+         "PBRLm_VS_Hdr", "PBRLm_VS_Prog", "PBRLm_PS_Hdr", "PBRLm_PS_Prog", "PBRLm_FS_Prog"}
+    };
+    bool allOk = true;
+    for (const auto& d : descs) {
+        if (d.pipe->loaded) continue;
+        d.pipe->loaded = LoadPBRVariantFromGSH(
+            d.data, d.size, d.vsHdr, d.vsProg, d.psHdr, d.psProg, d.fsProg,
+            d.pipe->vs, d.pipe->vsProgram, d.pipe->ps, d.pipe->psProgram, d.pipe->fs, d.pipe->fsProgram,
+            d.pipe->diffuseSlot, d.pipe->skyboxSlot, nullptr, &d.pipe->brdfLutSlot, &d.pipe->lightmapSlot);
+        if (!d.pipe->loaded) {
+            allOk = false;
+        }
+    }
+    return allOk;
+#else
+    return true;
+#endif
+}
+
 bool ForwardRendererGX2::InitPBRInstancedShader() {
 #if defined(__WIIU__) || defined(__wiiu__)
     if (m_pbrInstShaderLoaded) return true;
@@ -1480,12 +1616,14 @@ bool ForwardRendererGX2::InitPBRInstancedShader() {
 
     m_pbrInstDiffuseSlot = 0;
     m_pbrInstSkyboxSlot = -1;
+    m_pbrInstBrdfLutSlot = -1;
     if (m_pbrInstPs->samplerVars) {
         for (uint32_t i = 0u; i < m_pbrInstPs->samplerVarCount; ++i) {
             const char* sname = m_pbrInstPs->samplerVars[i].name;
             if (!sname) continue;
             if (std::strcmp(sname, "uTexture") == 0) m_pbrInstDiffuseSlot = static_cast<int32_t>(m_pbrInstPs->samplerVars[i].location);
             else if (std::strcmp(sname, "uSkybox") == 0) m_pbrInstSkyboxSlot = static_cast<int32_t>(m_pbrInstPs->samplerVars[i].location);
+            else if (std::strcmp(sname, "uBrdfLUT") == 0) m_pbrInstBrdfLutSlot = static_cast<int32_t>(m_pbrInstPs->samplerVars[i].location);
         }
     }
 
@@ -1502,9 +1640,33 @@ void ForwardRendererGX2::SetDirectionalShadowState(const Matrix4x4& lightVP,
                                                    float texelSize,
                                                    float minLitFactor) noexcept {
     m_shadowLightVP = lightVP;
+    m_shadowLightVP1 = lightVP;
     m_shadowMode = shadowMode;
+    m_csmEnabled = false;
     m_shadowDepthBias = depthBias;
     m_shadowTexelSize = (texelSize > 0.0f) ? texelSize : (1.0f / 1024.0f);
+    m_csmTexelSizeX = m_shadowTexelSize;
+    m_csmTexelSizeY = m_shadowTexelSize;
+    m_shadowMinLit = minLitFactor;
+}
+
+void ForwardRendererGX2::SetDirectionalCSMState(const Matrix4x4& lightVP0,
+                                                const Matrix4x4& lightVP1,
+                                                float splitDist,
+                                                uint32_t shadowMode,
+                                                float depthBias,
+                                                float texelSizeX,
+                                                float texelSizeY,
+                                                float minLitFactor) noexcept {
+    m_shadowLightVP = lightVP0;
+    m_shadowLightVP1 = lightVP1;
+    m_csmSplitDist = (splitDist > 0.1f) ? splitDist : 25.0f;
+    m_shadowMode = shadowMode;
+    m_csmEnabled = true;
+    m_shadowDepthBias = depthBias;
+    m_csmTexelSizeX = (texelSizeX > 0.0f) ? texelSizeX : (1.0f / 1024.0f);
+    m_csmTexelSizeY = (texelSizeY > 0.0f) ? texelSizeY : (1.0f / 512.0f);
+    m_shadowTexelSize = m_csmTexelSizeY;
     m_shadowMinLit = minLitFactor;
 }
 
@@ -1525,10 +1687,29 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
     const bool useHdrFog = (shadingMode == 7u) && m_hdrFogPipe.loaded;
     const bool useNprProc = (shadingMode == 8u) && m_nprProcPipe.loaded;
 
+    const MaterialDomain specDomain = SelectSpecializedPBRDomain(material.domain, shadingMode);
+    PBRShaderPipeline* activeSpecPipe = nullptr;
+    BoundShaderKind specKind = BoundShaderKind::None;
+    if (!useWaterGlass && !useHdrFog && !useNprProc) {
+        if (specDomain == MaterialDomain::ParallaxPOM && m_pbrPomPipe.loaded) {
+            activeSpecPipe = &m_pbrPomPipe;
+            specKind = BoundShaderKind::PBRPom;
+        } else if (specDomain == MaterialDomain::Clearcoat && m_pbrClearcoatPipe.loaded) {
+            activeSpecPipe = &m_pbrClearcoatPipe;
+            specKind = BoundShaderKind::PBRClearcoat;
+        } else if (specDomain == MaterialDomain::ClothSSS && m_pbrClothSssPipe.loaded) {
+            activeSpecPipe = &m_pbrClothSssPipe;
+            specKind = BoundShaderKind::PBRClothSSS;
+        } else if (specDomain == MaterialDomain::BakedLightmap && m_pbrLightmapPipe.loaded) {
+            activeSpecPipe = &m_pbrLightmapPipe;
+            specKind = BoundShaderKind::PBRLightmap;
+        }
+    }
+
     // [OPT-457 / Fase 6] Light-Culling por Bounding Sphere en CPU (Zero-Alloc) acotado por Tier activo
     uint32_t culledIdx[4]{};
     const uint32_t maxPts = std::min<uint32_t>(4u, m_tierMaxPointLights);
-    const uint32_t numPoints = useWaterGlass
+    const uint32_t numPoints = (useWaterGlass || activeSpecPipe != nullptr)
         ? 0u
         : CullPointLightsForMesh(mesh, modelMatrix, lights, culledIdx, maxPts);
     const bool hasExtraLights = (numPoints > 0u) || (lights.spotLightIntensity > 0.01f);
@@ -1536,11 +1717,16 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
                               (material.ubo.materialParams[1] > 0.5f) &&
                               (material.ubo.materialParams[2] > 0.01f);
 
-    const PBRVariantIndex chosenVariant = SelectPBRVariant(
+    PBRVariantIndex chosenVariant = SelectPBRVariant(
         MakeShaderVariantKey(hasExtraLights, hasNormalMap, shadowActive));
+    if (chosenVariant == PBRVariantIndex::DirBump &&
+        m_pbrVariants[static_cast<size_t>(PBRVariantIndex::MultiBump)].loaded) {
+        chosenVariant = PBRVariantIndex::MultiBump;
+    }
     const uint8_t variantIdxU8 = static_cast<uint8_t>(chosenVariant);
     const PBRShaderPipeline& variantPipe = m_pbrVariants[variantIdxU8];
-    const bool useVariant = !useWaterGlass && !useHdrFog && !useNprProc && (shadingMode <= 1u) && variantPipe.loaded;
+    const bool useVariant = !useWaterGlass && !useHdrFog && !useNprProc && (activeSpecPipe == nullptr) &&
+                            (shadingMode <= 1u) && variantPipe.loaded;
 
     if (useWaterGlass) {
         if (m_boundShaderKind != BoundShaderKind::WaterGlass) {
@@ -1566,6 +1752,14 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
             m_boundShaderKind = BoundShaderKind::NPRProc;
             m_boundPbrVariantIndex = 0xFFu;
         }
+    } else if (activeSpecPipe != nullptr) {
+        if (m_boundShaderKind != specKind) {
+            GX2SetFetchShader(&activeSpecPipe->fs);
+            GX2SetVertexShader(activeSpecPipe->vs);
+            GX2SetPixelShader(activeSpecPipe->ps);
+            m_boundShaderKind = specKind;
+            m_boundPbrVariantIndex = 0xFFu;
+        }
     } else if (useVariant) {
         if (m_boundShaderKind != BoundShaderKind::PBRVariant || m_boundPbrVariantIndex != variantIdxU8) {
             GX2SetFetchShader(const_cast<GX2FetchShader*>(&variantPipe.fs));
@@ -1585,92 +1779,135 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
     }
 
     const Matrix4x4 mvp = m_vpMatrix * modelMatrix;
-    alignas(256) float vsUniforms[48];
+    const bool isShadowVariant = useVariant &&
+        (chosenVariant == PBRVariantIndex::ShadowDir || chosenVariant == PBRVariantIndex::Shadow);
+    alignas(256) float vsUniforms[64];
     std::memcpy(&vsUniforms[0], mvp.m, 16 * sizeof(float));
     std::memcpy(&vsUniforms[16], modelMatrix.m, 16 * sizeof(float));
     std::memcpy(&vsUniforms[32], m_shadowLightVP.m, 16 * sizeof(float));
-    GX2SetVertexUniformReg(0, 48, vsUniforms);
-
-    alignas(256) float psData[104]{};
-    // [0] camPos + shadingMode
-    psData[0] = m_camPos.x; psData[1] = m_camPos.y; psData[2] = m_camPos.z; psData[3] = static_cast<float>(shadingMode);
-    // [1] dirLightDir + elapsedTime (para olas de agua y efectos temporales)
-    psData[4] = lights.dirLightDir[0]; psData[5] = lights.dirLightDir[1]; psData[6] = lights.dirLightDir[2]; psData[7] = m_shaderTime;
-    // [2] dirLightColor
-    psData[8] = lights.dirLightColor[0]; psData[9] = lights.dirLightColor[1]; psData[10] = lights.dirLightColor[2]; psData[11] = lights.dirLightColor[3];
-    // [3] albedoTint + customParam (alphaCutout flag en modos 0..1 / ior en vidrio / waveAmp en agua)
-    psData[12] = material.ubo.albedoTint[0];
-    psData[13] = material.ubo.albedoTint[1];
-    psData[14] = material.ubo.albedoTint[2];
-    psData[15] = (shadingMode <= 1u)
-        ? ((material.blendMode == BlendMode::AlphaCutout) ? 1.0f : 0.0f)
-        : material.ubo.pbrParams[3];
-    // [4] materialParams (refl, normalMapEnabled, bumpScale, ambient)
-    psData[16] = material.ubo.materialParams[0];
-    psData[17] = material.ubo.materialParams[1];
-    psData[18] = material.ubo.materialParams[2];
-    psData[19] = material.ubo.materialParams[3];
-    // [5] pbrParams (roughness, metallic, numPoints, spotIntensity)
-    psData[20] = material.ubo.pbrParams[0];
-    psData[21] = material.ubo.pbrParams[1];
-    psData[22] = static_cast<float>(numPoints);
-    psData[23] = lights.spotLightIntensity;
-
-    auto copySHProbe = [&](uint32_t dstFloatOffset) noexcept {
-        std::memcpy(&psData[dstFloatOffset], &m_activeShProbe, 28u * sizeof(float));
-    };
-
-    const bool isDirOnlyVariant = useVariant &&
-        (chosenVariant == PBRVariantIndex::DirOnly || chosenVariant == PBRVariantIndex::DirBump);
-    const bool isShadowDirVariant = useVariant && (chosenVariant == PBRVariantIndex::ShadowDir);
-    if (useWaterGlass) {
-        // Ruta rapida 24 floats: water_glass_gx2 (sin bloque SH)
-        GX2SetPixelUniformReg(0, 24, psData);
-    } else if (isDirOnlyVariant) {
-        // Ruta rapida 52 floats: variantes direccionales + 28 floats SH L2 (uPsData[6..12])
-        copySHProbe(24u);
-        GX2SetPixelUniformReg(0, 52, psData);
-    } else if (isShadowDirVariant) {
-        // [OPT-467 + OPT-482] Ruta rapida 56 floats: pbr_shadow_dir_gx2 (shadow + SH L2 en uPsData[7..13])
-        psData[24] = shadowActive ? static_cast<float>(m_shadowMode) : 0.0f;
-        psData[25] = m_shadowDepthBias;
-        psData[26] = m_shadowTexelSize;
-        psData[27] = m_shadowMinLit;
-        copySHProbe(28u);
-        GX2SetPixelUniformReg(0, 56, psData);
+    if (isShadowVariant) {
+        std::memcpy(&vsUniforms[48], m_shadowLightVP1.m, 16 * sizeof(float));
+        GX2SetVertexUniformReg(0, 64, vsUniforms);
     } else {
-        // [6..13] pointLights compactadas tras Light-Culling por Bounding Sphere
-        for (uint32_t i = 0u; i < numPoints; ++i) {
-            const uint32_t srcIdx = culledIdx[i];
-            std::memcpy(&psData[24u + i * 4u], lights.pointLightPosRadius[srcIdx], 4u * sizeof(float));
-            std::memcpy(&psData[40u + i * 4u], lights.pointLightColorIntensity[srcIdx], 4u * sizeof(float));
+        GX2SetVertexUniformReg(0, 48, vsUniforms);
+    }
+
+    if (activeSpecPipe != nullptr) {
+        alignas(256) float specPsData[40]{};
+        specPsData[0] = m_camPos.x; specPsData[1] = m_camPos.y; specPsData[2] = m_camPos.z;
+        specPsData[3] = (material.blendMode == BlendMode::AlphaCutout) ? 1.0f : 0.0f;
+        specPsData[4] = lights.dirLightDir[0]; specPsData[5] = lights.dirLightDir[1];
+        specPsData[6] = lights.dirLightDir[2]; specPsData[7] = m_shaderTime;
+        specPsData[8] = lights.dirLightColor[0]; specPsData[9] = lights.dirLightColor[1];
+        specPsData[10] = lights.dirLightColor[2]; specPsData[11] = material.ubo.materialParams[3];
+        specPsData[12] = material.ubo.albedoTint[0]; specPsData[13] = material.ubo.albedoTint[1];
+        specPsData[14] = material.ubo.albedoTint[2];
+        specPsData[15] = (material.envCubeMap != nullptr) ? material.ubo.materialParams[0] : 0.0f;
+        specPsData[16] = material.ubo.pbrParams[0];
+        specPsData[17] = material.ubo.pbrParams[1];
+        specPsData[18] = (material.diffuseTexture != nullptr && material.ubo.materialParams[1] > 0.5f)
+            ? material.ubo.materialParams[2] : 0.0f;
+        specPsData[19] = (material.ubo.pbrParams[2] > 0.001f) ? material.ubo.pbrParams[2] : 1.0f;
+        std::memcpy(&specPsData[20], material.ubo.advancedPbrParams, 4u * sizeof(float));
+        std::memcpy(&specPsData[24], material.ubo.pomSssParams, 4u * sizeof(float));
+        if (material.diffuseTexture == nullptr) {
+            specPsData[24] = 0.0f;
         }
-        // [14..16] spotLight
-        if (lights.spotLightIntensity > 0.01f) {
-            std::memcpy(&psData[56], lights.spotLightPosRange, 4u * sizeof(float));
-            std::memcpy(&psData[60], lights.spotLightDirInner, 4u * sizeof(float));
-            std::memcpy(&psData[64], lights.spotLightColorOuter, 4u * sizeof(float));
-        }
-        if (useNprProc) {
-            // [OPT-467] Ruta rapida 44 floats: npr_proc_gx2 (uPsData[11], sin Spot ni Shadow)
-            GX2SetPixelUniformReg(0, 44, psData);
-        } else if (useHdrFog) {
-            // Ruta rapida 56 floats: hdr_fog_gx2 (uPsData[14], sin Spot ni Shadow)
-            GX2SetPixelUniformReg(0, 56, psData);
-        } else if (useVariant && chosenVariant != PBRVariantIndex::Shadow) {
-            copySHProbe(68u);
-            GX2SetPixelUniformReg(0, 96, psData);
+        std::memcpy(&specPsData[28], lights.areaLightPosRadius, 4u * sizeof(float));
+        std::memcpy(&specPsData[32], lights.areaLightColorIntensity, 4u * sizeof(float));
+        std::memcpy(&specPsData[36], material.ubo.emissive, 4u * sizeof(float));
+        GX2SetPixelUniformReg(0, 40, specPsData);
+    } else {
+        alignas(256) float psData[104]{};
+        // [0] camPos + shadingMode
+        psData[0] = m_camPos.x; psData[1] = m_camPos.y; psData[2] = m_camPos.z; psData[3] = static_cast<float>(shadingMode);
+        // [1] dirLightDir + elapsedTime (para olas de agua y efectos temporales)
+        psData[4] = lights.dirLightDir[0]; psData[5] = lights.dirLightDir[1]; psData[6] = lights.dirLightDir[2]; psData[7] = m_shaderTime;
+        // [2] dirLightColor
+        psData[8] = lights.dirLightColor[0]; psData[9] = lights.dirLightColor[1]; psData[10] = lights.dirLightColor[2]; psData[11] = lights.dirLightColor[3];
+        // [3] albedoTint + customParam (alphaCutout flag en modos 0..1 / ior en vidrio / waveAmp en agua)
+        psData[12] = material.ubo.albedoTint[0];
+        psData[13] = material.ubo.albedoTint[1];
+        psData[14] = material.ubo.albedoTint[2];
+        psData[15] = (shadingMode <= 1u)
+            ? ((material.blendMode == BlendMode::AlphaCutout) ? 1.0f : 0.0f)
+            : material.ubo.pbrParams[3];
+        // [4] materialParams (refl, normalMapEnabled, bumpScale, ambient)
+        psData[16] = material.ubo.materialParams[0];
+        psData[17] = material.ubo.materialParams[1];
+        psData[18] = material.ubo.materialParams[2];
+        psData[19] = material.ubo.materialParams[3];
+        // [5] pbrParams (roughness, metallic, numPoints, spotIntensity)
+        psData[20] = material.ubo.pbrParams[0];
+        psData[21] = material.ubo.pbrParams[1];
+        psData[22] = static_cast<float>(numPoints);
+        psData[23] = lights.spotLightIntensity;
+
+        auto copySHProbe = [&](uint32_t dstFloatOffset) noexcept {
+            std::memcpy(&psData[dstFloatOffset], &m_activeShProbe, 28u * sizeof(float));
+        };
+
+        const bool isDirOnlyVariant = useVariant &&
+            (chosenVariant == PBRVariantIndex::DirOnly || chosenVariant == PBRVariantIndex::DirBump);
+        const bool isShadowDirVariant = useVariant && (chosenVariant == PBRVariantIndex::ShadowDir);
+        if (useWaterGlass) {
+            // Ruta rapida 24 floats: water_glass_gx2 (sin bloque SH)
+            GX2SetPixelUniformReg(0, 24, psData);
+        } else if (isDirOnlyVariant) {
+            // Ruta rapida 52 floats: variantes direccionales + 28 floats SH L2 (uPsData[6..12])
+            copySHProbe(24u);
+            GX2SetPixelUniformReg(0, 52, psData);
+        } else if (isShadowDirVariant) {
+            // [OPT-467 + OPT-482 + RTR4 Ola 2] Ruta rapida 60 floats: pbr_shadow_dir_gx2 (shadow + CSM + SH L2 en uPsData[8..14])
+            psData[24] = shadowActive ? static_cast<float>(m_shadowMode) : 0.0f;
+            psData[25] = m_shadowDepthBias;
+            psData[26] = m_shadowTexelSize;
+            psData[27] = m_shadowMinLit;
+            psData[28] = (shadowActive && m_csmEnabled) ? 1.0f : 0.0f;
+            psData[29] = m_csmSplitDist * m_csmSplitDist;
+            psData[30] = m_csmTexelSizeX;
+            psData[31] = m_csmTexelSizeY;
+            copySHProbe(32u);
+            GX2SetPixelUniformReg(0, 60, psData);
         } else {
-            // [17] shadowParams (shadowMode, depthBias, texelSize, minLitFactor)
-            psData[68] = shadowActive ? static_cast<float>(m_shadowMode) : 0.0f;
-            psData[69] = m_shadowDepthBias;
-            psData[70] = m_shadowTexelSize;
-            psData[71] = m_shadowMinLit;
-            if (useVariant) {
-                copySHProbe(72u);
-                GX2SetPixelUniformReg(0, 100, psData);
+            // [6..13] pointLights compactadas tras Light-Culling por Bounding Sphere
+            for (uint32_t i = 0u; i < numPoints; ++i) {
+                const uint32_t srcIdx = culledIdx[i];
+                std::memcpy(&psData[24u + i * 4u], lights.pointLightPosRadius[srcIdx], 4u * sizeof(float));
+                std::memcpy(&psData[40u + i * 4u], lights.pointLightColorIntensity[srcIdx], 4u * sizeof(float));
+            }
+            // [14..16] spotLight
+            if (lights.spotLightIntensity > 0.01f) {
+                std::memcpy(&psData[56], lights.spotLightPosRange, 4u * sizeof(float));
+                std::memcpy(&psData[60], lights.spotLightDirInner, 4u * sizeof(float));
+                std::memcpy(&psData[64], lights.spotLightColorOuter, 4u * sizeof(float));
+            }
+            if (useNprProc) {
+                // [OPT-467] Ruta rapida 44 floats: npr_proc_gx2 (uPsData[11], sin Spot ni Shadow)
+                GX2SetPixelUniformReg(0, 44, psData);
+            } else if (useHdrFog) {
+                // Ruta rapida 56 floats: hdr_fog_gx2 (uPsData[14], sin Spot ni Shadow)
+                GX2SetPixelUniformReg(0, 56, psData);
+            } else if (useVariant && chosenVariant != PBRVariantIndex::Shadow) {
+                copySHProbe(68u);
+                GX2SetPixelUniformReg(0, 96, psData);
             } else {
-                GX2SetPixelUniformReg(0, 72, psData);
+                // [17] shadowParams (shadowMode, depthBias, texelSize, minLitFactor)
+                psData[68] = shadowActive ? static_cast<float>(m_shadowMode) : 0.0f;
+                psData[69] = m_shadowDepthBias;
+                psData[70] = m_shadowTexelSize;
+                psData[71] = m_shadowMinLit;
+                if (useVariant) {
+                    // [18] csmParams (csmEnabled, splitDistSq, texelX, texelY) + [19..25] SH L2
+                    psData[72] = (shadowActive && m_csmEnabled) ? 1.0f : 0.0f;
+                    psData[73] = m_csmSplitDist * m_csmSplitDist;
+                    psData[74] = m_csmTexelSizeX;
+                    psData[75] = m_csmTexelSizeY;
+                    copySHProbe(76u);
+                    GX2SetPixelUniformReg(0, 104, psData);
+                } else {
+                    GX2SetPixelUniformReg(0, 72, psData);
+                }
             }
         }
     }
@@ -1678,15 +1915,19 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
     GX2Texture* diffuseTex = static_cast<GX2Texture*>(material.diffuseTexture);
     GX2Texture* envCube = static_cast<GX2Texture*>(material.envCubeMap);
     const GX2Texture* activeDiffuse = diffuseTex ? diffuseTex : (m_defaultTexCreated ? &m_defaultNeutralTex : nullptr);
-    const int32_t diffSlot = useWaterGlass ? m_waterGlassDiffuseSlot
+    const int32_t diffSlot = (activeSpecPipe != nullptr) ? activeSpecPipe->diffuseSlot
+                           : (useWaterGlass ? m_waterGlassDiffuseSlot
                            : (useHdrFog ? m_hdrFogPipe.diffuseSlot
                            : (useNprProc ? -1
-                           : (useVariant ? variantPipe.diffuseSlot : m_pbrDiffuseSlot)));
-    const int32_t skySlot  = useWaterGlass ? m_waterGlassSkyboxSlot
+                           : (useVariant ? variantPipe.diffuseSlot : m_pbrDiffuseSlot))));
+    const int32_t skySlot  = (activeSpecPipe != nullptr) ? activeSpecPipe->skyboxSlot
+                           : (useWaterGlass ? m_waterGlassSkyboxSlot
                            : ((useHdrFog || useNprProc) ? -1
-                           : (useVariant ? variantPipe.skyboxSlot : m_pbrSkyboxSlot));
+                           : (useVariant ? variantPipe.skyboxSlot : m_pbrSkyboxSlot)));
     const int32_t shdSlot  = useVariant ? variantPipe.shadowSlot
-                           : ((useWaterGlass || useHdrFog || useNprProc) ? -1 : m_pbrShadowSlot);
+                           : ((activeSpecPipe != nullptr || useWaterGlass || useHdrFog || useNprProc) ? -1 : m_pbrShadowSlot);
+    const int32_t brdfSlot = (activeSpecPipe != nullptr) ? activeSpecPipe->brdfLutSlot
+                           : (useVariant ? variantPipe.brdfLutSlot : -1);
     if (diffSlot >= 0 && activeDiffuse) {
         BindMeshTextureAndSampler(activeDiffuse, static_cast<uint32_t>(diffSlot));
     }
@@ -1708,12 +1949,35 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
             BindMeshTextureAndSampler(&m_defaultNeutralTex, slot);
         }
     }
+    if (brdfSlot >= 0 && m_cubeSamplerCreated) {
+        GX2Texture* activeBrdf = m_brdfLutCreated ? &m_brdfLutTex : (m_defaultTexCreated ? &m_defaultNeutralTex : nullptr);
+        if (activeBrdf) {
+            const uint32_t slot = static_cast<uint32_t>(brdfSlot);
+            GX2SetPixelTexture(activeBrdf, slot);
+            GX2SetPixelSampler(&m_cubeSampler, slot);
+        }
+    }
+    if (activeSpecPipe == &m_pbrLightmapPipe && m_pbrLightmapPipe.lightmapSlot >= 0) {
+        GX2Texture* lmTex = static_cast<GX2Texture*>(material.lightmapTexture);
+        GX2Texture* activeLm = lmTex ? lmTex : (m_defaultWhiteTexCreated ? &m_defaultWhiteTex : nullptr);
+        if (activeLm) {
+            BindMeshTextureAndSampler(activeLm, static_cast<uint32_t>(m_pbrLightmapPipe.lightmapSlot));
+        }
+    }
 
     RHIPipelineCache::Instance().BindState(
         RHIPipelineState(material.depthTest, material.depthWrite, RHI_COMPARE_LEQUAL, material.blendMode, false));
 
     const GX2IndexType idxType = (mesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
     GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(mesh.GetVBO()), 0, mesh.GetHeader().vertexStride, 0);
+    if (activeSpecPipe == &m_pbrLightmapPipe) {
+        if (mesh.HasLightmapUV2() && mesh.GetUV2VBO() != nullptr) {
+            GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(mesh.GetUV2VBO()), 1u, 2u * sizeof(float), 0u);
+        } else {
+            GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(mesh.GetVBO()), 1u, mesh.GetHeader().vertexStride,
+                                   static_cast<uint32_t>(offsetof(MeshVertex, texCoord)));
+        }
+    }
     GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(mesh.GetIBO()),
                     idxType, mesh.GetIndexCount(), 0, 0, 1);
     m_drawCallsCount += 1u;
@@ -1792,6 +2056,14 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
             if (activeCube) {
                 const uint32_t slot = static_cast<uint32_t>(m_pbrInstSkyboxSlot);
                 GX2SetPixelTexture(activeCube, slot);
+                GX2SetPixelSampler(&m_cubeSampler, slot);
+            }
+        }
+        if (m_pbrInstBrdfLutSlot >= 0 && m_cubeSamplerCreated) {
+            GX2Texture* activeBrdf = m_brdfLutCreated ? &m_brdfLutTex : (m_defaultTexCreated ? &m_defaultNeutralTex : nullptr);
+            if (activeBrdf) {
+                const uint32_t slot = static_cast<uint32_t>(m_pbrInstBrdfLutSlot);
+                GX2SetPixelTexture(activeBrdf, slot);
                 GX2SetPixelSampler(&m_cubeSampler, slot);
             }
         }
@@ -2120,6 +2392,841 @@ void ForwardRendererGX2::ApplyMeshSamplerState() {
     GX2InitSamplerZMFilter(&m_meshNoMipSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_NONE);
     GX2InitSamplerFilterAdjust(&m_meshNoMipSampler, FALSE, GX2_TEX_MIP_PERF_MODE_DISABLE, GX2_TEX_Z_PERF_MODE_DISABLED);
     GX2InitSamplerLOD(&m_meshNoMipSampler, 0.0f, 0.0f, 0.0f);
+#endif
+}
+
+bool ForwardRendererGX2::InitAtmosphericAndParticleShaders() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_atmoSkyPipe.loaded) {
+        m_atmoSkyPipe.loaded = LoadPBRVariantFromGSH(
+            SKYDOME_ATMO_GX2_GSH_DATA, static_cast<uint32_t>(SKYDOME_ATMO_GX2_GSH_SIZE),
+            "AtmoSky_VS_Hdr", "AtmoSky_VS_Prog", "AtmoSky_PS_Hdr", "AtmoSky_PS_Prog", "AtmoSky_FS_Prog",
+            m_atmoSkyPipe.vs, m_atmoSkyPipe.vsProgram, m_atmoSkyPipe.ps, m_atmoSkyPipe.psProgram,
+            m_atmoSkyPipe.fs, m_atmoSkyPipe.fsProgram,
+            m_atmoSkyPipe.diffuseSlot, m_atmoSkyPipe.skyboxSlot, nullptr, nullptr, nullptr);
+    }
+    if (!m_softParticlePipe.loaded) {
+        m_softParticlePipe.loaded = LoadPBRVariantFromGSH(
+            SOFT_PARTICLE_GX2_GSH_DATA, static_cast<uint32_t>(SOFT_PARTICLE_GX2_GSH_SIZE),
+            "SoftPart_VS_Hdr", "SoftPart_VS_Prog", "SoftPart_PS_Hdr", "SoftPart_PS_Prog", "SoftPart_FS_Prog",
+            m_softParticlePipe.vs, m_softParticlePipe.vsProgram, m_softParticlePipe.ps, m_softParticlePipe.psProgram,
+            m_softParticlePipe.fs, m_softParticlePipe.fsProgram,
+            m_softParticlePipe.diffuseSlot, m_softParticlePipe.skyboxSlot, nullptr, nullptr, nullptr);
+        if (m_softParticlePipe.loaded && m_softParticlePipe.ps && m_softParticlePipe.ps->samplerVars) {
+            for (uint32_t s = 0u; s < m_softParticlePipe.ps->samplerVarCount; ++s) {
+                const auto& svar = m_softParticlePipe.ps->samplerVars[s];
+                if (svar.name && std::strcmp(svar.name, "uSceneDepth") == 0) {
+                    m_softParticlePipe.shadowSlot = static_cast<int32_t>(svar.location);
+                    break;
+                }
+            }
+        }
+    }
+    return m_atmoSkyPipe.loaded && m_softParticlePipe.loaded;
+#else
+    return true;
+#endif
+}
+
+bool ForwardRendererGX2::IsAtmosphericSkyReady() const noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+    return m_initialized && m_atmoSkyPipe.loaded;
+#else
+    return m_initialized;
+#endif
+}
+
+bool ForwardRendererGX2::IsSoftParticleReady() const noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+    return m_initialized && m_softParticlePipe.loaded;
+#else
+    return m_initialized;
+#endif
+}
+
+void ForwardRendererGX2::RenderAtmosphericSky(StaticMesh& skydomeMesh, const AtmosphericSkyParams& params) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || !skydomeMesh.IsLoaded() || !m_atmoSkyPipe.loaded) return;
+    NELEO_PROFILE_SCOPE(ProfileZone::SkyboxWater);
+
+    if (m_boundShaderKind != BoundShaderKind::AtmoSky) {
+        GX2SetFetchShader(&m_atmoSkyPipe.fs);
+        GX2SetVertexShader(m_atmoSkyPipe.vs);
+        GX2SetPixelShader(m_atmoSkyPipe.ps);
+        m_boundShaderKind = BoundShaderKind::AtmoSky;
+        m_boundPbrVariantIndex = 0xFFu;
+    }
+
+    Matrix4x4 skyView = m_viewMatrix;
+    skyView.m[12] = 0.0f;
+    skyView.m[13] = 0.0f;
+    skyView.m[14] = 0.0f;
+    const Matrix4x4 skyVP = m_projMatrix * skyView;
+
+    alignas(256) float skyUniforms[16];
+    std::memcpy(skyUniforms, skyVP.m, sizeof(skyUniforms));
+    GX2SetVertexUniformReg(0u, 16u, skyUniforms);
+
+    const Point3D sunDir = params.sunDir.Normalized();
+    alignas(256) float atmoData[8] = {
+        sunDir.x, sunDir.y, sunDir.z, std::clamp(params.turbidity, 1.0f, 8.0f),
+        std::max(0.0f, params.rayleighStrength), std::max(0.0f, params.mieStrength),
+        std::max(0.0f, params.sunIntensity), std::max(0.1f, params.exposure)
+    };
+    GX2SetPixelUniformReg(0u, 8u, atmoData);
+
+    // Early-Z Reversed Draw Order: Z = W = 1.0, compare = LEQUAL, depthWrite = false
+    RHIPipelineCache::Instance().BindState(RHIPipelineState(true, false, RHI_COMPARE_LEQUAL, BlendMode::Opaque, false));
+
+    if (skydomeMesh.GetVBO() && skydomeMesh.GetIBO() && skydomeMesh.GetIndexCount() > 0u) {
+        const GX2IndexType idxType = (skydomeMesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+        GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(skydomeMesh.GetVBO()), 0u, skydomeMesh.GetHeader().vertexStride, 0u);
+        GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(skydomeMesh.GetIBO()),
+                        idxType, skydomeMesh.GetIndexCount(), 0u, 0u, 1u);
+        m_drawCallsCount += 1u;
+        m_trianglesCount += skydomeMesh.GetIndexCount() / 3u;
+    }
+#else
+    (void)skydomeMesh;
+    (void)params;
+#endif
+}
+
+GX2Texture* ForwardRendererGX2::PrepareSoftParticleDepth(GX2Texture* sceneDepthTex,
+                                                         uint32_t width,
+                                                         uint32_t height) {
+    (void)width;
+    (void)height;
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (sceneDepthTex && sceneDepthTex->surface.image && sceneDepthTex->surface.imageSize > 0u) {
+        GX2Invalidate(GX2_INVALIDATE_MODE_DEPTH_BUFFER,
+                      sceneDepthTex->surface.image, sceneDepthTex->surface.imageSize);
+        GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE,
+                      sceneDepthTex->surface.image, sceneDepthTex->surface.imageSize);
+    }
+#endif
+    return sceneDepthTex;
+}
+
+void ForwardRendererGX2::RenderSoftParticleQuad(const StaticMesh& quadMesh,
+                                                const Matrix4x4& modelMatrix,
+                                                const SoftParticleRenderParams& params,
+                                                GX2Texture* sceneDepthTex,
+                                                GX2Texture* spriteTex) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || !quadMesh.IsLoaded() || !m_softParticlePipe.loaded ||
+        !quadMesh.GetVBO() || !quadMesh.GetIBO() || quadMesh.GetIndexCount() == 0u) {
+        return;
+    }
+
+    if (m_boundShaderKind != BoundShaderKind::SoftParticle) {
+        GX2SetFetchShader(&m_softParticlePipe.fs);
+        GX2SetVertexShader(m_softParticlePipe.vs);
+        GX2SetPixelShader(m_softParticlePipe.ps);
+        m_boundShaderKind = BoundShaderKind::SoftParticle;
+        m_boundPbrVariantIndex = 0xFFu;
+    }
+
+    const Matrix4x4 mvp = m_vpMatrix * modelMatrix;
+    alignas(256) float vsUniforms[48]{};
+    std::memcpy(&vsUniforms[0], mvp.m, 16u * sizeof(float));
+    std::memcpy(&vsUniforms[16], modelMatrix.m, 16u * sizeof(float));
+    std::memcpy(&vsUniforms[32], m_shadowLightVP.m, 16u * sizeof(float));
+    GX2SetVertexUniformReg(0u, 48u, vsUniforms);
+
+    const float safeNear = std::max(0.05f, params.nearPlane);
+    const float safeFar  = std::max(safeNear + 1.0f, params.farPlane);
+    const float invW     = 1.0f / static_cast<float>(std::max(1u, params.viewportWidth));
+    const float invH     = 1.0f / static_cast<float>(std::max(1u, params.viewportHeight));
+    const bool softOn    = params.useSoftFade && (sceneDepthTex != nullptr);
+    const bool hasSprite = (spriteTex != nullptr);
+
+    alignas(256) float psData[12] = {
+        params.tint.x, params.tint.y, params.tint.z, std::clamp(params.alpha, 0.0f, 1.0f),
+        safeNear, safeFar, std::max(0.05f, params.softRange), invW,
+        invH, softOn ? 1.0f : 0.0f, params.isSmoke ? 1.0f : 0.0f, hasSprite ? 1.0f : 0.0f
+    };
+    GX2SetPixelUniformReg(0u, 12u, psData);
+
+    const GX2Texture* activeSprite = spriteTex ? spriteTex : (m_defaultWhiteTexCreated ? &m_defaultWhiteTex : nullptr);
+    if (activeSprite && m_softParticlePipe.diffuseSlot >= 0) {
+        BindMeshTextureAndSampler(activeSprite, static_cast<uint32_t>(m_softParticlePipe.diffuseSlot));
+    }
+    GX2Texture* activeDepth = sceneDepthTex ? sceneDepthTex : (m_defaultWhiteTexCreated ? &m_defaultWhiteTex : nullptr);
+    if (activeDepth && m_softParticlePipe.shadowSlot >= 0 && m_depthPointSamplerCreated) {
+        const uint32_t slot = static_cast<uint32_t>(m_softParticlePipe.shadowSlot);
+        GX2SetPixelTexture(activeDepth, slot);
+        GX2SetPixelSampler(&m_depthPointSampler, slot);
+    }
+
+    const BlendMode bmode = params.additiveBlend ? BlendMode::Additive : BlendMode::AlphaBlend;
+    RHIPipelineCache::Instance().BindState(RHIPipelineState(true, false, RHI_COMPARE_LEQUAL, bmode, false));
+
+    const GX2IndexType idxType = (quadMesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(quadMesh.GetVBO()), 0u, quadMesh.GetHeader().vertexStride, 0u);
+    GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(quadMesh.GetIBO()),
+                    idxType, quadMesh.GetIndexCount(), 0u, 0u, 1u);
+    m_drawCallsCount += 1u;
+    m_trianglesCount += quadMesh.GetIndexCount() / 3u;
+#else
+    (void)quadMesh;
+    (void)modelMatrix;
+    (void)params;
+    (void)sceneDepthTex;
+    (void)spriteTex;
+#endif
+}
+
+bool ForwardRendererGX2::InitMorphTargetShader() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (m_morphPipe.loaded) return true;
+    const uint8_t* raw = MORPH_PBR_GX2_GSH_DATA;
+    const uint32_t rawSize = static_cast<uint32_t>(MORPH_PBR_GX2_GSH_SIZE);
+    if (!raw || rawSize == 0u) return false;
+
+    const uint32_t vsHdrSize  = GFDGetVertexShaderHeaderSize(0, raw);
+    const uint32_t vsProgSize = GFDGetVertexShaderProgramSize(0, raw);
+    const uint32_t psHdrSize  = GFDGetPixelShaderHeaderSize(0, raw);
+    const uint32_t psProgSize = GFDGetPixelShaderProgramSize(0, raw);
+    if (vsHdrSize == 0u || vsProgSize == 0u || psHdrSize == 0u || psProgSize == 0u) return false;
+
+    auto cleanupPartial = [this]() {
+        if (m_morphPipe.vs)        { void* p = m_morphPipe.vs; MemoryManager::Instance().Free(p); m_morphPipe.vs = nullptr; }
+        if (m_morphPipe.vsProgram) { MemoryManager::Instance().FreeAligned(m_morphPipe.vsProgram); m_morphPipe.vsProgram = nullptr; }
+        if (m_morphPipe.ps)        { void* p = m_morphPipe.ps; MemoryManager::Instance().Free(p); m_morphPipe.ps = nullptr; }
+        if (m_morphPipe.psProgram) { MemoryManager::Instance().FreeAligned(m_morphPipe.psProgram); m_morphPipe.psProgram = nullptr; }
+        if (m_morphPipe.fsProgram) { MemoryManager::Instance().FreeAligned(m_morphPipe.fsProgram); m_morphPipe.fsProgram = nullptr; }
+    };
+
+    m_morphPipe.vs        = static_cast<GX2VertexShader*>(MemoryManager::Instance().Alloc(vsHdrSize, MemoryTag::ShaderProgram, "MorphPBR_VS_Hdr"));
+    m_morphPipe.vsProgram = MemoryManager::Instance().AllocAligned(256u, vsProgSize, MemoryTag::ShaderProgram, "MorphPBR_VS_Prog");
+    m_morphPipe.ps        = static_cast<GX2PixelShader*>(MemoryManager::Instance().Alloc(psHdrSize, MemoryTag::ShaderProgram, "MorphPBR_PS_Hdr"));
+    m_morphPipe.psProgram = MemoryManager::Instance().AllocAligned(256u, psProgSize, MemoryTag::ShaderProgram, "MorphPBR_PS_Prog");
+
+    if (!m_morphPipe.vs || !m_morphPipe.vsProgram || !m_morphPipe.ps || !m_morphPipe.psProgram ||
+        !GFDGetVertexShader(m_morphPipe.vs, m_morphPipe.vsProgram, 0, raw) ||
+        !GFDGetPixelShader(m_morphPipe.ps, m_morphPipe.psProgram, 0, raw)) {
+        cleanupPartial();
+        return false;
+    }
+
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_morphPipe.vsProgram, vsProgSize);
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_morphPipe.psProgram, psProgSize);
+
+    struct MorphAttribDesc {
+        const char* name;
+        uint32_t stream;
+        uint32_t offset;
+        GX2AttribFormat format;
+        uint32_t mask;
+    };
+    const uint32_t xyzMask  = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_1);
+    const uint32_t xyMask   = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_0, GX2_SQ_SEL_1);
+    const uint32_t xyzwMask = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_W);
+    const MorphAttribDesc attribMap[12] = {
+        {"aPos",        0u, static_cast<uint32_t>(offsetof(MeshVertex, pos)),             GX2_ATTRIB_FORMAT_FLOAT_32_32_32,    xyzMask},
+        {"aNormal",     0u, static_cast<uint32_t>(offsetof(MeshVertex, normal)),          GX2_ATTRIB_FORMAT_FLOAT_32_32_32,    xyzMask},
+        {"aTexCoord",   0u, static_cast<uint32_t>(offsetof(MeshVertex, texCoord)),        GX2_ATTRIB_FORMAT_FLOAT_32_32,       xyMask},
+        {"aColor",      0u, static_cast<uint32_t>(offsetof(MeshVertex, color)),           GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32, xyzwMask},
+        {"aMorphPos0",  1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaPos[0])),    GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask},
+        {"aMorphPos1",  1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaPos[1])),    GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask},
+        {"aMorphPos2",  1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaPos[2])),    GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask},
+        {"aMorphPos3",  1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaPos[3])),    GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask},
+        {"aMorphNorm0", 1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaNormal[0])), GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask},
+        {"aMorphNorm1", 1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaNormal[1])), GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask},
+        {"aMorphNorm2", 1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaNormal[2])), GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask},
+        {"aMorphNorm3", 1u, static_cast<uint32_t>(offsetof(MorphDeltaVertex, deltaNormal[3])), GX2_ATTRIB_FORMAT_FLOAT_32_32_32, xyzMask}
+    };
+
+    GX2AttribStream attrs[12]{};
+    uint32_t numAttrs = 0u;
+    if (m_morphPipe.vs->attribVarCount > 0u && m_morphPipe.vs->attribVars != nullptr) {
+        for (uint32_t i = 0u; i < m_morphPipe.vs->attribVarCount && numAttrs < 12u; ++i) {
+            const auto& var = m_morphPipe.vs->attribVars[i];
+            if (!var.name) continue;
+            for (const auto& entry : attribMap) {
+                if (std::strcmp(var.name, entry.name) == 0) {
+                    attrs[numAttrs] = {var.location, entry.stream, entry.offset, entry.format,
+                                       GX2_ATTRIB_INDEX_PER_VERTEX, 0u, entry.mask, GX2_ENDIAN_SWAP_DEFAULT};
+                    ++numAttrs;
+                    break;
+                }
+            }
+        }
+    }
+    if (numAttrs == 0u) {
+        cleanupPartial();
+        return false;
+    }
+
+    const uint32_t fsSize = GX2CalcFetchShaderSizeEx(numAttrs, GX2_FETCH_SHADER_TESSELLATION_NONE, GX2_TESSELLATION_MODE_DISCRETE);
+    m_morphPipe.fsProgram = MemoryManager::Instance().AllocAligned(256u, fsSize, MemoryTag::ShaderProgram, "MorphPBR_FS_Prog");
+    if (!m_morphPipe.fsProgram) {
+        cleanupPartial();
+        return false;
+    }
+
+    GX2InitFetchShaderEx(&m_morphPipe.fs, static_cast<uint8_t*>(m_morphPipe.fsProgram), numAttrs, attrs,
+                         GX2_FETCH_SHADER_TESSELLATION_NONE, GX2_TESSELLATION_MODE_DISCRETE);
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_morphPipe.fsProgram, fsSize);
+
+    m_morphPipe.diffuseSlot = -1;
+    if (m_morphPipe.ps->samplerVarCount > 0u && m_morphPipe.ps->samplerVars != nullptr) {
+        for (uint32_t s = 0u; s < m_morphPipe.ps->samplerVarCount; ++s) {
+            const auto& svar = m_morphPipe.ps->samplerVars[s];
+            if (svar.name && std::strcmp(svar.name, "uTexture") == 0) {
+                m_morphPipe.diffuseSlot = static_cast<int32_t>(svar.location);
+                break;
+            }
+        }
+    }
+
+    m_morphPipe.loaded = true;
+    return true;
+#else
+    return true;
+#endif
+}
+
+bool ForwardRendererGX2::IsMorphTargetReady() const noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+    return m_initialized && m_morphPipe.loaded;
+#else
+    return m_initialized;
+#endif
+}
+
+void ForwardRendererGX2::RenderMorphTargetMesh(const MorphTargetMesh& mesh,
+                                               const Matrix4x4& modelMatrix,
+                                               const MaterialPropertyBlock& material) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    const StaticMesh& base = mesh.GetBaseMesh();
+    if (!m_initialized || !mesh.IsLoaded() || !m_morphPipe.loaded ||
+        !base.GetVBO() || !base.GetIBO() || !mesh.GetDeltaVBO() || base.GetIndexCount() == 0u) {
+        return;
+    }
+    NELEO_PROFILE_SCOPE(ProfileZone::OpaquePBR);
+
+    if (m_boundShaderKind != BoundShaderKind::MorphPBR) {
+        GX2SetFetchShader(&m_morphPipe.fs);
+        GX2SetVertexShader(m_morphPipe.vs);
+        GX2SetPixelShader(m_morphPipe.ps);
+        m_boundShaderKind = BoundShaderKind::MorphPBR;
+        m_boundPbrVariantIndex = 0xFFu;
+    }
+
+    const Matrix4x4 mvp = m_vpMatrix * modelMatrix;
+    alignas(256) float vsUniforms[36]{};
+    std::memcpy(&vsUniforms[0], mvp.m, 16u * sizeof(float));
+    std::memcpy(&vsUniforms[16], modelMatrix.m, 16u * sizeof(float));
+    std::memcpy(&vsUniforms[32], mesh.GetWeights(), 4u * sizeof(float));
+    GX2SetVertexUniformReg(0u, 36u, vsUniforms);
+
+    const LightBlockUBO& lights = MaterialRegistry::Instance().GetActiveLightBlock();
+    const GX2Texture* tex = static_cast<const GX2Texture*>(material.diffuseTexture);
+    const bool hasTex = (tex != nullptr);
+    alignas(256) float psData[24] = {
+        m_camPos.x, m_camPos.y, m_camPos.z, std::clamp(material.ubo.pbrParams[0], 0.06f, 1.0f),
+        lights.dirLightDir[0], lights.dirLightDir[1], lights.dirLightDir[2], std::clamp(material.ubo.pbrParams[1], 0.0f, 1.0f),
+        lights.dirLightColor[0], lights.dirLightColor[1], lights.dirLightColor[2], lights.dirLightColor[3],
+        material.ubo.albedoTint[0], material.ubo.albedoTint[1], material.ubo.albedoTint[2], hasTex ? 1.0f : 0.0f,
+        std::max(material.ubo.materialParams[3], 0.25f), std::max(material.ubo.pbrParams[2], 1.0f), 0.0f, 0.0f,
+        material.ubo.emissive[0], material.ubo.emissive[1], material.ubo.emissive[2], 0.0f
+    };
+    GX2SetPixelUniformReg(0u, 24u, psData);
+
+    const GX2Texture* activeTex = hasTex ? tex : (m_defaultWhiteTexCreated ? &m_defaultWhiteTex : nullptr);
+    if (activeTex && m_morphPipe.diffuseSlot >= 0) {
+        BindMeshTextureAndSampler(activeTex, static_cast<uint32_t>(m_morphPipe.diffuseSlot));
+    }
+
+    RHIPipelineCache::Instance().BindState(RHIPipelineState(
+        material.depthTest, material.depthWrite, RHI_COMPARE_LEQUAL, material.blendMode, material.backfaceCull));
+
+    const GX2IndexType idxType = (base.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(base.GetVBO()), 0u, base.GetHeader().vertexStride, 0u);
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(mesh.GetDeltaVBO()), 1u, sizeof(MorphDeltaVertex), 0u);
+    GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(base.GetIBO()),
+                    idxType, base.GetIndexCount(), 0u, 0u, 1u);
+    m_drawCallsCount += 1u;
+    m_trianglesCount += base.GetIndexCount() / 3u;
+#else
+    (void)mesh;
+    (void)modelMatrix;
+    (void)material;
+#endif
+}
+
+bool ForwardRendererGX2::InitDecalShader() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (m_decalPipe.loaded) return true;
+    m_decalPipe.loaded = LoadPBRVariantFromGSH(
+        DECAL_GX2_GSH_DATA, static_cast<uint32_t>(DECAL_GX2_GSH_SIZE),
+        "Decal_VS_Hdr", "Decal_VS_Prog", "Decal_PS_Hdr", "Decal_PS_Prog", "Decal_FS_Prog",
+        m_decalPipe.vs, m_decalPipe.vsProgram, m_decalPipe.ps, m_decalPipe.psProgram,
+        m_decalPipe.fs, m_decalPipe.fsProgram,
+        m_decalPipe.diffuseSlot, m_decalPipe.skyboxSlot, nullptr, nullptr, nullptr);
+    if (m_decalPipe.loaded && m_decalPipe.ps && m_decalPipe.ps->samplerVars) {
+        for (uint32_t s = 0u; s < m_decalPipe.ps->samplerVarCount; ++s) {
+            const auto& svar = m_decalPipe.ps->samplerVars[s];
+            if (svar.name && std::strcmp(svar.name, "uSceneDepth") == 0) {
+                m_decalPipe.shadowSlot = static_cast<int32_t>(svar.location);
+                break;
+            }
+        }
+    }
+    return m_decalPipe.loaded;
+#else
+    return true;
+#endif
+}
+
+bool ForwardRendererGX2::IsDecalShaderReady() const noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+    return m_initialized && m_decalPipe.loaded;
+#else
+    return m_initialized;
+#endif
+}
+
+void ForwardRendererGX2::RenderProjectedDecal(const StaticMesh& unitCubeMesh,
+                                              const ProjectedDecal& decal,
+                                              GX2Texture* sceneDepthTex,
+                                              uint32_t viewportWidth,
+                                              uint32_t viewportHeight) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || !decal.active || !unitCubeMesh.IsLoaded() || !m_decalPipe.loaded ||
+        !unitCubeMesh.GetVBO() || !unitCubeMesh.GetIBO() || unitCubeMesh.GetIndexCount() == 0u ||
+        sceneDepthTex == nullptr) {
+        return;
+    }
+
+    Matrix4x4 invVP{};
+    if (!DecalSystem::InvertMatrix4x4(m_vpMatrix, invVP)) {
+        return;
+    }
+
+    if (m_boundShaderKind != BoundShaderKind::Decal) {
+        GX2SetFetchShader(&m_decalPipe.fs);
+        GX2SetVertexShader(m_decalPipe.vs);
+        GX2SetPixelShader(m_decalPipe.ps);
+        m_boundShaderKind = BoundShaderKind::Decal;
+        m_boundPbrVariantIndex = 0xFFu;
+    }
+
+    if (sceneDepthTex && m_decalPipe.shadowSlot >= 0 && m_depthPointSamplerCreated) {
+        const uint32_t slot = static_cast<uint32_t>(m_decalPipe.shadowSlot);
+        GX2SetPixelTexture(sceneDepthTex, slot);
+        GX2SetPixelSampler(&m_depthPointSampler, slot);
+    }
+
+    // Front-Face Culling + Depth Test GEQUAL: rasteriza solo caras traseras detras de escena
+    // (evita doble sombreado/blending por pixel tanto fuera como dentro del OBB).
+    RHIPipelineCache::Instance().BindState(
+        RHIPipelineState(true, false, RHI_COMPARE_GEQUAL, BlendMode::AlphaBlend, true, RHI_FRONT_FACE_CW));
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(unitCubeMesh.GetVBO()), 0u, unitCubeMesh.GetHeader().vertexStride, 0u);
+
+    float alpha = std::clamp(decal.tint[3], 0.0f, 1.0f);
+    if (decal.maxLifetime > 0.0f) {
+        const float rem = decal.maxLifetime - decal.lifetime;
+        if (rem <= 0.0f) return;
+        if (rem < decal.fadeOutDuration) {
+            alpha *= std::clamp(rem / std::max(decal.fadeOutDuration, 0.05f), 0.0f, 1.0f);
+        }
+    }
+
+    const Matrix4x4 mvp = m_vpMatrix * decal.modelMatrix;
+    alignas(256) float vsUniforms[16]{};
+    std::memcpy(vsUniforms, mvp.m, sizeof(vsUniforms));
+    GX2SetVertexUniformReg(0u, 16u, vsUniforms);
+
+    const Matrix4x4 invVPToLocal = decal.invModelMatrix * invVP;
+    const float invW = 1.0f / static_cast<float>(std::max(1u, viewportWidth));
+    const float invH = 1.0f / static_cast<float>(std::max(1u, viewportHeight));
+    const bool hasTex = (decal.texture != nullptr);
+
+    alignas(256) float psData[28]{};
+    std::memcpy(&psData[0], invVPToLocal.m, 16u * sizeof(float));
+    psData[16] = decal.tint[0];
+    psData[17] = decal.tint[1];
+    psData[18] = decal.tint[2];
+    psData[19] = alpha;
+    psData[20] = invW;
+    psData[21] = invH;
+    psData[22] = -2.0f; // ndcYScale en GX2 (origen top-left)
+    psData[23] = 1.0f;  // ndcYBias en GX2
+    psData[24] = hasTex ? 1.0f : 0.0f;
+    psData[25] = 0.15f;
+    psData[26] = 0.0f;
+    psData[27] = 0.0f;
+    GX2SetPixelUniformReg(0u, 28u, psData);
+
+    const GX2Texture* activeTex = hasTex ? decal.texture : (m_defaultWhiteTexCreated ? &m_defaultWhiteTex : nullptr);
+    if (activeTex && m_decalPipe.diffuseSlot >= 0) {
+        BindMeshTextureAndSampler(activeTex, static_cast<uint32_t>(m_decalPipe.diffuseSlot));
+    }
+
+    const GX2IndexType idxType = (unitCubeMesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+    GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(unitCubeMesh.GetIBO()),
+                    idxType, unitCubeMesh.GetIndexCount(), 0u, 0u, 1u);
+    m_drawCallsCount += 1u;
+    m_trianglesCount += unitCubeMesh.GetIndexCount() / 3u;
+#else
+    (void)unitCubeMesh;
+    (void)decal;
+    (void)sceneDepthTex;
+    (void)viewportWidth;
+    (void)viewportHeight;
+#endif
+}
+
+void ForwardRendererGX2::RenderDecalSystem(const StaticMesh& unitCubeMesh,
+                                           const DecalSystem& decals,
+                                           GX2Texture* sceneDepthTex,
+                                           uint32_t viewportWidth,
+                                           uint32_t viewportHeight) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || decals.GetActiveCount() == 0u || !unitCubeMesh.IsLoaded() ||
+        !m_decalPipe.loaded || !unitCubeMesh.GetVBO() || !unitCubeMesh.GetIBO() ||
+        unitCubeMesh.GetIndexCount() == 0u || sceneDepthTex == nullptr) {
+        return;
+    }
+
+    Matrix4x4 invVP{};
+    if (!DecalSystem::InvertMatrix4x4(m_vpMatrix, invVP)) {
+        return;
+    }
+
+    if (m_boundShaderKind != BoundShaderKind::Decal) {
+        GX2SetFetchShader(&m_decalPipe.fs);
+        GX2SetVertexShader(m_decalPipe.vs);
+        GX2SetPixelShader(m_decalPipe.ps);
+        m_boundShaderKind = BoundShaderKind::Decal;
+        m_boundPbrVariantIndex = 0xFFu;
+    }
+
+    if (m_decalPipe.shadowSlot >= 0 && m_depthPointSamplerCreated) {
+        const uint32_t slot = static_cast<uint32_t>(m_decalPipe.shadowSlot);
+        GX2SetPixelTexture(sceneDepthTex, slot);
+        GX2SetPixelSampler(&m_depthPointSampler, slot);
+    }
+
+    RHIPipelineCache::Instance().BindState(
+        RHIPipelineState(true, false, RHI_COMPARE_GEQUAL, BlendMode::AlphaBlend, true, RHI_FRONT_FACE_CW));
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(unitCubeMesh.GetVBO()), 0u, unitCubeMesh.GetHeader().vertexStride, 0u);
+    const GX2IndexType idxType = (unitCubeMesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+    const float invW = 1.0f / static_cast<float>(std::max(1u, viewportWidth));
+    const float invH = 1.0f / static_cast<float>(std::max(1u, viewportHeight));
+
+    const ProjectedDecal* pool = decals.GetPool();
+    for (uint32_t i = 0u; i < DecalSystem::GetCapacity(); ++i) {
+        const ProjectedDecal& d = pool[i];
+        if (!d.active) continue;
+        const float effAlpha = decals.ComputeEffectiveAlpha(i);
+        if (effAlpha <= 0.001f) continue;
+
+        const Matrix4x4 mvp = m_vpMatrix * d.modelMatrix;
+        alignas(256) float vsUniforms[16]{};
+        std::memcpy(vsUniforms, mvp.m, sizeof(vsUniforms));
+        GX2SetVertexUniformReg(0u, 16u, vsUniforms);
+
+        const Matrix4x4 invVPToLocal = d.invModelMatrix * invVP;
+        const bool hasTex = (d.texture != nullptr);
+        alignas(256) float psData[28]{};
+        std::memcpy(&psData[0], invVPToLocal.m, 16u * sizeof(float));
+        psData[16] = d.tint[0];
+        psData[17] = d.tint[1];
+        psData[18] = d.tint[2];
+        psData[19] = effAlpha;
+        psData[20] = invW;
+        psData[21] = invH;
+        psData[22] = -2.0f;
+        psData[23] = 1.0f;
+        psData[24] = hasTex ? 1.0f : 0.0f;
+        psData[25] = 0.15f;
+        psData[26] = 0.0f;
+        psData[27] = 0.0f;
+        GX2SetPixelUniformReg(0u, 28u, psData);
+
+        const GX2Texture* activeTex = hasTex ? d.texture : (m_defaultWhiteTexCreated ? &m_defaultWhiteTex : nullptr);
+        if (activeTex && m_decalPipe.diffuseSlot >= 0) {
+            BindMeshTextureAndSampler(activeTex, static_cast<uint32_t>(m_decalPipe.diffuseSlot));
+        }
+
+        GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(unitCubeMesh.GetIBO()),
+                        idxType, unitCubeMesh.GetIndexCount(), 0u, 0u, 1u);
+        m_drawCallsCount += 1u;
+        m_trianglesCount += unitCubeMesh.GetIndexCount() / 3u;
+    }
+#else
+    (void)unitCubeMesh;
+    (void)decals;
+    (void)sceneDepthTex;
+    (void)viewportWidth;
+    (void)viewportHeight;
+#endif
+}
+
+bool ForwardRendererGX2::InitClusteredPBRShader() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_clusteredPipe.loaded) {
+        m_clusteredPipe.loaded = LoadPBRVariantFromGSH(
+            PBR_CLUSTERED_GX2_GSH_DATA, static_cast<uint32_t>(PBR_CLUSTERED_GX2_GSH_SIZE),
+            "ClusteredPBR_VS_Hdr", "ClusteredPBR_VS_Prog", "ClusteredPBR_PS_Hdr", "ClusteredPBR_PS_Prog",
+            "ClusteredPBR_FS_Prog",
+            m_clusteredPipe.vs, m_clusteredPipe.vsProgram, m_clusteredPipe.ps, m_clusteredPipe.psProgram,
+            m_clusteredPipe.fs, m_clusteredPipe.fsProgram,
+            m_clusteredPipe.diffuseSlot, m_clusteredPipe.skyboxSlot, nullptr, nullptr, nullptr);
+        if (m_clusteredPipe.loaded && m_clusteredPipe.ps && m_clusteredPipe.ps->samplerVars) {
+            for (uint32_t s = 0u; s < m_clusteredPipe.ps->samplerVarCount; ++s) {
+                const auto& svar = m_clusteredPipe.ps->samplerVars[s];
+                if (!svar.name) continue;
+                if (std::strcmp(svar.name, "uClusterGrid") == 0) {
+                    m_clusteredPipe.skyboxSlot = static_cast<int32_t>(svar.location);
+                } else if (std::strcmp(svar.name, "uLightData") == 0) {
+                    m_clusteredPipe.shadowSlot = static_cast<int32_t>(svar.location);
+                }
+            }
+        }
+    }
+
+    if (!m_clusteredTexCreated) {
+        bool allAllocOk = true;
+        for (uint32_t s = 0u; s < CLUSTER_TEX_SLOTS; ++s) {
+            std::memset(&m_clusterGridTex[s], 0, sizeof(m_clusterGridTex[s]));
+            m_clusterGridTex[s].surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+            m_clusterGridTex[s].surface.width = ClusteredLightCuller::GRID_TEX_WIDTH;
+            m_clusterGridTex[s].surface.height = ClusteredLightCuller::GRID_TEX_HEIGHT;
+            m_clusterGridTex[s].surface.depth = 1u;
+            m_clusterGridTex[s].surface.mipLevels = 1u;
+            m_clusterGridTex[s].surface.format = GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+            m_clusterGridTex[s].surface.aa = GX2_AA_MODE1X;
+            m_clusterGridTex[s].surface.use = GX2_SURFACE_USE_TEXTURE;
+            m_clusterGridTex[s].surface.tileMode = GX2_TILE_MODE_LINEAR_ALIGNED;
+            GX2CalcSurfaceSizeAndAlignment(&m_clusterGridTex[s].surface);
+
+            std::memset(&m_lightDataTex[s], 0, sizeof(m_lightDataTex[s]));
+            m_lightDataTex[s].surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+            m_lightDataTex[s].surface.width = ClusteredLightCuller::LIGHT_TEX_WIDTH;
+            m_lightDataTex[s].surface.height = ClusteredLightCuller::LIGHT_TEX_HEIGHT;
+            m_lightDataTex[s].surface.depth = 1u;
+            m_lightDataTex[s].surface.mipLevels = 1u;
+            m_lightDataTex[s].surface.format = GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+            m_lightDataTex[s].surface.aa = GX2_AA_MODE1X;
+            m_lightDataTex[s].surface.use = GX2_SURFACE_USE_TEXTURE;
+            m_lightDataTex[s].surface.tileMode = GX2_TILE_MODE_LINEAR_ALIGNED;
+            GX2CalcSurfaceSizeAndAlignment(&m_lightDataTex[s].surface);
+
+            const uint32_t gridAlign = std::max<uint32_t>(m_clusterGridTex[s].surface.alignment, 256u);
+            const uint32_t lightAlign = std::max<uint32_t>(m_lightDataTex[s].surface.alignment, 256u);
+            m_clusterGridTexData[s] = MemoryManager::Instance().AllocAligned(
+                gridAlign, m_clusterGridTex[s].surface.imageSize, MemoryTag::Texture, "ClusterGridTex");
+            m_lightDataTexData[s] = MemoryManager::Instance().AllocAligned(
+                lightAlign, m_lightDataTex[s].surface.imageSize, MemoryTag::Texture, "ClusterLightTex");
+
+            if (!m_clusterGridTexData[s] || !m_lightDataTexData[s]) {
+                allAllocOk = false;
+                break;
+            }
+
+            std::memset(m_clusterGridTexData[s], 0xFF, m_clusterGridTex[s].surface.imageSize);
+            std::memset(m_lightDataTexData[s], 0, m_lightDataTex[s].surface.imageSize);
+
+            m_clusterGridTex[s].surface.image = m_clusterGridTexData[s];
+            m_clusterGridTex[s].viewNumMips = 1u;
+            m_clusterGridTex[s].viewNumSlices = 1u;
+            m_clusterGridTex[s].compMap = 0x00010203u;
+            GX2InitTextureRegs(&m_clusterGridTex[s]);
+            GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, m_clusterGridTexData[s], m_clusterGridTex[s].surface.imageSize);
+
+            m_lightDataTex[s].surface.image = m_lightDataTexData[s];
+            m_lightDataTex[s].viewNumMips = 1u;
+            m_lightDataTex[s].viewNumSlices = 1u;
+            m_lightDataTex[s].compMap = 0x00010203u;
+            GX2InitTextureRegs(&m_lightDataTex[s]);
+            GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, m_lightDataTexData[s], m_lightDataTex[s].surface.imageSize);
+        }
+
+        if (!allAllocOk) {
+            for (uint32_t s = 0u; s < CLUSTER_TEX_SLOTS; ++s) {
+                if (m_clusterGridTexData[s]) {
+                    MemoryManager::Instance().FreeAligned(m_clusterGridTexData[s]);
+                    m_clusterGridTexData[s] = nullptr;
+                }
+                if (m_lightDataTexData[s]) {
+                    MemoryManager::Instance().FreeAligned(m_lightDataTexData[s]);
+                    m_lightDataTexData[s] = nullptr;
+                }
+            }
+        } else {
+            m_clusterTexSlot = 0u;
+            m_clusteredTexCreated = true;
+        }
+    }
+    return m_clusteredPipe.loaded && m_clusteredTexCreated;
+#else
+    return true;
+#endif
+}
+
+bool ForwardRendererGX2::IsClusteredPBRReady() const noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+    return m_initialized && m_clusteredPipe.loaded && m_clusteredTexCreated;
+#else
+    return m_initialized;
+#endif
+}
+
+void ForwardRendererGX2::RenderStaticMeshClustered(const StaticMesh& mesh,
+                                                   const Matrix4x4& modelMatrix,
+                                                   const MaterialPropertyBlock& material) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || !mesh.IsLoaded() || !mesh.GetVBO() || !mesh.GetIBO() || mesh.GetIndexCount() == 0u) {
+        return;
+    }
+    if (!m_clusteredPipe.loaded || !m_clusteredTexCreated || !m_activeClusteredCuller) {
+        RenderStaticMeshPBR(mesh, modelMatrix, material, 0u);
+        return;
+    }
+
+    if (m_uploadedClusterPtr != m_activeClusteredCuller ||
+        m_uploadedClusterGen != m_activeClusteredCuller->GetFrameGeneration()) {
+        m_clusterTexSlot = (m_clusterTexSlot + 1u) % CLUSTER_TEX_SLOTS;
+        GX2Texture& gridTex = m_clusterGridTex[m_clusterTexSlot];
+        GX2Texture& lightTex = m_lightDataTex[m_clusterTexSlot];
+        void* gridPtr = m_clusterGridTexData[m_clusterTexSlot];
+        void* lightPtr = m_lightDataTexData[m_clusterTexSlot];
+
+        const uint8_t* srcGrid = m_activeClusteredCuller->GetClusterGridTexels();
+        uint8_t* dstGrid = static_cast<uint8_t*>(gridPtr);
+        const uint32_t gridPitchBytes = std::max<uint32_t>(gridTex.surface.pitch, ClusteredLightCuller::GRID_TEX_WIDTH) * 4u;
+        const uint32_t gridRowBytes = ClusteredLightCuller::GRID_TEX_WIDTH * 4u;
+        for (uint32_t y = 0u; y < ClusteredLightCuller::GRID_TEX_HEIGHT; ++y) {
+            std::memcpy(dstGrid + y * gridPitchBytes, srcGrid + y * gridRowBytes, gridRowBytes);
+        }
+        GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, gridPtr, gridTex.surface.imageSize);
+
+        const uint8_t* srcLights = m_activeClusteredCuller->GetPackedLightDataTexels();
+        uint8_t* dstLights = static_cast<uint8_t*>(lightPtr);
+        const uint32_t lightPitchBytes = std::max<uint32_t>(lightTex.surface.pitch, ClusteredLightCuller::LIGHT_TEX_WIDTH) * 4u;
+        const uint32_t lightRowBytes = ClusteredLightCuller::LIGHT_TEX_WIDTH * 4u;
+        for (uint32_t y = 0u; y < ClusteredLightCuller::LIGHT_TEX_HEIGHT; ++y) {
+            std::memcpy(dstLights + y * lightPitchBytes, srcLights + y * lightRowBytes, lightRowBytes);
+        }
+        GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, lightPtr, lightTex.surface.imageSize);
+        m_uploadedClusterPtr = m_activeClusteredCuller;
+        m_uploadedClusterGen = m_activeClusteredCuller->GetFrameGeneration();
+    }
+
+    if (m_boundShaderKind != BoundShaderKind::ClusteredPBR) {
+        GX2SetFetchShader(&m_clusteredPipe.fs);
+        GX2SetVertexShader(m_clusteredPipe.vs);
+        GX2SetPixelShader(m_clusteredPipe.ps);
+        m_boundShaderKind = BoundShaderKind::ClusteredPBR;
+        m_boundPbrVariantIndex = 0xFFu;
+    }
+
+    const Matrix4x4 mvp = m_vpMatrix * modelMatrix;
+    alignas(256) float vsUniforms[48]{};
+    std::memcpy(&vsUniforms[0], mvp.m, 16u * sizeof(float));
+    std::memcpy(&vsUniforms[16], modelMatrix.m, 16u * sizeof(float));
+    std::memcpy(&vsUniforms[32], m_viewMatrix.m, 16u * sizeof(float));
+    GX2SetVertexUniformReg(0u, 48u, vsUniforms);
+
+    const LightBlockUBO& lights = MaterialRegistry::Instance().GetActiveLightBlock();
+    const float nearZ = std::max(m_activeClusteredCuller->GetNearPlane(), 0.05f);
+    const float farZ = std::max(m_activeClusteredCuller->GetFarPlane(), nearZ + 0.5f);
+    const float logScale = static_cast<float>(ClusteredLightCuller::CLUSTER_Z) / std::log2(farZ / nearZ);
+
+    const float* bMin = m_activeClusteredCuller->GetLightBoundsMin();
+    const float* bExt = m_activeClusteredCuller->GetLightBoundsExtent();
+    alignas(256) float psData[32]{
+        m_camPos.x, m_camPos.y, m_camPos.z, 1.0f / nearZ,
+        lights.dirLightDir[0], lights.dirLightDir[1], lights.dirLightDir[2], logScale,
+        lights.dirLightColor[0], lights.dirLightColor[1], lights.dirLightColor[2],
+            m_activeClusteredCuller->IsHeatmapMode() ? 1.0f : 0.0f,
+        material.ubo.albedoTint[0], material.ubo.albedoTint[1], material.ubo.albedoTint[2], material.ubo.albedoTint[3],
+        std::clamp(material.ubo.pbrParams[0], 0.06f, 0.99f),
+            std::clamp(material.ubo.pbrParams[1], 0.0f, 1.0f),
+            std::max(material.ubo.pbrParams[2], 1.0f),
+            std::max(material.ubo.materialParams[3], 0.22f),
+        material.ubo.emissive[0], material.ubo.emissive[1], material.ubo.emissive[2],
+            (material.ubo.pbrParams[3] > -0.5f) ? 1.0f : 0.0f,
+        bMin[0], bMin[1], bMin[2], m_activeClusteredCuller->GetMaxLightRadius(),
+        bExt[0], bExt[1], bExt[2], m_activeClusteredCuller->GetMaxLightIntensity()
+    };
+    GX2SetPixelUniformReg(0u, 32u, psData);
+
+    const GX2Texture* tex = static_cast<const GX2Texture*>(material.diffuseTexture);
+    const GX2Texture* activeTex = tex ? tex : (m_defaultWhiteTexCreated ? &m_defaultWhiteTex : nullptr);
+    if (activeTex && m_clusteredPipe.diffuseSlot >= 0) {
+        BindMeshTextureAndSampler(activeTex, static_cast<uint32_t>(m_clusteredPipe.diffuseSlot));
+    }
+    if (m_clusteredPipe.skyboxSlot >= 0 && m_depthPointSamplerCreated) {
+        const uint32_t s = static_cast<uint32_t>(m_clusteredPipe.skyboxSlot);
+        GX2SetPixelTexture(&m_clusterGridTex[m_clusterTexSlot], s);
+        GX2SetPixelSampler(&m_depthPointSampler, s);
+    }
+    if (m_clusteredPipe.shadowSlot >= 0 && m_depthPointSamplerCreated) {
+        const uint32_t s = static_cast<uint32_t>(m_clusteredPipe.shadowSlot);
+        GX2SetPixelTexture(&m_lightDataTex[m_clusterTexSlot], s);
+        GX2SetPixelSampler(&m_depthPointSampler, s);
+    }
+
+    RHIPipelineCache::Instance().BindState(RHIPipelineState(
+        material.depthTest, material.depthWrite, RHI_COMPARE_LEQUAL, material.blendMode, material.backfaceCull));
+
+    const GX2IndexType idxType = (mesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(mesh.GetVBO()), 0u, mesh.GetHeader().vertexStride, 0u);
+    GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(mesh.GetIBO()),
+                    idxType, mesh.GetIndexCount(), 0u, 0u, 1u);
+    m_drawCallsCount += 1u;
+    m_trianglesCount += mesh.GetIndexCount() / 3u;
+#else
+    (void)mesh;
+    (void)modelMatrix;
+    (void)material;
+#endif
+}
+
+void ForwardRendererGX2::RenderOcclusionProxyBox(const StaticMesh& unitCubeMesh, const Matrix4x4& modelMatrix) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || !m_depthPreShaderLoaded || !m_depthPrePs || !unitCubeMesh.IsLoaded() ||
+        !unitCubeMesh.GetVBO() || !unitCubeMesh.GetIBO() || unitCubeMesh.GetIndexCount() == 0u) {
+        return;
+    }
+    GX2SetColorControl(GX2_LOGIC_OP_COPY, 0x00, FALSE, FALSE);
+    GX2SetTargetChannelMasks(static_cast<GX2ChannelMask>(0), static_cast<GX2ChannelMask>(0),
+                             static_cast<GX2ChannelMask>(0), static_cast<GX2ChannelMask>(0),
+                             static_cast<GX2ChannelMask>(0), static_cast<GX2ChannelMask>(0),
+                             static_cast<GX2ChannelMask>(0), static_cast<GX2ChannelMask>(0));
+    GX2SetDepthOnlyControl(TRUE, FALSE, GX2_COMPARE_FUNC_LEQUAL);
+    GX2SetCullOnlyControl(GX2_FRONT_FACE_CCW, FALSE, FALSE);
+    GX2SetFetchShader(&m_depthPreFs);
+    GX2SetVertexShader(m_depthPreVs);
+    GX2SetPixelShader(m_depthPrePs);
+    m_boundShaderKind = BoundShaderKind::None;
+    m_boundPbrVariantIndex = 0xFFu;
+
+    const Matrix4x4 mvp = m_vpMatrix * modelMatrix;
+    alignas(256) float ubo[16];
+    std::memcpy(ubo, mvp.m, sizeof(ubo));
+    GX2SetVertexUniformReg(0u, 16u, ubo);
+
+    const GX2IndexType idxType = (unitCubeMesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+    GX2RSetAttributeBuffer(const_cast<GX2RBuffer*>(unitCubeMesh.GetVBO()), 0u, unitCubeMesh.GetHeader().vertexStride, 0u);
+    GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, const_cast<GX2RBuffer*>(unitCubeMesh.GetIBO()),
+                    idxType, unitCubeMesh.GetIndexCount(), 0u, 0u, 1u);
+
+    GX2SetTargetChannelMasks(GX2_CHANNEL_MASK_RGBA, GX2_CHANNEL_MASK_RGBA,
+                             GX2_CHANNEL_MASK_RGBA, GX2_CHANNEL_MASK_RGBA,
+                             GX2_CHANNEL_MASK_RGBA, GX2_CHANNEL_MASK_RGBA,
+                             GX2_CHANNEL_MASK_RGBA, GX2_CHANNEL_MASK_RGBA);
+    GX2SetColorControl(GX2_LOGIC_OP_COPY, 0x00, FALSE, TRUE);
+    RHIPipelineCache::Instance().Invalidate();
+#else
+    (void)unitCubeMesh;
+    (void)modelMatrix;
 #endif
 }
 

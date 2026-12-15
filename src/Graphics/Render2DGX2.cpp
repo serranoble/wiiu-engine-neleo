@@ -1,6 +1,7 @@
 #include "Graphics/Render2DGX2.hpp"
 #include "Graphics/Render2D.hpp"
 #include "Graphics/UI2DShaderBinary.hpp"
+#include "Graphics/UI2DSDFShaderBinary.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Core/AssetManager.hpp"
 #include "Core/MemoryManager.hpp"
@@ -34,6 +35,7 @@ bool Render2DGX2::Init() {
 
 #if defined(__WIIU__) || defined(__wiiu__)
     m_vertexBatch.reserve(MAX_VERTICES);
+    m_sdfBatch.reserve(MAX_SDF_VERTICES);
     // 1. Cargar Shader dedicado 2D ultra-ligero (shaders/ui2d_gx2.gsh — ~4 GPRs, 0 iluminación 3D)
     if (!m_shaderLoaded) {
         std::vector<uint8_t> shaderData;
@@ -196,6 +198,74 @@ bool Render2DGX2::Init() {
         }
     }
 
+    // 2b. Cargar Pixel Shader SDF y construir Atlas SDF 512x256 (0 allocs en runtime)
+    if (m_shaderLoaded && !m_sdfShaderLoaded) {
+        std::vector<uint8_t> sdfShaderData;
+        if (!AssetManager::LoadBinaryFile("shaders/ui2d_sdf_gx2.gsh", sdfShaderData) || sdfShaderData.empty()) {
+            sdfShaderData.assign(UI2D_SDF_GX2_GSH_DATA, UI2D_SDF_GX2_GSH_DATA + UI2D_SDF_GX2_GSH_SIZE);
+        }
+        if (!sdfShaderData.empty()) {
+            const uint32_t psHdr  = GFDGetPixelShaderHeaderSize(0, sdfShaderData.data());
+            const uint32_t psProg = GFDGetPixelShaderProgramSize(0, sdfShaderData.data());
+            if (psHdr > 0u && psProg > 0u) {
+                m_sdfPs        = static_cast<GX2PixelShader*>(MemoryManager::Instance().Alloc(psHdr, MemoryTag::UI, "UI2D_SDF_PS_Hdr"));
+                m_sdfPsProgram = MemoryManager::Instance().AllocAligned(256u, psProg, MemoryTag::UI, "UI2D_SDF_PS_Prog");
+                if (m_sdfPs && m_sdfPsProgram && GFDGetPixelShader(m_sdfPs, m_sdfPsProgram, 0, sdfShaderData.data())) {
+                    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_SHADER, m_sdfPsProgram, psProg);
+                    m_sdfSamplerSlot = 0;
+                    if (m_sdfPs->samplerVarCount > 0u && m_sdfPs->samplerVars != nullptr) {
+                        for (uint32_t s = 0u; s < m_sdfPs->samplerVarCount; ++s) {
+                            const auto& svar = m_sdfPs->samplerVars[s];
+                            if (svar.name && std::strcmp(svar.name, "uFontAtlas") == 0) {
+                                m_sdfSamplerSlot = static_cast<int32_t>(svar.location);
+                                break;
+                            }
+                        }
+                    }
+                    m_sdfShaderLoaded = true;
+                }
+            }
+        }
+    }
+
+    if (m_sdfShaderLoaded && !m_sdfAtlasCreated) {
+        std::memset(&m_sdfAtlas, 0, sizeof(GX2Texture));
+        m_sdfAtlas.surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+        m_sdfAtlas.surface.width = Render2D::SDF_ATLAS_WIDTH;
+        m_sdfAtlas.surface.height = Render2D::SDF_ATLAS_HEIGHT;
+        m_sdfAtlas.surface.depth = 1u;
+        m_sdfAtlas.surface.mipLevels = 1u;
+        m_sdfAtlas.surface.format = GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+        m_sdfAtlas.surface.aa = GX2_AA_MODE1X;
+        m_sdfAtlas.surface.use = GX2_SURFACE_USE_TEXTURE;
+        m_sdfAtlas.surface.tileMode = GX2_TILE_MODE_LINEAR_ALIGNED;
+        GX2CalcSurfaceSizeAndAlignment(&m_sdfAtlas.surface);
+
+        const uint32_t sdfAlign = (m_sdfAtlas.surface.alignment > 256u) ? m_sdfAtlas.surface.alignment : 256u;
+        m_sdfAtlas.surface.image = MemoryManager::Instance().AllocAligned(
+            sdfAlign, m_sdfAtlas.surface.imageSize, MemoryTag::UI, "UI2D_SDFAtlas");
+        if (m_sdfAtlas.surface.image) {
+            auto* dst = static_cast<uint8_t*>(m_sdfAtlas.surface.image);
+            std::memset(dst, 0, m_sdfAtlas.surface.imageSize);
+            Render2D::BuildFontSDFAtlasRGBA(dst, m_sdfAtlas.surface.pitch * 4u);
+            GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, m_sdfAtlas.surface.image, m_sdfAtlas.surface.imageSize);
+            m_sdfAtlas.viewFirstMip = 0u;
+            m_sdfAtlas.viewNumMips = 1u;
+            m_sdfAtlas.viewFirstSlice = 0u;
+            m_sdfAtlas.viewNumSlices = 1u;
+            m_sdfAtlas.compMap = 0x00010203u;
+            GX2InitTextureRegs(&m_sdfAtlas);
+
+            // Sampler LINEAR + single-mip blindado para gradiente SDF continuo
+            GX2InitSampler(&m_sdfSampler, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_LINEAR);
+            GX2InitSamplerXYFilter(&m_sdfSampler, GX2_TEX_XY_FILTER_MODE_LINEAR, GX2_TEX_XY_FILTER_MODE_LINEAR, GX2_TEX_ANISO_RATIO_NONE);
+            GX2InitSamplerZMFilter(&m_sdfSampler, GX2_TEX_Z_FILTER_MODE_NONE, GX2_TEX_MIP_FILTER_MODE_NONE);
+            GX2InitSamplerFilterAdjust(&m_sdfSampler, FALSE, GX2_TEX_MIP_PERF_MODE_DISABLE, GX2_TEX_Z_PERF_MODE_DISABLED);
+            GX2InitSamplerLOD(&m_sdfSampler, 0.0f, 0.0f, 0.0f);
+            m_sdfAtlasCreated = true;
+        }
+    }
+
     // 3. Crear Búfer Dinámico de Vértices en VRAM con Triple-Buffering (GX2R)
     if (m_shaderLoaded && m_fontAtlasCreated && !m_bufferCreated) {
         bool allBuffersOk = true;
@@ -231,7 +301,8 @@ bool Render2DGX2::Init() {
 
 void Render2DGX2::Shutdown() {
 #if defined(__WIIU__) || defined(__wiiu__)
-    bool hasGpuResources = m_shaderLoaded || m_fontAtlasCreated || m_directVs || m_directPs || m_directFsProgram;
+    bool hasGpuResources = m_shaderLoaded || m_fontAtlasCreated || m_sdfShaderLoaded || m_sdfAtlasCreated ||
+                           m_directVs || m_directPs || m_sdfPs || m_directFsProgram;
     for (size_t i = 0; i < BUFFER_SLOTS; ++i) {
         if (m_bufferSlotCreated[i]) hasGpuResources = true;
     }
@@ -251,6 +322,17 @@ void Render2DGX2::Shutdown() {
     m_currentBufferSlot = 0;
     m_bufferVertexOffset = 0;
 
+    if (m_sdfAtlas.surface.image) {
+        MemoryManager::Instance().FreeAligned(m_sdfAtlas.surface.image);
+        std::memset(&m_sdfAtlas, 0, sizeof(GX2Texture));
+    }
+    m_sdfAtlasCreated = false;
+    m_sdfSamplerSlot = 0;
+
+    if (m_sdfPsProgram)    { MemoryManager::Instance().FreeAligned(m_sdfPsProgram); m_sdfPsProgram = nullptr; }
+    if (m_sdfPs)           { void* raw = static_cast<void*>(m_sdfPs); MemoryManager::Instance().Free(raw); m_sdfPs = nullptr; }
+    m_sdfShaderLoaded = false;
+
     if (m_fontAtlas.surface.image) {
         MemoryManager::Instance().FreeAligned(m_fontAtlas.surface.image);
         std::memset(&m_fontAtlas, 0, sizeof(GX2Texture));
@@ -268,6 +350,8 @@ void Render2DGX2::Shutdown() {
 #endif
     m_vertexBatch.clear();
     m_vertexBatch.shrink_to_fit();
+    m_sdfBatch.clear();
+    m_sdfBatch.shrink_to_fit();
     m_initialized = false;
 }
 
@@ -277,6 +361,9 @@ void Render2DGX2::Begin() {
     }
 
     m_vertexBatch.clear();
+    m_sdfBatch.clear();
+    m_sdfOutlineColor = ColorRGBA{0, 0, 0, 0};
+    m_sdfOutlineWidth = 0.0f;
 
 #if defined(__WIIU__) || defined(__wiiu__)
     if (!m_shaderLoaded || !m_fontAtlasCreated || !m_bufferCreated || !m_useDirectGFD || !m_directVs || !m_directPs) return;
@@ -408,6 +495,79 @@ void Render2DGX2::DrawText(std::string_view text, float x, float y, float scale,
     }
 }
 
+void Render2DGX2::DrawTextSDF(std::string_view text,
+                              float x,
+                              float y,
+                              float scale,
+                              const ColorRGBA& color,
+                              const ColorRGBA& outlineColor,
+                              float outlineWidth) {
+    if (scale <= 0.0f || text.empty()) return;
+
+    const bool outlineChanged =
+        (m_sdfOutlineColor.r != outlineColor.r) ||
+        (m_sdfOutlineColor.g != outlineColor.g) ||
+        (m_sdfOutlineColor.b != outlineColor.b) ||
+        (m_sdfOutlineColor.a != outlineColor.a) ||
+        (std::fabs(m_sdfOutlineWidth - outlineWidth) > 1e-4f);
+    if (!m_sdfBatch.empty() && outlineChanged) {
+        FlushSDFBatch();
+    }
+
+    m_sdfOutlineColor = outlineColor;
+    m_sdfOutlineWidth = outlineWidth;
+
+    constexpr float inv255 = 1.0f / 255.0f;
+    const float r = static_cast<float>(color.r) * inv255;
+    const float g = static_cast<float>(color.g) * inv255;
+    const float b = static_cast<float>(color.b) * inv255;
+    const float a = static_cast<float>(color.a) * inv255;
+
+    constexpr float kInvSdfW = 1.0f / static_cast<float>(Render2D::SDF_ATLAS_WIDTH);
+    constexpr float kInvSdfH = 1.0f / static_cast<float>(Render2D::SDF_ATLAS_HEIGHT);
+
+    float curX = x;
+    float curY = y;
+    const float advanceX = 6.0f * scale;
+
+    for (char c : text) {
+        if (c == '\n') {
+            curX = x;
+            curY += 8.0f * scale;
+            continue;
+        }
+        const unsigned char uc = static_cast<unsigned char>(c);
+        if (uc > 32u && uc < 128u) {
+            if (m_sdfBatch.size() + 6u > MAX_SDF_VERTICES) break;
+
+            const uint32_t cellX = (static_cast<uint32_t>(uc) & 15u) * 32u;
+            const uint32_t cellY = (static_cast<uint32_t>(uc) >> 4u) * 32u;
+            const float u0 = static_cast<float>(cellX + 5u) * kInvSdfW;
+            const float v0 = static_cast<float>(cellY + 2u) * kInvSdfH;
+            const float u1 = static_cast<float>(cellX + 26u) * kInvSdfW;
+            const float v1 = static_cast<float>(cellY + 29u) * kInvSdfH;
+
+            const float x0 = curX - scale;
+            const float y0 = curY - scale;
+            const float x1 = curX + 6.0f * scale;
+            const float y1 = curY + 8.0f * scale;
+
+            const Render2DVertexGX2 q0 = { {x0, y0}, {u0, v0}, {r, g, b, a} };
+            const Render2DVertexGX2 q1 = { {x1, y0}, {u1, v0}, {r, g, b, a} };
+            const Render2DVertexGX2 q2 = { {x0, y1}, {u0, v1}, {r, g, b, a} };
+            const Render2DVertexGX2 q3 = { {x1, y1}, {u1, v1}, {r, g, b, a} };
+
+            m_sdfBatch.push_back(q0);
+            m_sdfBatch.push_back(q2);
+            m_sdfBatch.push_back(q1);
+            m_sdfBatch.push_back(q1);
+            m_sdfBatch.push_back(q2);
+            m_sdfBatch.push_back(q3);
+        }
+        curX += advanceX;
+    }
+}
+
 void Render2DGX2::DrawButton(std::string_view label, float x, float y, float w, float h, bool isHovered,
                              const ColorRGBA& normalFill, const ColorRGBA& hoverFill,
                              const ColorRGBA& normalBorder, const ColorRGBA& hoverBorder,
@@ -497,20 +657,10 @@ void Render2DGX2::DrawLine(float x0, float y0, float x1, float y1, float width, 
              x0 - px, y0 - py, color);
 }
 
-void Render2DGX2::End() {
+void Render2DGX2::FlushBatchToRing(const std::vector<Render2DVertexGX2>& batch) {
 #if defined(__WIIU__) || defined(__wiiu__)
-    if (!m_initialized || m_vertexBatch.empty()) {
-        m_vertexBatch.clear();
-        RHIPipelineCache::Instance().Invalidate();
-        return;
-    }
-
-    const uint32_t vertCount = static_cast<uint32_t>(m_vertexBatch.size());
-    if (vertCount > static_cast<uint32_t>(MAX_VERTICES)) {
-        m_vertexBatch.clear();
-        RHIPipelineCache::Instance().Invalidate();
-        return;
-    }
+    const uint32_t vertCount = static_cast<uint32_t>(batch.size());
+    if (vertCount == 0u || vertCount > static_cast<uint32_t>(MAX_VERTICES)) return;
 
     if (m_bufferVertexOffset + vertCount > static_cast<uint32_t>(MAX_VERTICES)) {
         if (ProcUIIsRunning() && ProcUIInForeground() && !ProcUIInShutdown() &&
@@ -521,27 +671,78 @@ void Render2DGX2::End() {
         m_bufferVertexOffset = 0u;
     }
 
-    // Subir vértices acumulados al sub-rango libre del búfer activo en VRAM (Triple-Buffering)
     GX2RBuffer& activeBuf = m_vertexBuffers[m_currentBufferSlot];
     void* ptr = GX2RLockBufferEx(&activeBuf, GX2R_RESOURCE_BIND_NONE);
     if (ptr) {
         uint8_t* dst = static_cast<uint8_t*>(ptr) +
                        static_cast<size_t>(m_bufferVertexOffset) * sizeof(Render2DVertexGX2);
         const uint32_t byteSize = static_cast<uint32_t>(vertCount * sizeof(Render2DVertexGX2));
-        std::memcpy(dst, m_vertexBatch.data(), byteSize);
+        std::memcpy(dst, batch.data(), byteSize);
         GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, dst, byteSize);
         GX2RUnlockBufferEx(&activeBuf, GX2R_RESOURCE_DISABLE_CPU_INVALIDATE);
 
-        // Vincular búfer de atributos y emitir 1 sola llamada GPU desde el offset del pase
-        // (sin GX2Flush redundante: el flush canónico ocurre al presentar el frame en Window::Present).
         GX2RSetAttributeBuffer(&activeBuf, 0, sizeof(Render2DVertexGX2), 0);
         GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, vertCount, m_bufferVertexOffset, 1);
-
         m_bufferVertexOffset += vertCount;
     }
+#else
+    (void)batch;
+#endif
+}
+
+void Render2DGX2::FlushSDFBatch() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || m_sdfBatch.empty() || !m_sdfShaderLoaded || !m_sdfAtlasCreated || !m_sdfPs) {
+        m_sdfBatch.clear();
+        return;
+    }
+    GX2SetPixelShader(m_sdfPs);
+    constexpr float inv255 = 1.0f / 255.0f;
+    alignas(256) float sdfParams[8] = {
+        m_sdfOutlineWidth, 1.0f, 0.0f, 0.0f,
+        static_cast<float>(m_sdfOutlineColor.r) * inv255,
+        static_cast<float>(m_sdfOutlineColor.g) * inv255,
+        static_cast<float>(m_sdfOutlineColor.b) * inv255,
+        static_cast<float>(m_sdfOutlineColor.a) * inv255
+    };
+    GX2SetPixelUniformReg(0u, 8u, sdfParams);
+    const uint32_t sdfSlot = (m_sdfSamplerSlot >= 0) ? static_cast<uint32_t>(m_sdfSamplerSlot) : 0u;
+    GX2SetPixelTexture(&m_sdfAtlas, sdfSlot);
+    GX2SetPixelSampler(&m_sdfSampler, sdfSlot);
+    FlushBatchToRing(m_sdfBatch);
+
+    // Restaurar shader y textura bitmap 5x7 para no contaminar otros lotes 2D
+    if (m_directPs && m_fontAtlasCreated) {
+        GX2SetPixelShader(m_directPs);
+        const uint32_t fontSlot = (m_fontSamplerSlot >= 0) ? static_cast<uint32_t>(m_fontSamplerSlot) : 0u;
+        GX2SetPixelTexture(&m_fontAtlas, fontSlot);
+        GX2SetPixelSampler(&m_fontSampler, fontSlot);
+    }
+#endif
+    m_sdfBatch.clear();
+}
+
+void Render2DGX2::End() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_initialized || (m_vertexBatch.empty() && m_sdfBatch.empty())) {
+        m_vertexBatch.clear();
+        m_sdfBatch.clear();
+        RHIPipelineCache::Instance().Invalidate();
+        return;
+    }
+
+    if (!m_vertexBatch.empty()) {
+        FlushBatchToRing(m_vertexBatch);
+    }
+
+    if (!m_sdfBatch.empty()) {
+        FlushSDFBatch();
+    }
+
     RHIPipelineCache::Instance().Invalidate();
 #endif
     m_vertexBatch.clear();
+    m_sdfBatch.clear();
 }
 
 void Render2DGX2::NextFrame() noexcept {

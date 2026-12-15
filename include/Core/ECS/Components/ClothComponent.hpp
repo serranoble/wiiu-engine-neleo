@@ -42,6 +42,7 @@ struct ClothComponent {
     uint16_t constraintCount{0u};
     float damping{0.08f};
     float compliance{0.0005f};
+    /// Campo de aceleración de viento específico (m/s^2, misma escala que la gravedad).
     Point3D windForce{0.0f, 0.0f, 0.0f};
     uint8_t solverIterations{6u};
     bool enabled{false};

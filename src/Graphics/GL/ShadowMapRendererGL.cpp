@@ -28,6 +28,23 @@ void main() {
 }
 )";
 
+constexpr const char* kShadowSkinVS = R"(
+#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in uvec4 aBoneIndices;
+layout(location = 2) in vec4 aBoneWeights;
+uniform mat4 uLightMVP;
+uniform mat4 uBones[24];
+void main() {
+    uvec4 bIdx = min(aBoneIndices, uvec4(23u));
+    mat4 skinMat = uBones[bIdx.x] * aBoneWeights.x +
+                   uBones[bIdx.y] * aBoneWeights.y +
+                   uBones[bIdx.z] * aBoneWeights.z +
+                   uBones[bIdx.w] * aBoneWeights.w;
+    gl_Position = uLightMVP * (skinMat * vec4(aPos, 1.0));
+}
+)";
+
 GLuint CompileShadowShader(GLenum type, const char* src) noexcept {
     const auto& gl = GetFunctions();
     const GLuint sh = gl.CreateShader(type);
@@ -55,13 +72,16 @@ bool ShadowMapRendererGX2::InitializeForActiveTier() {
 }
 
 bool ShadowMapRendererGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool initializeIfNeeded) {
-    m_activeCascadeCount = std::clamp(profile.csmCascadeCount, 1u, ShadowSystem::MAX_CASCADES);
+    m_activeCascadeCount = std::clamp(profile.csmCascadeCount, 1u, MAX_CSM_CASCADES);
     const uint32_t targetRes = std::clamp(profile.shadowMapResolution, 256u, 2048u);
     if (!m_initialized && !initializeIfNeeded) {
         m_resolution = targetRes;
+        m_atlasWidth = targetRes;
+        m_atlasHeight = targetRes;
+        m_isCsmAtlas = false;
         return true;
     }
-    if (m_initialized && m_resolution == targetRes) {
+    if (m_initialized && !m_isCsmAtlas && m_resolution == targetRes) {
         return true;
     }
     return Initialize(targetRes);
@@ -100,15 +120,78 @@ bool ShadowMapRendererGX2::InitDepthShader() {
     return true;
 }
 
+bool ShadowMapRendererGX2::InitDepthSkinShader() {
+    if (m_depthSkinProgram != 0u) return true;
+    const auto& gl = GetFunctions();
+    const GLuint vs = CompileShadowShader(GL_VERTEX_SHADER_VAL, kShadowSkinVS);
+    const GLuint fs = CompileShadowShader(GL_FRAGMENT_SHADER_VAL, kShadowFS);
+    if (vs == 0u || fs == 0u) {
+        if (vs != 0u) gl.DeleteShader(vs);
+        if (fs != 0u) gl.DeleteShader(fs);
+        return false;
+    }
+    const GLuint prog = gl.CreateProgram();
+    if (prog == 0u) {
+        gl.DeleteShader(vs);
+        gl.DeleteShader(fs);
+        return false;
+    }
+    gl.AttachShader(prog, vs);
+    gl.AttachShader(prog, fs);
+    gl.LinkProgram(prog);
+    gl.DeleteShader(vs);
+    gl.DeleteShader(fs);
+
+    GLint linked = 0;
+    gl.GetProgramiv(prog, GL_LINK_STATUS_VAL, &linked);
+    if (linked == 0) {
+        gl.DeleteProgram(prog);
+        return false;
+    }
+    m_depthSkinProgram = prog;
+    m_skinMvpLoc = gl.GetUniformLocation(prog, "uLightMVP");
+    m_skinBonesLoc = gl.GetUniformLocation(prog, "uBones");
+    return true;
+}
+
 bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
-    if (m_initialized && m_resolution == resolution) {
+    if (resolution < 256u || resolution > 2048u) {
+        return false;
+    }
+    if (m_initialized && !m_isCsmAtlas && m_resolution == resolution) {
         return true;
     }
     Shutdown();
 
-    if (resolution < 256u || resolution > 2048u) {
-        return false;
+    m_resolution = resolution;
+    m_atlasWidth = resolution;
+    m_atlasHeight = resolution;
+    m_isCsmAtlas = false;
+    m_activeCascadeCount = 1u;
+    return InitializeSurface(m_atlasWidth, m_atlasHeight);
+}
+
+bool ShadowMapRendererGX2::InitializeCSM(uint32_t cascadeResolution, uint32_t cascadeCount) {
+    const uint32_t clampedCascades = std::clamp(cascadeCount, 1u, MAX_CSM_CASCADES);
+    const uint32_t clampedRes = std::clamp(cascadeResolution, 256u, 1024u);
+    const uint32_t targetW = clampedRes * clampedCascades;
+    const uint32_t targetH = clampedRes;
+    if (m_initialized && m_isCsmAtlas == (clampedCascades > 1u) &&
+        m_resolution == clampedRes && m_activeCascadeCount == clampedCascades &&
+        m_atlasWidth == targetW && m_atlasHeight == targetH) {
+        return true;
     }
+    Shutdown();
+
+    m_resolution = clampedRes;
+    m_atlasWidth = targetW;
+    m_atlasHeight = targetH;
+    m_activeCascadeCount = clampedCascades;
+    m_isCsmAtlas = (clampedCascades > 1u);
+    return InitializeSurface(m_atlasWidth, m_atlasHeight);
+}
+
+bool ShadowMapRendererGX2::InitializeSurface(uint32_t width, uint32_t height) {
     if (!IsLoaded() && !LoadFunctions()) {
         return false;
     }
@@ -124,16 +207,18 @@ bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
         Shutdown();
         return false;
     }
-
-    m_resolution = resolution;
+    (void)InitDepthSkinShader();
 
     GLuint fbo = 0u;
     GLuint tex = 0u;
     GLuint vao = 0u;
+    GLuint skinVao = 0u;
     gl.GenFramebuffers(1, &fbo);
     gl.GenTextures(1, &tex);
     gl.GenVertexArrays(1, &vao);
-    if (fbo == 0u || tex == 0u || vao == 0u) {
+    gl.GenVertexArrays(1, &skinVao);
+    if (fbo == 0u || tex == 0u || vao == 0u || skinVao == 0u) {
+        if (skinVao != 0u && gl.DeleteVertexArrays) gl.DeleteVertexArrays(1, &skinVao);
         if (vao != 0u && gl.DeleteVertexArrays) gl.DeleteVertexArrays(1, &vao);
         if (tex != 0u && gl.DeleteTextures) gl.DeleteTextures(1, &tex);
         if (fbo != 0u && gl.DeleteFramebuffers) gl.DeleteFramebuffers(1, &fbo);
@@ -146,8 +231,8 @@ bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
     gl.TexImage2D(GL_TEXTURE_2D_VAL,
                   0,
                   static_cast<GLint>(GL_DEPTH_COMPONENT32F_VAL),
-                  static_cast<GLsizei>(resolution),
-                  static_cast<GLsizei>(resolution),
+                  static_cast<GLsizei>(width),
+                  static_cast<GLsizei>(height),
                   0,
                   GL_DEPTH_COMPONENT_VAL,
                   GL_FLOAT_VAL,
@@ -171,6 +256,7 @@ bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
     gl.BindFramebuffer(GL_FRAMEBUFFER_VAL, 0u);
 
     if (status != GL_FRAMEBUFFER_COMPLETE_VAL) {
+        gl.DeleteVertexArrays(1, &skinVao);
         gl.DeleteVertexArrays(1, &vao);
         gl.DeleteTextures(1, &tex);
         gl.DeleteFramebuffers(1, &fbo);
@@ -180,9 +266,10 @@ bool ShadowMapRendererGX2::Initialize(uint32_t resolution) {
 
     m_shadowFbo = fbo;
     m_shadowVao = vao;
+    m_shadowSkinVao = skinVao;
     m_shadowTexture.glTextureId = tex;
-    m_shadowTexture.width = resolution;
-    m_shadowTexture.height = resolution;
+    m_shadowTexture.width = width;
+    m_shadowTexture.height = height;
     m_shadowTexture.mipLevels = 1u;
     m_shadowTexture.isCubeAtlas = false;
     m_inShadowPass = false;
@@ -201,6 +288,10 @@ void ShadowMapRendererGX2::Shutdown() {
             const GLuint id = m_shadowVao;
             gl.DeleteVertexArrays(1, &id);
         }
+        if (m_shadowSkinVao != 0u && gl.DeleteVertexArrays) {
+            const GLuint id = m_shadowSkinVao;
+            gl.DeleteVertexArrays(1, &id);
+        }
         if (m_shadowTexture.glTextureId != 0u && gl.DeleteTextures) {
             const GLuint id = m_shadowTexture.glTextureId;
             gl.DeleteTextures(1, &id);
@@ -208,11 +299,19 @@ void ShadowMapRendererGX2::Shutdown() {
         if (m_depthProgram != 0u && gl.DeleteProgram) {
             gl.DeleteProgram(m_depthProgram);
         }
+        if (m_depthSkinProgram != 0u && gl.DeleteProgram) {
+            gl.DeleteProgram(m_depthSkinProgram);
+        }
     }
     m_shadowFbo = 0u;
     m_shadowVao = 0u;
+    m_shadowSkinVao = 0u;
     m_depthProgram = 0u;
+    m_depthSkinProgram = 0u;
     m_mvpLoc = -1;
+    m_skinMvpLoc = -1;
+    m_skinBonesLoc = -1;
+    m_skinShaderBound = false;
     m_shadowTexture = GX2Texture{};
     m_hasSavedViewport = false;
     m_inShadowPass = false;
@@ -230,6 +329,7 @@ bool ShadowMapRendererGX2::BeginShadowPass(const Matrix4x4& lightViewProj,
 
     const auto& gl = GetFunctions();
     m_lightViewProj = lightViewProj;
+    m_cascadeLightVP[0] = lightViewProj;
     m_inShadowPass = true;
 
     if (gl.GetIntegerv) {
@@ -239,7 +339,7 @@ bool ShadowMapRendererGX2::BeginShadowPass(const Matrix4x4& lightViewProj,
 
     gl.BindFramebuffer(GL_FRAMEBUFFER_VAL, m_shadowFbo);
     gl.Disable(GL_SCISSOR_TEST_VAL);
-    gl.Viewport(0, 0, static_cast<GLsizei>(m_resolution), static_cast<GLsizei>(m_resolution));
+    gl.Viewport(0, 0, static_cast<GLsizei>(m_atlasWidth), static_cast<GLsizei>(m_atlasHeight));
     gl.Enable(GL_DEPTH_TEST_VAL);
     gl.DepthMask(GL_TRUE_VAL);
     gl.DepthFunc(GL_LESS_VAL);
@@ -262,8 +362,44 @@ bool ShadowMapRendererGX2::BeginShadowPass(const Matrix4x4& lightViewProj,
     }
 
     gl.UseProgram(m_depthProgram);
+    m_skinShaderBound = false;
     m_shadowPassStartTicks = PlatformClock::GetPerformanceCounter();
     return true;
+}
+
+bool ShadowMapRendererGX2::BeginShadowPassCSM(const ShadowCascade* cascades,
+                                              uint32_t cascadeCount,
+                                              void* contextState,
+                                              bool cullFrontFaces,
+                                              float depthBiasUnits,
+                                              float depthBiasSlope) {
+    if (!cascades || cascadeCount == 0u) return false;
+    const uint32_t count = std::min(cascadeCount, m_activeCascadeCount);
+    for (uint32_t i = 0u; i < count; ++i) {
+        m_cascadeLightVP[i] = cascades[i].lightViewProjMatrix;
+        m_cascadeSplitFar[i] = cascades[i].splitDepthFar;
+    }
+    if (!BeginShadowPass(m_cascadeLightVP[0], contextState, cullFrontFaces, depthBiasUnits, depthBiasSlope)) {
+        return false;
+    }
+    SelectCascade(0u);
+    return true;
+}
+
+void ShadowMapRendererGX2::SelectCascade(uint32_t cascadeIndex) {
+    if (!m_inShadowPass || !IsLoaded() || m_activeCascadeCount == 0u) return;
+    const auto& gl = GetFunctions();
+    const uint32_t idx = std::min(cascadeIndex, m_activeCascadeCount - 1u);
+    m_lightViewProj = m_cascadeLightVP[idx];
+    const GLint x = m_isCsmAtlas ? static_cast<GLint>(idx * m_resolution) : 0;
+    const GLsizei res = static_cast<GLsizei>(m_resolution);
+    gl.Viewport(x, 0, res, res);
+    if (m_isCsmAtlas && gl.Scissor) {
+        gl.Enable(GL_SCISSOR_TEST_VAL);
+        gl.Scissor(x, 0, res, res);
+    } else {
+        gl.Disable(GL_SCISSOR_TEST_VAL);
+    }
 }
 
 void ShadowMapRendererGX2::RenderCaster(const StaticMesh& mesh, const Matrix4x4& modelMatrix) {
@@ -287,6 +423,10 @@ void ShadowMapRendererGX2::RenderCasterBuffers(GX2RBuffer& vbo,
     }
 
     const auto& gl = GetFunctions();
+    if (m_skinShaderBound) {
+        gl.UseProgram(m_depthProgram);
+        m_skinShaderBound = false;
+    }
     const Matrix4x4 mvp = m_lightViewProj * modelMatrix;
     gl.UniformMatrix4fv(m_mvpLoc, 1, GL_FALSE_VAL, mvp.m);
 
@@ -302,6 +442,61 @@ void ShadowMapRendererGX2::RenderCasterBuffers(GX2RBuffer& vbo,
                     nullptr);
 }
 
+void ShadowMapRendererGX2::RenderSkinnedCaster(const StaticMesh& skinnedMesh,
+                                               const Matrix4x4& modelMatrix,
+                                               const Matrix4x4* boneMatrices,
+                                               uint32_t boneCount) {
+    if (!m_inShadowPass || !IsLoaded() || m_depthSkinProgram == 0u || m_shadowSkinVao == 0u ||
+        !skinnedMesh.IsLoaded() || !skinnedMesh.GetVBO() || !skinnedMesh.GetIBO() ||
+        skinnedMesh.GetIndexCount() == 0u || !boneMatrices || boneCount == 0u ||
+        skinnedMesh.GetHeader().vertexStride < SKINNED_VERTEX_STRIDE) {
+        return;
+    }
+
+    const auto& gl = GetFunctions();
+    if (!m_skinShaderBound) {
+        gl.UseProgram(m_depthSkinProgram);
+        m_skinShaderBound = true;
+    }
+
+    const Matrix4x4 mvp = m_lightViewProj * modelMatrix;
+    gl.UniformMatrix4fv(m_skinMvpLoc, 1, GL_FALSE_VAL, mvp.m);
+
+    Matrix4x4 bonePalette[24];
+    const uint32_t clampedBones = std::min<uint32_t>(boneCount, 24u);
+    for (uint32_t b = 0u; b < clampedBones; ++b) {
+        bonePalette[b] = boneMatrices[b];
+    }
+    for (uint32_t b = clampedBones; b < 24u; ++b) {
+        bonePalette[b] = Matrix4x4::Identity();
+    }
+    if (m_skinBonesLoc >= 0) {
+        gl.UniformMatrix4fv(m_skinBonesLoc, 24, GL_FALSE_VAL, bonePalette[0].m);
+    }
+
+    const GLsizei stride = static_cast<GLsizei>(skinnedMesh.GetHeader().vertexStride);
+    gl.BindVertexArray(m_shadowSkinVao);
+    gl.BindBuffer(GL_ARRAY_BUFFER_VAL, skinnedMesh.GetVBO()->glBufferId);
+    gl.EnableVertexAttribArray(0u);
+    gl.VertexAttribPointer(0u, 3, GL_FLOAT_VAL, GL_FALSE_VAL, stride,
+                           reinterpret_cast<const void*>(offsetof(SkinnedMeshVertex, pos)));
+    gl.EnableVertexAttribArray(1u);
+    if (gl.VertexAttribIPointer) {
+        gl.VertexAttribIPointer(1u, 4, GL_UNSIGNED_BYTE_VAL, stride,
+                                reinterpret_cast<const void*>(offsetof(SkinnedMeshVertex, boneIndices)));
+    }
+    gl.EnableVertexAttribArray(2u);
+    gl.VertexAttribPointer(2u, 4, GL_FLOAT_VAL, GL_FALSE_VAL, stride,
+                           reinterpret_cast<const void*>(offsetof(SkinnedMeshVertex, boneWeights)));
+
+    gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER_VAL, skinnedMesh.GetIBO()->glBufferId);
+    const bool use32 = (skinnedMesh.GetHeader().indexFormat == 1u);
+    gl.DrawElements(GL_TRIANGLES_VAL,
+                    static_cast<GLsizei>(skinnedMesh.GetIndexCount()),
+                    use32 ? GL_UNSIGNED_INT_VAL : GL_UNSIGNED_SHORT_VAL,
+                    nullptr);
+}
+
 void ShadowMapRendererGX2::EndShadowPass(void* contextState,
                                          void* restoreColor,
                                          void* restoreDepth,
@@ -314,6 +509,7 @@ void ShadowMapRendererGX2::EndShadowPass(void* contextState,
 
     const auto& gl = GetFunctions();
     m_inShadowPass = false;
+    gl.Disable(GL_SCISSOR_TEST_VAL);
     gl.Disable(GL_POLYGON_OFFSET_FILL_VAL);
     gl.CullFace(GL_BACK_VAL);
     gl.Disable(GL_CULL_FACE_VAL);

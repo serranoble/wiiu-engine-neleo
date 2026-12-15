@@ -25,22 +25,28 @@ in vec3 vNormal;
 in vec2 vTexCoord;
 in vec4 vColor;
 in vec4 vLightSpacePos;
+#if USE_SHADOWS
+in vec4 vLightSpacePos1;
+#endif
 in vec3 vLocalPos;
 
 out vec4 fragColor;
 
 uniform sampler2D uTexture;
 uniform sampler2D uSkybox;
+uniform sampler2D uBrdfLUT;
 #if USE_SHADOWS
 uniform sampler2D uShadowMap;
 #if USE_MULTILIGHT
-uniform vec4 uPsData[25];
+uniform vec4 uPsData[26];
 #define SHADOW_DATA_IDX 17
-#define SH_DATA_IDX 18
+#define CSM_DATA_IDX 18
+#define SH_DATA_IDX 19
 #else
-uniform vec4 uPsData[14];
+uniform vec4 uPsData[15];
 #define SHADOW_DATA_IDX 6
-#define SH_DATA_IDX 7
+#define CSM_DATA_IDX 7
+#define SH_DATA_IDX 8
 #endif
 #elif USE_MULTILIGHT
 uniform vec4 uPsData[24];
@@ -142,24 +148,48 @@ vec3 EvalBlinnPhongLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, flo
 }
 
 #if USE_SHADOWS
-float ComputeDirectionalShadow(vec4 lightSpacePos, vec3 N, vec3 L) {
+float ComputeDirectionalShadow(vec4 lightSpacePos0, vec4 lightSpacePos1, vec3 N, vec3 L, out float outCascadeIdx) {
+    outCascadeIdx = 0.0;
     float shadowMode = uPsData[SHADOW_DATA_IDX].x;
     if (shadowMode < 0.5) return 1.0;
 
-    vec3 projCoords = lightSpacePos.xyz / max(lightSpacePos.w, 0.0001);
-    vec2 shadowUV = vec2(projCoords.x * 0.5 + 0.5, 0.5 - projCoords.y * 0.5);
+    float csmEnabled = uPsData[CSM_DATA_IDX].x;
+    vec4 activeLSP = lightSpacePos0;
+    if (csmEnabled > 0.5) {
+        vec3 camDiff = uPsData[0].xyz - vWorldPos;
+        if (dot(camDiff, camDiff) > uPsData[CSM_DATA_IDX].y) {
+            activeLSP = lightSpacePos1;
+            outCascadeIdx = 1.0;
+        }
+    }
+
+    vec3 projCoords = activeLSP.xyz / max(activeLSP.w, 0.0001);
+    vec2 localUV = vec2(projCoords.x * 0.5 + 0.5, 0.5 - projCoords.y * 0.5);
     float currentDepth = projCoords.z * 0.5 + 0.5;
 
-    if (shadowUV.x <= 0.001 || shadowUV.x >= 0.999 ||
-        shadowUV.y <= 0.001 || shadowUV.y >= 0.999 ||
+    if (localUV.x <= 0.002 || localUV.x >= 0.998 ||
+        localUV.y <= 0.002 || localUV.y >= 0.998 ||
         currentDepth >= 1.0 || currentDepth <= 0.0) {
         return 1.0;
+    }
+
+    vec2 shadowUV = localUV;
+    float uvMinX = 0.001;
+    float uvMaxX = 0.999;
+    vec2 texelStep = vec2(max(uPsData[SHADOW_DATA_IDX].z, 1.0 / 2048.0));
+    if (csmEnabled > 0.5) {
+        uvMinX = outCascadeIdx * 0.5 + 0.001;
+        uvMaxX = outCascadeIdx * 0.5 + 0.499;
+        shadowUV.x = clamp(outCascadeIdx * 0.5 + localUV.x * 0.5, uvMinX, uvMaxX);
+        texelStep = max(uPsData[CSM_DATA_IDX].zw, vec2(1.0 / 2048.0));
     }
 
     float baseBias = uPsData[SHADOW_DATA_IDX].y;
     float NdotL = clamp(dot(N, L), 0.0, 1.0);
     float bias = (baseBias > 0.00001) ? max(baseBias * (1.0 - NdotL) * 2.5, baseBias) : 0.0;
-    float texelSize = max(uPsData[SHADOW_DATA_IDX].z, 1.0 / 2048.0);
+    if (outCascadeIdx > 0.5) {
+        bias *= 1.35;
+    }
     float minLit = uPsData[SHADOW_DATA_IDX].w;
     float cmpZ = currentDepth - bias;
 
@@ -168,24 +198,50 @@ float ComputeDirectionalShadow(vec4 lightSpacePos, vec3 N, vec3 L) {
         float closestDepth = texture(uShadowMap, shadowUV).r;
         lit = (cmpZ <= closestDepth) ? 1.0 : 0.0;
     } else if (shadowMode < 2.5) {
-        // [OPT-467] PCF 4-tap Rotated Grid (55% menos lecturas TMU en AMD Latte vs 3x3 9-tap)
-        vec2 o1 = vec2( 0.75,  0.35) * texelSize;
-        vec2 o2 = vec2(-0.35,  0.75) * texelSize;
-        float s0 = (cmpZ <= texture(uShadowMap, shadowUV + o1).r) ? 1.0 : 0.0;
-        float s1 = (cmpZ <= texture(uShadowMap, shadowUV - o1).r) ? 1.0 : 0.0;
-        float s2 = (cmpZ <= texture(uShadowMap, shadowUV + o2).r) ? 1.0 : 0.0;
-        float s3 = (cmpZ <= texture(uShadowMap, shadowUV - o2).r) ? 1.0 : 0.0;
+        // [OPT-467] PCF 4-tap Rotated Grid
+        vec2 o1 = vec2( 0.75,  0.35) * texelStep;
+        vec2 o2 = vec2(-0.35,  0.75) * texelStep;
+        float s0 = (cmpZ <= texture(uShadowMap, vec2(clamp(shadowUV.x + o1.x, uvMinX, uvMaxX), shadowUV.y + o1.y)).r) ? 1.0 : 0.0;
+        float s1 = (cmpZ <= texture(uShadowMap, vec2(clamp(shadowUV.x - o1.x, uvMinX, uvMaxX), shadowUV.y - o1.y)).r) ? 1.0 : 0.0;
+        float s2 = (cmpZ <= texture(uShadowMap, vec2(clamp(shadowUV.x + o2.x, uvMinX, uvMaxX), shadowUV.y + o2.y)).r) ? 1.0 : 0.0;
+        float s3 = (cmpZ <= texture(uShadowMap, vec2(clamp(shadowUV.x - o2.x, uvMinX, uvMaxX), shadowUV.y - o2.y)).r) ? 1.0 : 0.0;
         lit = (s0 + s1 + s2 + s3) * 0.25;
-    } else {
-        // [OPT-467] PCF 3x3 9-tap (64% menos lecturas TMU en AMD Latte vs 5x5 25-tap)
+    } else if (shadowMode < 4.5) {
+        // [OPT-467] PCF 3x3 9-tap
         float sum = 0.0;
+        vec2 step3 = texelStep * 1.4;
         for (int y = -1; y <= 1; ++y) {
             for (int x = -1; x <= 1; ++x) {
-                float d = texture(uShadowMap, shadowUV + vec2(float(x), float(y)) * (texelSize * 1.4)).r;
+                vec2 uv = shadowUV + vec2(float(x), float(y)) * step3;
+                uv.x = clamp(uv.x, uvMinX, uvMaxX);
+                float d = texture(uShadowMap, uv).r;
                 sum += (cmpZ <= d) ? 1.0 : 0.0;
             }
         }
         lit = sum * (1.0 / 9.0);
+    } else {
+        // [RTR4 Cap. 7.5-7.6] PCF Poisson Disk 8-tap rotado con Interleaved Gradient Noise (IGN)
+        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        float angle = ign * 6.2831853;
+        float ca = cos(angle);
+        float sa = sin(angle);
+        vec2 rad = texelStep * 2.25;
+        vec2 r0 = vec2(ca, sa) * rad;
+        vec2 r1 = vec2(-sa, ca) * rad;
+        const vec2 kPoisson[8] = vec2[8](
+            vec2(-0.613,  0.627), vec2(-0.170,  0.922),
+            vec2( 0.340,  0.665), vec2( 0.892,  0.278),
+            vec2(-0.822, -0.341), vec2(-0.295, -0.608),
+            vec2( 0.214, -0.848), vec2( 0.681, -0.354)
+        );
+        float sum = 0.0;
+        for (int i = 0; i < 8; ++i) {
+            vec2 p = kPoisson[i];
+            vec2 uv = shadowUV + r0 * p.x + r1 * p.y;
+            uv.x = clamp(uv.x, uvMinX, uvMaxX);
+            sum += (cmpZ <= texture(uShadowMap, uv).r) ? 1.0 : 0.0;
+        }
+        lit = sum * 0.125;
     }
 
     return mix(minLit, 1.0, lit);
@@ -203,32 +259,58 @@ void main() {
         discard;
     }
     bool hasTex = dot(texColor.rgb, vec3(1.0)) >= 0.01;
-    vec3 baseAlbedo = clamp(hasTex ? (texColor.rgb * uPsData[3].rgb) : (vColor.rgb * uPsData[3].rgb), 0.0, 1.0);
+    bool isTangentNormalMap = (uPsData[4].y > 1.5);
+    vec3 baseAlbedo = clamp((hasTex && !isTangentNormalMap) ? (texColor.rgb * uPsData[3].rgb) : (vColor.rgb * uPsData[3].rgb), 0.0, 1.0);
     vec3 albedoLin = baseAlbedo * baseAlbedo;
 
 #if USE_NORMAL_MAP
     float normalMapEnabled = uPsData[4].y;
     float bumpScale = uPsData[4].z;
     if (normalMapEnabled > 0.5 && hasTex && bumpScale > 0.01) {
-        // [OPT-467] Screen-Space Bump Mapping de 1 sola lectura de textura (Mikkelsen):
-        // Elimina 2 texture fetches + dFdx/dFdy(UV) + mat3 TBN por pixel (-66% presion TMU en AMD Latte).
-        float hC = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
         vec3 dPosX = dFdx(vWorldPos);
         vec3 dPosY = dFdy(vWorldPos);
         vec3 r1 = cross(dPosY, N);
         vec3 r2 = cross(N, dPosX);
         float det = dot(dPosX, r1);
-        vec3 surfGrad = sign(det) * (dFdx(hC) * r1 + dFdy(hC) * r2);
-        vec3 bumped = abs(det) * N - surfGrad * (bumpScale * 0.25);
-        N = bumped * inversesqrt(max(dot(bumped, bumped), 1e-12));
+        if (isTangentNormalMap) {
+            if (abs(det) > 1e-6) {
+                vec2 dUvX = dFdx(vTexCoord);
+                vec2 dUvY = dFdy(vTexCoord);
+                float detSign = (det >= 0.0) ? 1.0 : -1.0;
+                vec3 T = (r1 * dUvX.x + r2 * dUvY.x) * detSign;
+                vec3 B = (r1 * dUvX.y + r2 * dUvY.y) * detSign;
+                float maxTB = max(dot(T, T), dot(B, B));
+                if (maxTB > 1e-10) {
+                    float invMax = inversesqrt(maxTB);
+                    vec3 tn = texColor.xyz * 2.0 - 1.0;
+                    tn.xy *= bumpScale;
+                    vec3 pertN = T * (invMax * tn.x) + B * (invMax * tn.y) + N * max(tn.z, 0.05);
+                    N = pertN * inversesqrt(max(dot(pertN, pertN), 1e-12));
+                }
+            }
+        } else {
+            // [OPT-467] Screen-Space Bump Mapping de 1 sola lectura de textura (Mikkelsen):
+            // Elimina 2 texture fetches + dFdx/dFdy(UV) + mat3 TBN por pixel (-66% presion TMU en AMD Latte).
+            float hC = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
+            vec3 surfGrad = sign(det) * (dFdx(hC) * r1 + dFdy(hC) * r2);
+            vec3 bumped = abs(det) * N - surfGrad * (bumpScale * 0.25);
+            N = bumped * inversesqrt(max(dot(bumped, bumped), 1e-12));
+        }
     }
 #endif
 
 #if USE_SHADOWS
-    float shadowFactor = ComputeDirectionalShadow(vLightSpacePos, N, dirL);
-    if (uPsData[SHADOW_DATA_IDX].x > 3.5) {
+    float cascadeIdx = 0.0;
+    float shadowFactor = ComputeDirectionalShadow(vLightSpacePos, vLightSpacePos1, N, dirL, cascadeIdx);
+    float sMode = uPsData[SHADOW_DATA_IDX].x;
+    if (sMode > 3.5 && sMode < 4.5) {
         vec3 dbgCol = mix(vec3(0.08, 0.12, 0.28), vec3(0.95, 0.96, 0.98), shadowFactor);
         fragColor = vec4(dbgCol, 1.0);
+        return;
+    }
+    if (sMode > 5.5) {
+        vec3 cTint = (cascadeIdx < 0.5) ? vec3(0.25, 0.92, 0.42) : vec3(0.28, 0.62, 0.98);
+        fragColor = vec4(cTint * mix(0.22, 1.0, shadowFactor), 1.0);
         return;
     }
     vec3 dirRad = uPsData[2].rgb * (1.25 * shadowFactor);
@@ -304,10 +386,19 @@ void main() {
     // Ruta PBR Cook-Torrance pre-factorizada para AMD Latte VLIW5 [OPT-468: 1 RCP/luz]
     vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
     float NdotV = max(dot(N, V), 0.001);
-    float a = roughness * roughness;
+#if USE_NORMAL_MAP
+    // Geometric Specular AA (Kaplanyan/Toksvig ligero sobre normales perturbadas, RTR4 Cap. 9.13)
+    vec3 dNdx = dFdx(N);
+    vec3 dNdy = dFdy(N);
+    float nVar = min(max(dot(dNdx, dNdx), dot(dNdy, dNdy)), 0.09);
+    float effRoughness = clamp(roughness + nVar, 0.05, 1.0);
+#else
+    float effRoughness = roughness;
+#endif
+    float a = effRoughness * effRoughness;
     float a2 = a * a;
     float a2m1 = a2 - 1.0;
-    float r1 = roughness + 1.0;
+    float r1 = effRoughness + 1.0;
     float k = (r1 * r1) * 0.125;
     float inv1mK = 1.0 - k;
     float ggxV = NdotV / (NdotV * inv1mK + k);
@@ -362,7 +453,7 @@ void main() {
     vec3 ambient = hemiColor * albedoLin * ambScale * (1.0 - 0.55 * metallic);
     vec3 envRefl = vec3(0.0);
     if (iblStrength > 0.01) {
-        // [OPT-468] IBL 1-fetch: SampleCubeAtlas(R) para reflejos nitidos + irradiancia hemisferica analitica (-50% costo IBL)
+        // Specular IBL Split-Sum (Karis BRDF LUT + irradiance hemisferica/SH)
         vec3 R = reflect(-V, N);
         vec3 envSpecS = clamp(SampleCubeAtlas(R), 0.0, 1.0);
         vec3 envSpec = envSpecS * envSpecS;
@@ -370,11 +461,12 @@ void main() {
         if (shW > 0.001) {
             envIrr = mix(envIrr, shIrr, shW);
         }
+        vec2 brdf = texture(uBrdfLUT, vec2(NdotV, effRoughness)).rg;
         vec3 F_ibl = FresnelSchlick(NdotV, F0);
         vec3 kD_ibl = (vec3(1.0) - F_ibl) * (1.0 - metallic);
         vec3 specBlur = mix(envSpec, envIrr, a);
         ambient = kD_ibl * envIrr * albedoLin * (0.45 * iblStrength) + ambient * (1.0 - 0.5 * iblStrength);
-        envRefl = F_ibl * specBlur * ((1.0 - roughness * 0.72) * iblStrength * 1.35);
+        envRefl = specBlur * (F0 * brdf.x + vec3(brdf.y)) * (iblStrength * 1.15);
     }
     vec3 color = ambient + envRefl + Lo;
     color = ToneMapACES(color * 1.18);
