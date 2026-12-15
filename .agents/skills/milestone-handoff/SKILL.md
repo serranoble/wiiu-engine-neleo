@@ -28,5 +28,9 @@ description: Token-efficient workflow for updating docs/CURRENT_STATE.md, append
    - Insert 1 row per new `OPT` right after `LAST_TABLE_LINE`.
    - Append a concise card (Área, Estado, Referencia, Problema, Mecanismo, Reusabilidad, PROS, CONTRAS, Recomendación Técnica) right before `PROTOCOL_HEADER_LINE`.
 
-4. **Verify LF:**
-   - Run `python scripts/agent_harness.py check --fix-lf` to guarantee `0 CRLF`.
+4. **Synchronize Public Docs Portal:**
+   - If the milestone adds or changes public capabilities, shaders, QA suites, SelfTests, or gates, update `docs/capacidades.md`, the relevant `docs/manual/*.md` page, `docs/index.md`, and `README.md`.
+
+5. **Verify LF & Docs Gate:**
+   - Run `python scripts/agent_harness.py check --fix-lf` to guarantee `0 CRLF` and `DOCS_API_HYGIENE: PASS`.
+   - Run `python scripts/agent_harness.py docs` to verify Doxygen (and MkDocs if installed) builds cleanly.

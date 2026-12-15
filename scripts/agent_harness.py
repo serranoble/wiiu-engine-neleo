@@ -19,8 +19,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TEXT_EXTS = {".cpp", ".hpp", ".h", ".c", ".py", ".sh", ".md", ".txt", ".cmake", ".vert", ".frag", ".json", ".lang", ".cfg"}
-TEXT_NAMES = {"CMakeLists.txt"}
+TEXT_EXTS = {".cpp", ".hpp", ".h", ".c", ".py", ".sh", ".md", ".txt", ".cmake", ".vert", ".frag", ".json", ".lang", ".cfg", ".yml", ".yaml", ".css"}
+TEXT_NAMES = {"CMakeLists.txt", "Doxyfile"}
 
 
 def run_cmd(cmd: list[str], cwd: Path = ROOT) -> tuple[int, str, str]:
@@ -88,12 +88,15 @@ def check_crlf(fix: bool) -> list[str]:
             if rel:
                 candidates.add(rel)
 
-    # Also always audit .agents/ and scripts/
-    for extra_dir in (ROOT / ".agents", ROOT / "scripts", ROOT / "docs"):
+    # Also always audit .agents/, .github/, scripts/, docs/ and root config files
+    for extra_dir in (ROOT / ".agents", ROOT / ".github", ROOT / "scripts", ROOT / "docs"):
         if extra_dir.exists():
             for p in extra_dir.rglob("*"):
                 if p.is_file() and is_text_source(p):
                     candidates.add(str(p.relative_to(ROOT)).replace("\\", "/"))
+    for extra_file in ("mkdocs.yml", "Doxyfile", "AGENTS.md", "README.md", "CONTRIBUTING.md"):
+        if (ROOT / extra_file).is_file():
+            candidates.add(extra_file)
 
     crlf_files: list[str] = []
     for rel in sorted(candidates):
@@ -980,26 +983,38 @@ def check_docs_api_hygiene() -> list[str]:
         issues.append("Missing Doxyfile in repo root")
     if not (ROOT / "docs" / "capacidades.md").is_file():
         issues.append("Missing docs/capacidades.md")
-    umbrella = ROOT / "include" / "NeleoEngine.hpp"
-    if not umbrella.is_file():
+
+    mkdocs_path = ROOT / "mkdocs.yml"
+    if not mkdocs_path.is_file():
+        issues.append("Missing mkdocs.yml")
+    else:
+        mk_txt = mkdocs_path.read_text(encoding="utf-8", errors="ignore")
+        if "doxygen/**" not in mk_txt:
+            issues.append("mkdocs.yml missing 'doxygen/**' in exclude_docs")
+        for line in mk_txt.splitlines():
+            m = re.match(r'^\s*-\s+[^:]+:\s*([A-Za-z0-9_./-]+\.md)\s*$', line)
+            if m:
+                doc_rel = m.group(1)
+                if not (ROOT / "docs" / doc_rel).is_file():
+                    issues.append(f"mkdocs.yml nav target missing: docs/{doc_rel}")
+
+    inc_dir = ROOT / "include"
+    if not (inc_dir / "NeleoEngine.hpp").is_file():
         issues.append("Missing include/NeleoEngine.hpp")
     else:
-        for line in umbrella.read_text(encoding="utf-8").splitlines():
-            m = re.match(r'^\s*#include\s+"([^"]+)"', line)
-            if not m:
-                continue
-            hdr = ROOT / "include" / m.group(1)
-            if not hdr.is_file():
-                issues.append(f"Umbrella include not found: {m.group(1)}")
+        excluded_names = {"SceneMenu.hpp", "SceneOptions.hpp", "NetTestModal.hpp", "Starfield3D.hpp"}
+        for hdr in sorted(inc_dir.rglob("*.hpp")):
+            name = hdr.name
+            if name in excluded_names or name.startswith(("SceneModel", "SceneQA_", "GraphicsQA")):
                 continue
             txt = hdr.read_text(encoding="utf-8", errors="ignore")
             if "@file" not in txt or "@ingroup" not in txt:
-                issues.append(f"Header missing @file/@ingroup: include/{m.group(1)}")
+                rel = str(hdr.relative_to(ROOT)).replace("\\", "/")
+                issues.append(f"Header missing @file/@ingroup: {rel}")
     return issues
 
 
 def cmd_docs(args: argparse.Namespace) -> int:
-    import shutil
     doxy = shutil.which("doxygen")
     if not doxy:
         print("DOCS: doxygen not found in PATH")
@@ -1009,9 +1024,33 @@ def cmd_docs(args: argparse.Namespace) -> int:
         print(res.stdout)
         print(res.stderr)
         return res.returncode
+
     warn_log = ROOT / "build-docs" / "doxygen_warnings.log"
-    warn_count = len(warn_log.read_text(encoding="utf-8", errors="ignore").splitlines()) if warn_log.is_file() else 0
-    print(f"DOXYGEN: OK -> build-docs/api/index.html (warnings: {warn_count})")
+    warn_lines = warn_log.read_text(encoding="utf-8", errors="ignore").splitlines() if warn_log.is_file() else []
+    print(f"DOXYGEN: OK -> build-docs/api/index.html (warnings: {len(warn_lines)})")
+
+    top_n = getattr(args, "top", 10)
+    if top_n > 0 and warn_lines:
+        counts: dict[str, int] = {}
+        root_str = str(ROOT).replace("\\", "/").lower()
+        for wl in warn_lines:
+            m = re.match(r'^(.+?):\d+:\s+warning:', wl)
+            if m:
+                fpath = m.group(1).replace("\\", "/")
+                if fpath.lower().startswith(root_str + "/"):
+                    fpath = fpath[len(root_str) + 1:]
+                counts[fpath] = counts.get(fpath, 0) + 1
+        if counts:
+            print(f"TOP {min(top_n, len(counts))} HEADERS BY DOXYGEN WARNINGS:")
+            for fpath, cnt in sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:top_n]:
+                print(f"  {cnt:4d}  {fpath}")
+
+    _, st_out, _ = run_cmd(["git", "status", "--porcelain"])
+    inc_changed = [l[3:].strip() for l in st_out.splitlines() if l.strip().endswith(".hpp") and "include/" in l]
+    doc_changed = [l[3:].strip() for l in st_out.splitlines() if "docs/" in l or "README.md" in l]
+    if inc_changed and not doc_changed:
+        print(f"DOC_DRIFT_HINT: {len(inc_changed)} header(s) modified in include/ with 0 changes in docs/")
+
     mkdocs = shutil.which("mkdocs")
     if mkdocs:
         mres = subprocess.run([mkdocs, "build", "--strict"], cwd=str(ROOT), capture_output=True, text=True)
@@ -1243,7 +1282,14 @@ def _build_win(target: str | None) -> int:
     old_path = os.environ.get("PATH", "")
     os.environ["PATH"] = str(win_bin) + os.pathsep + old_path
     try:
-        return run_filtered_build("build-win", win_target)
+        rc = run_filtered_build("build-win", win_target)
+        if rc != 0 and (build_win / "build.ninja").exists():
+            # Recover from Ninja manifest dirty loop on synced filesystems (e.g. Google Drive)
+            cfg_cmd = [cmake_bin, "-S", str(ROOT), "-B", str(build_win)]
+            rc_cfg, _, _ = run_cmd(cfg_cmd)
+            if rc_cfg == 0:
+                rc = run_filtered_build("build-win", win_target)
+        return rc
     finally:
         os.environ["PATH"] = old_path
 
@@ -1388,6 +1434,7 @@ def main() -> int:
     p_tst.set_defaults(func=cmd_test)
 
     p_doc = sub.add_parser("docs", help="Build Doxygen API reference (and MkDocs if installed)")
+    p_doc.add_argument("--top", type=int, default=10, help="Show top N headers with Doxygen warnings (0 to disable)")
     p_doc.set_defaults(func=cmd_docs)
 
     args = parser.parse_args()

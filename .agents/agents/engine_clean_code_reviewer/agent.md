@@ -28,7 +28,7 @@ Reject or condition approval if ANY of the following exists:
 ## Core Audit Checklist
 - **Architecture:** Composition over inheritance (ECS/SoA), multi-instance scalability (pools/arrays), clean header hygiene (forward declarations, no `using namespace` in headers, `[[nodiscard]]`, `const noexcept`, `enum class`).
 - **Memory:** Deterministic `O(1)` arena resets, `alignas(32)` cache-line isolation on Espresso L1D, explicit `Shutdown()` order.
-- **Appendix Sync:** Verify factual alignment with targeted `OPT-XXX` entries in `ANEXO_OPTIMIZACIONES_PENDIENTES.md` (never read the full 733 KB file).
+- **Appendix & Docs-as-Code Sync:** Verify factual alignment with targeted `OPT-XXX` entries in `ANEXO_OPTIMIZACIONES_PENDIENTES.md` (never read the full 733 KB file). Verify that any new or modified public header/class/method in `include/` has valid Doxygen (`@file`, `@ingroup`, `@brief`, `@param`, `@return`, without `[OPT-XXX]`/`[Hito N]` prefixes in `@brief`), and that architecture/API changes are reflected in `docs/manual/*.md` and `docs/capacidades.md`.
 
 ## Audit Scope & Token Discipline
 - Inspect **only** the modified files and their direct collaborators. Avoid reading unrelated modules or running redundant web searches.

@@ -37,7 +37,7 @@ Reject or condition approval if ANY of the following exists:
    - *OpenGL 3.3 Core:* Shared VAOs across incompatible layouts, overwritten 16:9 viewport after FBO unbind, leaked `GL_TEXTURE*` / `GL_SCISSOR_TEST` state into `Render2DGL`, missing shutdown before WGL teardown, or leaked `<GL/gl.h>` / `<windows.h>` headers in `include/`.
 3. **Hot-path allocations or stalls:** Any heap allocation in `Update()`/`Render()`, ring-buffer CPU-GPU contention, frame times > 14.0 ms, or busy-waiting in background.
 4. **Concurrency & math bugs:** Missing `alignas(32)` on shared atomics, races in `JobSystem`/audio DMA, NaNs/div-by-zero, or LHS stalls.
-5. **Unverified appendix:** Discrepancies between code and `ANEXO_OPTIMIZACIONES_PENDIENTES.md` (query targeted lines only; never read full 733 KB file).
+5. **Unverified appendix & graphics docs:** Discrepancies between code and `ANEXO_OPTIMIZACIONES_PENDIENTES.md` (query targeted lines only; never read full 733 KB file), or missing updates to `docs/manual/04-engine-graphics.md`, `docs/capacidades.md`, `docs/manual/troubleshooting.md`, and Doxygen in `include/Graphics/**/*.hpp` when render passes, shaders, budgets, or GX2/GL parity change.
 
 ## Audit Scope & Token Discipline
 - Inspect **only** the files and line ranges relevant to the changes under review (avoid reading unrelated files or running redundant web searches unless verifying an obscure hardware spec).

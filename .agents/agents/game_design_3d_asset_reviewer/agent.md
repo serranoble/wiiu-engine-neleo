@@ -22,11 +22,11 @@ Perform **mandatory pre-implementation audits** of gameplay design, visual reada
 ## Mandatory Asset Gatekeeper (Pre-Implementation Block)
 Before any graphical feature, shader, or scene implementation begins:
 1. **Catalog every required resource:**
-   - **3D Meshes:** paths (`.wmesh`, `.obj`, `.fbx`), poly budget, stride (`48 B` static / `80 B` skinned), UVs, normals, Y-up metric scale (`1.0 = 1 m`), and pivots.
+   - **3D Meshes:** paths (`.wmesh` v2, `.obj`, `.fbx`), poly budget, stride (`24 B` static `.wmesh` v2 / `80 B` skinned), UVs, normals, Y-up metric scale (`1.0 = 1 m`), and pivots.
    - **Textures:** paths (`.wtex`, `.wcube`, `.png`), power-of-two dims (`128..2048`), format (`BC1`/`BC3`/`RGBA8`), full mip chain, sRGB vs Linear.
    - **Materials & Shaders:** paired shaders (`.vert`/`.frag`/`.gsh` parity), blend mode (`Opaque`, `AlphaBlend`, `AlphaCutout`), depth/cull state, uniform blocks.
    - **UI & HUD:** fonts, palettes, touch bounds ($\ge 36 \times 36\text{ px}$), safe zones ($\ge 5\%$) across Wii U TV (720p/1080p), GamePad DRC (854×480), and ROG Ally (1080p 16:9 letterboxed, XInput + touch).
-2. **Verify physically on disk** under `assets/` / `content/` in cooked runtime-ready form (`mesh_cooker.py`).
+2. **Verify physically on disk** under `assets/` / `content/` in cooked runtime-ready form (`tools/cooker/cook_model.py` / `asset_cooker.py`).
 3. **Strict Halt:** If **any** asset is missing, un-cooked, or invalid, emit:
    - `🚨 ESTADO: BLOQUEADO (ASSETS INCOMPLETOS / FALTANTES)` with exact asset creation/cooking instructions; implementation MUST stop.
    - Only emit `✅ ESTADO: APROBADO (TODOS LOS ASSETS VERIFICADOS Y LISTOS PARA IMPLEMENTACIÓN)` when 100% verified on disk and within hardware budgets.

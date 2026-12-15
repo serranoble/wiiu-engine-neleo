@@ -63,3 +63,10 @@ Este documento establece las reglas obligatorias e inviolables de desarrollo, co
   - Cada nuevo subsistema, funcionalidad gráfica o corrección de bug crítico debe incorporar su validación correspondiente en el orquestador unificado `EngineSelfTestSuite` (Zero-Alloc en consulta, reporte estructurado por subsistema).
   - Si la funcionalidad o corrección protege un invariante de silicio, memoria o arquitectura (p. ej. `GX2DepthBuffer`, orden de registros HiZ, guardas ProcUI, DAG), debe añadirse además un chequeo estático en `scripts/agent_harness.py check`.
   - El avance y las brechas pendientes por cada una de las 8 librerías del motor se rastrean en [`docs/ENGINE_VALIDATION_PLAN.md`](docs/ENGINE_VALIDATION_PLAN.md).
+
+---
+
+## 7. Mantenimiento Continuo de la Documentación (*Docs-as-Code*)
+- **API Pública (`include/`):** Todo header, clase, struct, enum o método público nuevo o modificado debe incluir documentación Doxygen válida (`@file`, `@ingroup`, `@brief`, `@param`, `@return`), siguiendo [`docs/contributing/guia-estilo-documentacion.md`](docs/contributing/guia-estilo-documentacion.md) y sin prefijos internos (`[OPT-XXX]`, `[Hito N]`) en `@brief`.
+- **Portal Técnico (`docs/`):** Todo cambio en capacidades del motor, subsistemas, shaders, presupuestos o flujos de trabajo debe reflejarse en [`docs/capacidades.md`](docs/capacidades.md) y en el manual correspondiente de `docs/manual/`.
+- **Validación Obligatoria:** Antes de cerrar cualquier hito, ejecutar `python scripts/agent_harness.py check` (`DOCS_API_HYGIENE: PASS`) y `python scripts/agent_harness.py docs` para verificar Doxygen/MkDocs sin errores.
