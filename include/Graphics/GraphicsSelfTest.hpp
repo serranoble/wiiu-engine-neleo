@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file GraphicsSelfTest.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de GraphicsSelfTest.
+ */
+
 #include "Core/Diagnostics/SelfTestTypes.hpp"
 
 namespace Neleo::Graphics {

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file UIComponents.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de UIComponents.
+ */
+
 #include "Graphics/Color.hpp"
 #include "Input/InputManager.hpp"
 #include <string_view>

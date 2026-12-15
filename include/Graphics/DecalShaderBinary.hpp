@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file DecalShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de DecalShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

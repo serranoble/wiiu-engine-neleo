@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AnimationSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de AnimationSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 
 namespace Neleo {

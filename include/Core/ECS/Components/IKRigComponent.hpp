@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file IKRigComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de IKRigComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <algorithm>
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file StaticMesh.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de StaticMesh.
+ */
+
 #include "Graphics/Mesh/MeshBinaryFormat.hpp"
 #include "Graphics/Math3D.hpp"
 #include "Core/ECS/Components/MeshComponent.hpp"

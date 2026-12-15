@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Render2DGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de Render2DGX2.
+ */
+
 #include "Graphics/Color.hpp"
 #include "Graphics/Math3D.hpp"
 #include <string_view>

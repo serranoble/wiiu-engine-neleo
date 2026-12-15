@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SensoryBlackboard.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de SensoryBlackboard.
+ */
+
 #include "Core/ECS/Entity.hpp"
 #include "Graphics/Math3D.hpp"
 #include <array>

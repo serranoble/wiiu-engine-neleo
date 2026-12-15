@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SteeringBehaviors.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de SteeringBehaviors.
+ */
+
 #include "Graphics/Math3D.hpp"
 
 namespace Neleo {

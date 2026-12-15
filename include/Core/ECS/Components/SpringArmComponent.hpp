@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SpringArmComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SpringArmComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 
 namespace Neleo {

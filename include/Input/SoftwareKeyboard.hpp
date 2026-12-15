@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SoftwareKeyboard.hpp
+ * @ingroup engine_input
+ * @brief Declaraciones públicas de SoftwareKeyboard.
+ */
+
 #include <cstddef>
 #include <cstdint>
 

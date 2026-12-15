@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AssetManager.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de AssetManager.
+ */
+
 #include <string>
 #include <vector>
 #include <cstdint>

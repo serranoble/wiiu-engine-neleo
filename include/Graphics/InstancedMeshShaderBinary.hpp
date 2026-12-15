@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file InstancedMeshShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de InstancedMeshShaderBinary.
+ */
 #include <cstdint>
 #include <cstddef>
 

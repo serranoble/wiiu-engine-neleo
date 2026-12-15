@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AISelfTest.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de AISelfTest.
+ */
+
 #include "Core/Diagnostics/SelfTestTypes.hpp"
 
 namespace Neleo::AI {

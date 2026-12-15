@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file DebugFreeCamera.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de DebugFreeCamera.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Input/VirtualGamepad.hpp"
 #include <algorithm>

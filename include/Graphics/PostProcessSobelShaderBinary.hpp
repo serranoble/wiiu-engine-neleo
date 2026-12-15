@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PostProcessSobelShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PostProcessSobelShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

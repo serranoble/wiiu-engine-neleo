@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Skeleton.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de Skeleton.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <cstdint>
 #include <cstring>

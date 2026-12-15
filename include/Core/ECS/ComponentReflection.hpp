@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ComponentReflection.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ComponentReflection.
+ */
+
 #include <algorithm>
 #include <array>
 #include <cmath>

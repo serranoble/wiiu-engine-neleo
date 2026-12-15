@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AStarPathfinder.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de AStarPathfinder.
+ */
+
 #include "Core/AI/NavGraph.hpp"
 #include <array>
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AudioSelfTest.hpp
+ * @ingroup engine_audio
+ * @brief Declaraciones públicas de AudioSelfTest.
+ */
+
 #include "Core/Diagnostics/SelfTestTypes.hpp"
 
 namespace Neleo::Audio {

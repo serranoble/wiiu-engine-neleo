@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file StudioTurntableComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de StudioTurntableComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <cmath>
 

@@ -9,10 +9,12 @@ Motor de videojuegos 3D modular de alto rendimiento en **C++20**, con soporte na
 La documentación técnica, tutoriales y referencia de arquitectura se mantienen en **MkDocs Material**:
 
 - **Portal Web:** [https://serranoble.github.io/wiiu-engine-neleo/](https://serranoble.github.io/wiiu-engine-neleo/)
-- **Vista previa local:** `pip install mkdocs-material` y luego `mkdocs serve`
+- **Referencia de API C++20 (Doxygen):** [https://serranoble.github.io/wiiu-engine-neleo/api/](https://serranoble.github.io/wiiu-engine-neleo/api/)
+- **Vista previa local:** `pip install mkdocs-material` y luego `mkdocs serve` (y `python scripts/agent_harness.py docs` para Doxygen)
 
 | Sección | Contenido | Enlace |
 | :--- | :--- | :--- |
+| **Capacidades** | Matriz completa de subsistemas y paridad Wii U / Windows | [`docs/capacidades.md`](docs/capacidades.md) |
 | **Inicio Rápido** | Toolchains (devkitPro / MinGW), compilación dual y pruebas | [`docs/manual/01-inicio-rapido.md`](docs/manual/01-inicio-rapido.md) |
 | **Arquitectura** | DAG de 8 librerías, Link-Time PAL, Zero-Alloc y MEM1/MEM2 | [`docs/manual/02-arquitectura.md`](docs/manual/02-arquitectura.md) |
 | **Las 8 Librerías** | `core`, `graphics`, `physics`, `audio`, `input`, `ai`, `net`, `framework` | [`docs/index.md`](docs/index.md) |

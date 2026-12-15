@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file FullscreenBlitShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de FullscreenBlitShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/fullscreen_blit.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

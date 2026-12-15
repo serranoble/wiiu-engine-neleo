@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CameraComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CameraComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <cstdint>
 

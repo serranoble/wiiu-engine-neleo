@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ForwardRendererGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ForwardRendererGX2.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/MaterialSystem.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"

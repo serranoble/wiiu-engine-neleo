@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file UI2DSDFShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de UI2DSDFShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

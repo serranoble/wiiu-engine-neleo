@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PBRMeshShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PBRMeshShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/pbr_mesh_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AudioEmitterComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de AudioEmitterComponent.
+ */
+
 #include "Audio/Audio3DTypes.hpp"
 
 namespace Neleo {

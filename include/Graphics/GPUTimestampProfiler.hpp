@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file GPUTimestampProfiler.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de GPUTimestampProfiler.
+ */
+
 #include <array>
 #include <cstdint>
 

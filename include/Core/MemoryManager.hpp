@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MemoryManager.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de MemoryManager.
+ */
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>

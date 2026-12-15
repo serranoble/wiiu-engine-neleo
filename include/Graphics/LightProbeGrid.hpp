@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file LightProbeGrid.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de LightProbeGrid.
+ */
+
 #include "Core/Math/PRNG.hpp"
 #include "Core/Spatial/StacklessBVH.hpp"
 #include "Graphics/Math3D.hpp"

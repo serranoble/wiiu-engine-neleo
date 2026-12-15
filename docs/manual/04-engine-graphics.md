@@ -2,6 +2,8 @@
 
 `engine_graphics` implementa un pipeline moderno con paridad exacta entre **AMD Latte GX2 (Wii U)** y **OpenGL 3.3 Core (Windows x64)**, respetando presupuestos estrictos de GPRs y ancho de banda de MEM1/MEM2.
 
+> **Referencia de API:** Consulta las clases y métodos completos en el módulo [`engine_graphics`](https://serranoble.github.io/wiiu-engine-neleo/api/group__engine__graphics.html).
+
 ---
 
 ## 1. Arquitectura del `RenderGraph` y Pases

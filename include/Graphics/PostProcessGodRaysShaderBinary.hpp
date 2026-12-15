@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PostProcessGodRaysShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PostProcessGodRaysShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

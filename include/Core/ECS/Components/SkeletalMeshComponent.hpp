@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SkeletalMeshComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SkeletalMeshComponent.
+ */
+
 #include "Graphics/Animation/Skeleton.hpp"
 #include "Graphics/Animation/AnimationClip.hpp"
 #include <cstdint>

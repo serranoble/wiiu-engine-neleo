@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SpatialBVH.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SpatialBVH.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Core/Spatial/FrustumTypes.hpp"
 #include <cstdint>

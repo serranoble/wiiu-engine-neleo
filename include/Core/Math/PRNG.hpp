@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PRNG.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de PRNG.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/Color.hpp"
 #include <cstdint>

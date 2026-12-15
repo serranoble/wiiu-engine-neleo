@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NetReplication.hpp
+ * @ingroup engine_net
+ * @brief Declaraciones públicas de NetReplication.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Net/NetBitStream.hpp"
 #include "Net/NetTypes.hpp"

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NetIdentityComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de NetIdentityComponent.
+ */
+
 #include <cstdint>
 
 namespace Neleo {

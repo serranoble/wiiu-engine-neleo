@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AnimatorComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de AnimatorComponent.
+ */
+
 #include "Graphics/Animation/AnimationClip.hpp"
 #include <algorithm>
 #include <cmath>

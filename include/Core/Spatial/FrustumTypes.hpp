@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file FrustumTypes.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de FrustumTypes.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <cmath>
 

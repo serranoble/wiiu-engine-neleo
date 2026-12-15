@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file GLFunctions.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de GLFunctions.
+ */
+
 #include <cstddef>
 #include <cstdint>
 

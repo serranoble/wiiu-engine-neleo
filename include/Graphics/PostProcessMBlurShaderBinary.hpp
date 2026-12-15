@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file PostProcessMBlurShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PostProcessMBlurShaderBinary.
+ */
 #include <cstddef>
 #include <cstdint>
 

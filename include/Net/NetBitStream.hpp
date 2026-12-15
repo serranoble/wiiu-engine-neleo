@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NetBitStream.hpp
+ * @ingroup engine_net
+ * @brief Declaraciones públicas de NetBitStream.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Net/NetTypes.hpp"
 #include <cstddef>

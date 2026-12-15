@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PostProcessHDRShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PostProcessHDRShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

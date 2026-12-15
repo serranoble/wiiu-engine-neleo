@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PostProcessDoFShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PostProcessDoFShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

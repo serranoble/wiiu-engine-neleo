@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Render2DGL.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de Render2DGL.
+ */
+
 #include "Graphics/Color.hpp"
 #include <array>
 #include <cstdint>

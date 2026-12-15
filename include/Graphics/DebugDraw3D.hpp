@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file DebugDraw3D.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de DebugDraw3D.
+ */
+
 #include "Graphics/Color.hpp"
 #include "Graphics/Math3D.hpp"
 

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CameraSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CameraSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/ECS/Components/CameraComponent.hpp"

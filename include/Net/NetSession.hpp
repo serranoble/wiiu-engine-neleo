@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NetSession.hpp
+ * @ingroup engine_net
+ * @brief Declaraciones públicas de NetSession.
+ */
+
 #include "Net/NetTypes.hpp"
 #include "Net/NetSocket.hpp"
 #include <array>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file HUDOverlay.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de HUDOverlay.
+ */
+
 #include "Input/InputManager.hpp"
 
 namespace Neleo {

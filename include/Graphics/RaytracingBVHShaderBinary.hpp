@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RaytracingBVHShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RaytracingBVHShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/raytracing_bvh.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

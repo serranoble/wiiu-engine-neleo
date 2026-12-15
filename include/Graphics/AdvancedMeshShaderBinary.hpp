@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file AdvancedMeshShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de AdvancedMeshShaderBinary.
+ */
 #include <cstdint>
 #include <cstddef>
 

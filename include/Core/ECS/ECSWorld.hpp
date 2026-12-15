@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ECSWorld.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ECSWorld.
+ */
+
 #include <atomic>
 #include <memory>
 #include <array>

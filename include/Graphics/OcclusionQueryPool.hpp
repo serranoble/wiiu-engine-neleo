@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file OcclusionQueryPool.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de OcclusionQueryPool.
+ */
+
 #include "Core/Spatial/SpatialBVH.hpp"
 #include "Graphics/Math3D.hpp"
 #include <array>

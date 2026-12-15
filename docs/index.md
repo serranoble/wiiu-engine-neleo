@@ -38,6 +38,14 @@ Su arquitectura implementa al **100%** los subsistemas de *Game Engine Architect
 
     [:octicons-arrow-right-24: Explorar Pipelines y QA](manual/12-qa-benchmarks-silicio.md)
 
+-   :material-check-decagram:{ .lg .middle } **Capacidades y API C++20**
+
+    ---
+
+    Matriz completa de subsistemas, paridad Wii U / Windows y referencia de clases generada con Doxygen.
+
+    [:octicons-arrow-right-24: Ver Capacidades](capacidades.md) · [:octicons-arrow-right-24: Referencia API](https://serranoble.github.io/wiiu-engine-neleo/api/)
+
 </div>
 
 ---

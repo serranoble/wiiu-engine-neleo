@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CoreSelfTest.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CoreSelfTest.
+ */
+
 #include "Core/Diagnostics/SelfTestTypes.hpp"
 
 namespace Neleo::Diagnostics {

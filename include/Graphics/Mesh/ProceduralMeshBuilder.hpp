@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ProceduralMeshBuilder.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ProceduralMeshBuilder.
+ */
+
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include "Core/Math/SplineCurve.hpp"
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PhysicsSelfTest.hpp
+ * @ingroup engine_physics
+ * @brief Declaraciones públicas de PhysicsSelfTest.
+ */
+
 #include "Core/Diagnostics/SelfTestTypes.hpp"
 
 namespace Neleo::Physics {

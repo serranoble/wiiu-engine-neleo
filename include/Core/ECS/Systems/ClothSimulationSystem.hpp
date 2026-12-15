@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ClothSimulationSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ClothSimulationSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Graphics/Math3D.hpp"
 

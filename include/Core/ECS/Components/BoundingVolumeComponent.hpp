@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file BoundingVolumeComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de BoundingVolumeComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 
 namespace Neleo {

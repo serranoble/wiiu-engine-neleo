@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CameraRaycastHelper.hpp
+ * @ingroup engine_physics
+ * @brief Declaraciones públicas de CameraRaycastHelper.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"

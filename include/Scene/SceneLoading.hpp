@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SceneLoading.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de SceneLoading.
+ */
+
 #include "Scene/IScene.hpp"
 #include "Core/StackString.hpp"
 #include "Graphics/Color.hpp"

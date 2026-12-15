@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file HierarchyComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de HierarchyComponent.
+ */
+
 #include "Core/ECS/Entity.hpp"
 #include <cstdint>
 

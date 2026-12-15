@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file NPRProcShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de NPRProcShaderBinary.
+ */
 #include <cstdint>
 
 // Auto-generated from assets/shaders/npr_proc_gx2.gsh (LF only)

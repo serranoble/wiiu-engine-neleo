@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Math3D.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de Math3D.
+ */
+
 #include <cmath>
 #include <cstdint>
 

@@ -69,20 +69,25 @@ exclude_docs: |
   TUTORIAL_PRIMER_JUEGO_MULTIPLATAFORMA.md
 
 nav:
-  - Inicio: index.md
-  - Primeros Pasos:
+  - Inicio:
+      - Visión General: index.md
+      - Capacidades del Motor: capacidades.md
+  - Tutoriales:
       - Inicio Rápido e Instalación: manual/01-inicio-rapido.md
-      - Arquitectura del Motor: manual/02-arquitectura.md
-  - Las 8 Librerías:
+      - Tu Primer Juego 3D Multiplataforma: manual/09-tutorial-primer-juego.md
+  - Guías de Subsistemas:
       - engine_core (ECS, Memoria, SIMD, Escena): manual/03-engine-core.md
       - engine_graphics (PBR, Sombras, Post-Proceso, RHI): manual/04-engine-graphics.md
       - engine_physics (Colisiones, KCC, Rígidos, Tela): manual/05-engine-physics.md
       - engine_audio e engine_input (Audio 3D y HID): manual/06-engine-audio-input.md
       - engine_ai y engine_net (IA y Multijugador): manual/07-engine-ai-net.md
       - engine_framework (Escenas, HUD, Debug, SelfTest): manual/08-engine-framework.md
-  - Tutoriales y Recetas:
-      - Tu Primer Juego 3D Multiplataforma: manual/09-tutorial-primer-juego.md
+  - Recetas y Pipelines:
       - Recetas Avanzadas de Producción: manual/10-recetas-avanzadas.md
-  - Pipelines y Silicio:
       - Cooker, Shaders CafeGLSL y Despliegue: manual/11-pipelines-activos-shaders.md
+      - Resolución de Problemas: manual/troubleshooting.md
+  - Arquitectura y Silicio:
+      - Arquitectura del Motor: manual/02-arquitectura.md
       - Suites QA (G1-G15), Gates y Silicio: manual/12-qa-benchmarks-silicio.md
+      - Guía de Estilo Documental: contributing/guia-estilo-documentacion.md
+  - Referencia API (C++): https://serranoble.github.io/wiiu-engine-neleo/api/

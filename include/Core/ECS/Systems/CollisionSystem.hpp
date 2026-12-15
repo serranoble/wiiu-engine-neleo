@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CollisionSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CollisionSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/ECS/Components/ColliderComponent.hpp"

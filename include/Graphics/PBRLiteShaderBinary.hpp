@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PBRLiteShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PBRLiteShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/pbr_lite_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

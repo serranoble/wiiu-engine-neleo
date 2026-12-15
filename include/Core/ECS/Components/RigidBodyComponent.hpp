@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RigidBodyComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de RigidBodyComponent.
+ */
+
 #include <cstdint>
 #include <algorithm>
 #include "Graphics/Math3D.hpp"

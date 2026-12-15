@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MaterialComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de MaterialComponent.
+ */
+
 #include "Graphics/Color.hpp"
 #include "Core/ResourceHandle.hpp"
 #include <cstdint>

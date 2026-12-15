@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AudioManager.hpp
+ * @ingroup engine_audio
+ * @brief Declaraciones públicas de AudioManager.
+ */
+
 #include <array>
 #include <cstdio>
 #include <vector>

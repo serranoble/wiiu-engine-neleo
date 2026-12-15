@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CullingSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CullingSystem.
+ */
+
 #include "Core/Spatial/FrustumTypes.hpp"
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"

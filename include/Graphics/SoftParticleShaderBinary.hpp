@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SoftParticleShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de SoftParticleShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

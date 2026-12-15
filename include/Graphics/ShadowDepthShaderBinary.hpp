@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file ShadowDepthShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ShadowDepthShaderBinary.
+ */
 #include <cstdint>
 #include <cstddef>
 

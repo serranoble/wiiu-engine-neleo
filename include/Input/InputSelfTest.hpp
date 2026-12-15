@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file InputSelfTest.hpp
+ * @ingroup engine_input
+ * @brief Declaraciones públicas de InputSelfTest.
+ */
+
 #include "Core/Diagnostics/SelfTestTypes.hpp"
 
 namespace Neleo::Input {

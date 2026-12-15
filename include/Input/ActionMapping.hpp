@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ActionMapping.hpp
+ * @ingroup engine_input
+ * @brief Declaraciones públicas de ActionMapping.
+ */
+
 #include "Input/VirtualGamepad.hpp"
 #include <cstdint>
 

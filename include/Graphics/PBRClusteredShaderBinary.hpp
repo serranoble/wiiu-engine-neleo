@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PBRClusteredShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PBRClusteredShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/pbr_clustered_gx2.gsh.
 #include <cstddef>
 #include <cstdint>

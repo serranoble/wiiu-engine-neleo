@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Light.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de Light.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/Color.hpp"
 #include <algorithm>

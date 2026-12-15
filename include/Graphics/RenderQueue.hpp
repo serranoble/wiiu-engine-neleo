@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RenderQueue.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RenderQueue.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/MaterialSystem.hpp"
 #include "Core/ECS/Components/MaterialComponent.hpp"

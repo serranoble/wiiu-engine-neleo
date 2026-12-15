@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file InputContextStack.hpp
+ * @ingroup engine_input
+ * @brief Declaraciones públicas de InputContextStack.
+ */
+
 #include "Input/ActionMapping.hpp"
 #include <array>
 #include <cstddef>

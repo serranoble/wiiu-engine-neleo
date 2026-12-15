@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RenderQueuePBR.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RenderQueuePBR.
+ */
+
 #include "Core/Spatial/Frustum.hpp"
 #include "Graphics/Math3D.hpp"
 #include "Graphics/MaterialSystem.hpp"

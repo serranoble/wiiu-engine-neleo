@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file StacklessBVH.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de StacklessBVH.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <array>
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RumbleManager.hpp
+ * @ingroup engine_input
+ * @brief Declaraciones públicas de RumbleManager.
+ */
+
 #include <cstdint>
 #include <cstddef>
 #include <algorithm>

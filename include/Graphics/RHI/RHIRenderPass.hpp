@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RHIRenderPass.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RHIRenderPass.
+ */
+
 #include <cstdint>
 
 #if defined(__WIIU__) || defined(__wiiu__)

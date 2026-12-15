@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file BehaviorTreeSystem.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de BehaviorTreeSystem.
+ */
+
 #include "Core/AI/BehaviorTreeComponent.hpp"
 #include "Core/ECS/ECSWorld.hpp"
 

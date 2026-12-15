@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file DisplayCompositor.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de DisplayCompositor.
+ */
+
 #include "Core/ECS/Components/CameraComponent.hpp"
 #include <cstdint>
 

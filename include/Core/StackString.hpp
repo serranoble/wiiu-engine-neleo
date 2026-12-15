@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file StackString.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de StackString.
+ */
+
 #include <cstddef>
 #include <cstdio>
 #include <cstdarg>

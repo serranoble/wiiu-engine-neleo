@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NetSelfTest.hpp
+ * @ingroup engine_net
+ * @brief Declaraciones públicas de NetSelfTest.
+ */
+
 #include "Core/Diagnostics/SelfTestTypes.hpp"
 
 namespace Neleo::Net {

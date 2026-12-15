@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file TextureLoaderGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de TextureLoaderGX2.
+ */
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>

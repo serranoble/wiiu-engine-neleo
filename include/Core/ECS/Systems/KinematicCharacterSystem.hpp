@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file KinematicCharacterSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de KinematicCharacterSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/ECS/Components/KinematicCharacterComponent.hpp"

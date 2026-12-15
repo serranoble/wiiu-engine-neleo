@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Win32InputBridge.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de Win32InputBridge.
+ */
+
 #include <array>
 #include <cstdint>
 

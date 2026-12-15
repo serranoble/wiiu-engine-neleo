@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file EngineConfig.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de EngineConfig.
+ */
+
 #include "Core/Config/PlatformTier.hpp"
 #include <cstddef>
 #include <cstdint>

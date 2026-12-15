@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file StudioTurntableSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de StudioTurntableSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/StudioTurntableComponent.hpp"
 

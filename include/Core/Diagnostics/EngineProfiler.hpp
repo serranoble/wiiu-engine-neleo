@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file EngineProfiler.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de EngineProfiler.
+ */
+
 #include "Platform/PlatformClock.hpp"
 #include <array>
 #include <cstdint>

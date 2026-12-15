@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file TransformComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de TransformComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 
 namespace Neleo {

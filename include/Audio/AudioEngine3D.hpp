@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AudioEngine3D.hpp
+ * @ingroup engine_audio
+ * @brief Declaraciones públicas de AudioEngine3D.
+ */
+
 #include "Audio/Audio3DTypes.hpp"
 #include <array>
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file UI2DShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de UI2DShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/ui2d_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

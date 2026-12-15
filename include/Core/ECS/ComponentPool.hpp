@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ComponentPool.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ComponentPool.
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <utility>

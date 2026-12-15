@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SpringArmSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SpringArmSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/SpringArmComponent.hpp"
 #include "Core/ECS/Components/StudioTurntableComponent.hpp"

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file InputManager.hpp
+ * @ingroup engine_input
+ * @brief Declaraciones públicas de InputManager.
+ */
+
 #include "Core/StackString.hpp"
 #include "Input/VirtualGamepad.hpp"
 #include "Input/ActionMapping.hpp"

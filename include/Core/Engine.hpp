@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Engine.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de Engine.
+ */
+
 #include "Core/Window.hpp"
 #include "Core/Time/GameClock.hpp"
 #include <memory>

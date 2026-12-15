@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PBRSpecializedShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PBRSpecializedShaderBinary.
+ */
+
 #include <cstddef>
 #include <cstdint>
 

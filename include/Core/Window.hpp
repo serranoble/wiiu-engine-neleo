@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Window.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de Window.
+ */
+
 #include "Graphics/Color.hpp"
 #include <string>
 

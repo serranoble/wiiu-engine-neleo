@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SkyboxRenderPass.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de SkyboxRenderPass.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Graphics/ForwardRendererGX2.hpp"
 

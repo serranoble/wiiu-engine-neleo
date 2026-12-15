@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CameraRelativeMovementSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CameraRelativeMovementSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/KinematicCharacterComponent.hpp"
 #include "Graphics/Math3D.hpp"

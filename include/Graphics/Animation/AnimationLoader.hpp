@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AnimationLoader.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de AnimationLoader.
+ */
+
 #include "Graphics/Animation/Skeleton.hpp"
 #include "Graphics/Animation/AnimationClip.hpp"
 #include "Core/AssetManager.hpp"

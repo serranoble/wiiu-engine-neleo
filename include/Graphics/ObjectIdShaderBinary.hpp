@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ObjectIdShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ObjectIdShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/object_id_gx2.gsh.
 #include <cstddef>
 #include <cstdint>

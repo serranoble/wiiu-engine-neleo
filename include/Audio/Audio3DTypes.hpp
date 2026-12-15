@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Audio3DTypes.hpp
+ * @ingroup engine_audio
+ * @brief Declaraciones públicas de Audio3DTypes.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <cstdint>
 #include <vector>

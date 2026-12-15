@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ShadowSystem.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ShadowSystem.
+ */
+
 #include "Core/Config/PlatformTier.hpp"
 #include "Graphics/Math3D.hpp"
 #include <cstdint>

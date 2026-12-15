@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Color.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de Color.
+ */
+
 #include <cstdint>
 #include <cstdlib>
 

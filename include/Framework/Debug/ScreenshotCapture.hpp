@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ScreenshotCapture.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de ScreenshotCapture.
+ */
+
 #include <array>
 #include <atomic>
 #include <cstddef>

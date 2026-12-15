@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ShadowsShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ShadowsShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/shadows_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ResourceHandle.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ResourceHandle.
+ */
+
 #include <cstdint>
 #include <cstddef>
 #include <new>

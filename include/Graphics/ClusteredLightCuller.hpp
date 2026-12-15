@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ClusteredLightCuller.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ClusteredLightCuller.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <array>
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MeshComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de MeshComponent.
+ */
+
 #include <cstdint>
 
 namespace Neleo {

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AIControllerComponent.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de AIControllerComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Core/AI/NavGraph.hpp"
 #include "Core/AI/AStarPathfinder.hpp"

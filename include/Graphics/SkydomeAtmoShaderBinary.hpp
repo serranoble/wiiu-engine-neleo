@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SkydomeAtmoShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de SkydomeAtmoShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

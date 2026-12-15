@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file LocalizationManager.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de LocalizationManager.
+ */
+
 #include <array>
 #include <cstddef>
 #include <cstdint>

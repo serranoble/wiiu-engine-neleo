@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file GameScene3D.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de GameScene3D.
+ */
+
 #include "Scene/IScene.hpp"
 #include "Graphics/Color.hpp"
 #include "Graphics/Math3D.hpp"

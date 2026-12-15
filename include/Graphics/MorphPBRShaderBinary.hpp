@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MorphPBRShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de MorphPBRShaderBinary.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

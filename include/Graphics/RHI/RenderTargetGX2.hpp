@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RenderTargetGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RenderTargetGX2.
+ */
+
 #include "Graphics/Texture/TextureLoaderGX2.hpp"
 #include <cstdint>
 

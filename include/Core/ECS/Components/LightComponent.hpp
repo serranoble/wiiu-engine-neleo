@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file LightComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de LightComponent.
+ */
+
 #include "Graphics/Color.hpp"
 #include <cstdint>
 

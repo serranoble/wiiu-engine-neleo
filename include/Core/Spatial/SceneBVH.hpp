@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SceneBVH.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SceneBVH.
+ */
+
 #include "Core/Spatial/Frustum.hpp"
 #include "Core/Spatial/SpatialBVH.hpp"
 #include "Graphics/Math3D.hpp"

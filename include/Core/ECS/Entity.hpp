@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Entity.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de Entity.
+ */
+
 #include <compare>
 #include <cstdint>
 #include <cstddef>

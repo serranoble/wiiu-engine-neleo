@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AnimationClip.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de AnimationClip.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/Animation/Skeleton.hpp"
 #include <algorithm>

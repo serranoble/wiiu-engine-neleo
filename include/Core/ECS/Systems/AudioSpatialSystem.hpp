@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AudioSpatialSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de AudioSpatialSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/ECS/Components/AudioEmitterComponent.hpp"

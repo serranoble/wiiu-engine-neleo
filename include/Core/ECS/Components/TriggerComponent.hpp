@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file TriggerComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de TriggerComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Core/ECS/Entity.hpp"
 #include <cstdint>

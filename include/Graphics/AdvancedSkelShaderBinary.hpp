@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file AdvancedSkelShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de AdvancedSkelShaderBinary.
+ */
 #include <cstdint>
 #include <cstddef>
 

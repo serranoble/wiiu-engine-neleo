@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file EnvironmentShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de EnvironmentShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/environment_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

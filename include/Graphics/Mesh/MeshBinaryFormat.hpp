@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MeshBinaryFormat.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de MeshBinaryFormat.
+ */
+
 #include <cstdint>
 #include <cstddef>
 #include <cmath>

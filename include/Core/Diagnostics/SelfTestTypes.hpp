@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SelfTestTypes.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SelfTestTypes.
+ */
+
 #include <array>
 #include <cstddef>
 #include <cstdint>

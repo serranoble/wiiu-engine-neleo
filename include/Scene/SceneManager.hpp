@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SceneManager.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de SceneManager.
+ */
+
 #include "Scene/IScene.hpp"
 #include "Scene/ModalStack.hpp"
 #include "Core/StackString.hpp"

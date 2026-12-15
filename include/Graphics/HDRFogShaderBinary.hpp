@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file HDRFogShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de HDRFogShaderBinary.
+ */
 #include <cstdint>
 
 // Auto-generated from assets/shaders/hdr_fog_gx2.gsh (LF only)

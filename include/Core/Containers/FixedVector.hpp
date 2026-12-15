@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file FixedVector.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de FixedVector.
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <memory>

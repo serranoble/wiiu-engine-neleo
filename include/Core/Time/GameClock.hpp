@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file GameClock.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de GameClock.
+ */
+
 #include <algorithm>
 #include <cstdint>
 

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PBRShadowShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PBRShadowShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/pbr_shadow_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

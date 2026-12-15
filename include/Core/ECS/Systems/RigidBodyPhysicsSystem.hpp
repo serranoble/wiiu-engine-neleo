@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RigidBodyPhysicsSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de RigidBodyPhysicsSystem.
+ */
+
 #include <array>
 #include <cmath>
 #include <cstddef>

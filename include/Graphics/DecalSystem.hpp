@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file DecalSystem.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de DecalSystem.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/Texture/TextureLoaderGX2.hpp"
 #include <cstdint>

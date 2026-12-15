@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SplineCurve.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SplineCurve.
+ */
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

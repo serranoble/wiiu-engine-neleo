@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file KinematicCharacterComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de KinematicCharacterComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <cstdint>
 

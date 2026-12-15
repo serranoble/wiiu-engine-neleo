@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PlatformClock.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de PlatformClock.
+ */
+
 #include <cstdint>
 
 namespace Neleo::PlatformClock {

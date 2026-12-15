@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RHIPipelineCache.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RHIPipelineCache.
+ */
+
 #include "Graphics/RHI/RHIPipelineState.hpp"
 #include <cstdint>
 

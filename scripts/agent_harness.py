@@ -974,6 +974,55 @@ def check_rtr4_wave5_guards() -> list[str]:
     return issues
 
 
+def check_docs_api_hygiene() -> list[str]:
+    issues: list[str] = []
+    if not (ROOT / "Doxyfile").is_file():
+        issues.append("Missing Doxyfile in repo root")
+    if not (ROOT / "docs" / "capacidades.md").is_file():
+        issues.append("Missing docs/capacidades.md")
+    umbrella = ROOT / "include" / "NeleoEngine.hpp"
+    if not umbrella.is_file():
+        issues.append("Missing include/NeleoEngine.hpp")
+    else:
+        for line in umbrella.read_text(encoding="utf-8").splitlines():
+            m = re.match(r'^\s*#include\s+"([^"]+)"', line)
+            if not m:
+                continue
+            hdr = ROOT / "include" / m.group(1)
+            if not hdr.is_file():
+                issues.append(f"Umbrella include not found: {m.group(1)}")
+                continue
+            txt = hdr.read_text(encoding="utf-8", errors="ignore")
+            if "@file" not in txt or "@ingroup" not in txt:
+                issues.append(f"Header missing @file/@ingroup: include/{m.group(1)}")
+    return issues
+
+
+def cmd_docs(args: argparse.Namespace) -> int:
+    import shutil
+    doxy = shutil.which("doxygen")
+    if not doxy:
+        print("DOCS: doxygen not found in PATH")
+        return 1
+    res = subprocess.run([doxy, "Doxyfile"], cwd=str(ROOT), capture_output=True, text=True)
+    if res.returncode != 0:
+        print(res.stdout)
+        print(res.stderr)
+        return res.returncode
+    warn_log = ROOT / "build-docs" / "doxygen_warnings.log"
+    warn_count = len(warn_log.read_text(encoding="utf-8", errors="ignore").splitlines()) if warn_log.is_file() else 0
+    print(f"DOXYGEN: OK -> build-docs/api/index.html (warnings: {warn_count})")
+    mkdocs = shutil.which("mkdocs")
+    if mkdocs:
+        mres = subprocess.run([mkdocs, "build", "--strict"], cwd=str(ROOT), capture_output=True, text=True)
+        if mres.returncode != 0:
+            print(mres.stdout)
+            print(mres.stderr)
+            return mres.returncode
+        print("MKDOCS: OK -> site/index.html")
+    return 0
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     crlf = check_crlf(fix=args.fix_lf)
     leaks = check_core_leaks()
@@ -995,6 +1044,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     phase6_issues = check_phase6_light_probe_guards()
     wave4_issues = check_rtr4_wave4_guards()
     wave5_issues = check_rtr4_wave5_guards()
+    docs_issues = check_docs_api_hygiene()
 
     print(f"CRLF_CHECK: {'PASS (0)' if not crlf else f'FAIL ({len(crlf)})'}")
     for f in crlf[:15]:
@@ -1068,6 +1118,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     for w5i in wave5_issues[:15]:
         print(f"  RTR4W5: {w5i}")
 
+    print(f"DOCS_API_HYGIENE: {'PASS (0)' if not docs_issues else f'FAIL ({len(docs_issues)})'}")
+    for di in docs_issues[:15]:
+        print(f"  DOCS: {di}")
+
     print(f"ELF_SDL_SYMBOLS: {sdl_status} ({sdl_count})")
     print(f"WIN_DLL_CHECK: {dll_status} ({len(dll_unexpected)})")
     for du in dll_unexpected[:15]:
@@ -1094,6 +1148,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         or bool(phase6_issues)
         or bool(wave4_issues)
         or bool(wave5_issues)
+        or bool(docs_issues)
         or (sdl_count > 0)
         or bool(dll_unexpected)
         or dll_status.startswith("ERROR")
@@ -1331,6 +1386,9 @@ def main() -> int:
     p_tst = sub.add_parser("test", help="Run EngineSelfTestSuite via build-win/wiiu_demos.exe --selftest")
     p_tst.add_argument("-v", "--verbose", action="store_true", help="Print every individual self-test item")
     p_tst.set_defaults(func=cmd_test)
+
+    p_doc = sub.add_parser("docs", help="Build Doxygen API reference (and MkDocs if installed)")
+    p_doc.set_defaults(func=cmd_docs)
 
     args = parser.parse_args()
     return args.func(args)

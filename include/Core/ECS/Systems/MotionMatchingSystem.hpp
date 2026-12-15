@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MotionMatchingSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de MotionMatchingSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 
 namespace Neleo {

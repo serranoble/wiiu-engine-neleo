@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AISteeringSystem.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de AISteeringSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/AI/NavGraph.hpp"
 #include "Graphics/Math3D.hpp"

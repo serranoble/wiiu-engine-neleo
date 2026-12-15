@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AdaptiveMusicMixer.hpp
+ * @ingroup engine_audio
+ * @brief Declaraciones públicas de AdaptiveMusicMixer.
+ */
+
 #include <array>
 #include <atomic>
 #include <cstdint>

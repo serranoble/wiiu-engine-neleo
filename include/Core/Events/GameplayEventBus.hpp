@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file GameplayEventBus.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de GameplayEventBus.
+ */
+
 #include "Core/Containers/RingBuffer.hpp"
 #include "Graphics/Math3D.hpp"
 #include <algorithm>

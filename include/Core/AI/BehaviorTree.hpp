@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file BehaviorTree.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de BehaviorTree.
+ */
+
 #include "Core/AI/SensoryBlackboard.hpp"
 #include "Core/ECS/Entity.hpp"
 #include <array>

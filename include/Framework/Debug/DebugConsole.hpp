@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file DebugConsole.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de DebugConsole.
+ */
+
 #include "Core/StackString.hpp"
 #include <array>
 #include <cstddef>

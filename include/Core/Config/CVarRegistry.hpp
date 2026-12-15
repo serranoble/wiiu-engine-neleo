@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CVarRegistry.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CVarRegistry.
+ */
+
 #include "Core/StackString.hpp"
 #include <array>
 #include <cstddef>

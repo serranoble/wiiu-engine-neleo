@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AIPerceptionComponent.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de AIPerceptionComponent.
+ */
+
 #include "Core/AI/SensoryBlackboard.hpp"
 #include "Core/ECS/Entity.hpp"
 #include "Graphics/Math3D.hpp"

@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file SkyboxShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de SkyboxShaderBinary.
+ */
 #include <cstdint>
 #include <cstddef>
 

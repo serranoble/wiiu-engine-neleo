@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MeshLODGroup.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de MeshLODGroup.
+ */
+
 #include <cstdint>
 
 namespace Neleo {

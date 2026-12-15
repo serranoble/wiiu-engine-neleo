@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ParticleSystem3D.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ParticleSystem3D.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <array>
 #include <cmath>

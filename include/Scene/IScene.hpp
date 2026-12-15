@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file IScene.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de IScene.
+ */
+
 #include <vector>
 #include <string>
 

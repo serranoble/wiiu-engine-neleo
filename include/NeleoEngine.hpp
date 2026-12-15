@@ -2,6 +2,7 @@
 
 /**
  * @file NeleoEngine.hpp
+ * @ingroup engine_framework
  * @brief Umbrella Header público del motor 3D multiplataforma Neleo (Nintendo Wii U GX2 + Windows x64 OpenGL 3.3 Core, C++20).
  *
  * Incluye con una sola directiva la API pública de las 8 librerías estáticas del motor (namespace Neleo):

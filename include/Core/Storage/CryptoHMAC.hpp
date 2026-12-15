@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CryptoHMAC.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de CryptoHMAC.
+ */
+
 #include <array>
 #include <cstddef>
 #include <cstdint>

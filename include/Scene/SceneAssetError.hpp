@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SceneAssetError.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de SceneAssetError.
+ */
+
 #include "Scene/IScene.hpp"
 #include "Graphics/UIComponents.hpp"
 #include <string>

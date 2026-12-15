@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file BehaviorTreeComponent.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de BehaviorTreeComponent.
+ */
+
 #include "Core/AI/BehaviorTree.hpp"
 #include <array>
 #include <cstdint>

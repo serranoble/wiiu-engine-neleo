@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NavGraph.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de NavGraph.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <array>
 #include <cstdint>

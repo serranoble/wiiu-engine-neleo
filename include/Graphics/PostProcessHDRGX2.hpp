@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PostProcessHDRGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PostProcessHDRGX2.
+ */
+
 #include "Core/Config/PlatformTier.hpp"
 #include "Graphics/CinematicPostPassGX2.hpp"
 #include "Graphics/Math3D.hpp"

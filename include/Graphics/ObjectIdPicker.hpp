@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ObjectIdPicker.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ObjectIdPicker.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include "Graphics/RHI/RenderTargetGX2.hpp"

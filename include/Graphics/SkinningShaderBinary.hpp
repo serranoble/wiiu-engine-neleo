@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file SkinningShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de SkinningShaderBinary.
+ */
 // Fallback generado desde assets/shaders/skinning_gx2.gsh.
 #include <cstddef>
 #include <cstdint>

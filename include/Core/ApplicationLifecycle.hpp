@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ApplicationLifecycle.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ApplicationLifecycle.
+ */
+
 #include <array>
 #include <atomic>
 #include <cstddef>

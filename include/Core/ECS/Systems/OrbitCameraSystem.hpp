@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file OrbitCameraSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de OrbitCameraSystem.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <algorithm>
 #include <array>

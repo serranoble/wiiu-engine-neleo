@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ECSConcurrentScheduler.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ECSConcurrentScheduler.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 
 #include <array>

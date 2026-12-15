@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file JobSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de JobSystem.
+ */
+
 #include <cstdint>
 #include <cstddef>
 #include <array>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RHIPipelineState.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RHIPipelineState.
+ */
+
 #include "Core/ECS/Components/MaterialComponent.hpp"
 #include <cstdint>
 #include <type_traits>

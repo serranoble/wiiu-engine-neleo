@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file ShadowDepthSkinShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ShadowDepthSkinShaderBinary.
+ */
 #include <cstddef>
 #include <cstdint>
 

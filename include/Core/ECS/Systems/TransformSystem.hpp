@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file TransformSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de TransformSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/ECS/Components/HierarchyComponent.hpp"

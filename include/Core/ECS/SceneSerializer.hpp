@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SceneSerializer.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SceneSerializer.
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <string_view>

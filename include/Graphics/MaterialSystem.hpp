@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MaterialSystem.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de MaterialSystem.
+ */
+
 #include "Core/ResourceHandle.hpp"
 #include "Core/ECS/Components/MaterialComponent.hpp"
 #include "Graphics/Math3D.hpp"

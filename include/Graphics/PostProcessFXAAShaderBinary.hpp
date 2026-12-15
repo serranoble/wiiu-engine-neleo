@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PostProcessFXAAShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PostProcessFXAAShaderBinary.
+ */
+
 #include <cstddef>
 #include <cstdint>
 

@@ -2,6 +2,17 @@
 
 `engine_core` es la base del DAG. Provee el bucle de vida, el ECS orientado a datos, contenedores Zero-Alloc, matemáticas SIMD, concurrencia SMP, serialización binaria y el sistema de animación esquelética.
 
+> **Referencia de API:** Consulta las clases y métodos completos en el módulo [`engine_core`](https://serranoble.github.io/wiiu-engine-neleo/api/group__engine__core.html).
+
+| Subsistema | Clases Clave | Garantías |
+| :--- | :--- | :--- |
+| **ECS DOD** | `ECSWorld`, `ECSConcurrentScheduler`, `ComponentPool` | 2,048 entidades, 64 tipos, Sparse-Set $O(1)$ |
+| **Contenedores** | `FixedVector`, `RingBuffer`, `FlatHashMap`, `StackString`, `FrameScratchArena` | Zero-Alloc en ruta caliente |
+| **Espacial** | `SceneBVH`, `PortalCuller` | 256 objetos / 511 nodos, alineado a 32 B |
+| **Concurrencia** | `JobSystem` | SMP en 3 núcleos (Espresso) / hilos en Windows |
+| **Serialización** | `SceneSerializer` (`.wscene`), `WorldChunkManager` (`.wchunk`), `StorageManager` | CRC32, guardado asíncrono Core 2, `CryptoHMAC` |
+| **Animación / IK** | `AnimationStateMachine`, `BlendSpace1D`/`2D`, `MotionMatchingSystem`, `IKSystem` | SQT, Two-Bone, Look-At y FABRIK en pila |
+
 ---
 
 ## 1. ECS Orientado a Datos (`ECSWorld` y `ECSConcurrentScheduler`)

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SimdMath.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SimdMath.
+ */
+
 #include "Core/Spatial/FrustumTypes.hpp"
 #include "Graphics/Math3D.hpp"
 #include <algorithm>

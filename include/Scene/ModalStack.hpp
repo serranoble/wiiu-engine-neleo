@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ModalStack.hpp
+ * @ingroup engine_framework
+ * @brief Declaraciones públicas de ModalStack.
+ */
+
 #include <array>
 #include <cstddef>
 #include <memory>

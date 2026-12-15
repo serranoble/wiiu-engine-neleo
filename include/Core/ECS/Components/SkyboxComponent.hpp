@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SkyboxComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de SkyboxComponent.
+ */
+
 #include "Graphics/Color.hpp"
 #include <cstdint>
 

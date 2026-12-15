@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SpatialHashGrid.hpp
+ * @ingroup engine_physics
+ * @brief Declaraciones públicas de SpatialHashGrid.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include <array>
 #include <cstddef>

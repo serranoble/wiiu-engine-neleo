@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MorphTargetMesh.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de MorphTargetMesh.
+ */
+
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include <cstdint>
 #include <vector>

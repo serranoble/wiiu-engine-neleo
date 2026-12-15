@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file StorageManager.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de StorageManager.
+ */
+
 #include <string>
 #include <string_view>
 #include <vector>

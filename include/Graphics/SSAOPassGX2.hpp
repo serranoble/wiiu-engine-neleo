@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file SSAOPassGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de SSAOPassGX2.
+ */
+
 #include "Graphics/RHI/RenderTargetGX2.hpp"
 #include <cstdint>
 

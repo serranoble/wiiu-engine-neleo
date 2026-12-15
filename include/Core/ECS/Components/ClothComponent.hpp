@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ClothComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ClothComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 
 #include <array>

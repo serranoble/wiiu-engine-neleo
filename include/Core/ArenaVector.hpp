@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ArenaVector.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ArenaVector.
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <new>

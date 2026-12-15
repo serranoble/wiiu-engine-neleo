@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RHIFullscreenShader.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RHIFullscreenShader.
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file WaterGlassShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de WaterGlassShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/water_glass_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

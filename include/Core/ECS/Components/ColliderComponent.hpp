@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ColliderComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ColliderComponent.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Core/ECS/Entity.hpp"
 #include <cstdint>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RingBuffer.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de RingBuffer.
+ */
+
 #include <array>
 #include <cstddef>
 #include <cstdint>

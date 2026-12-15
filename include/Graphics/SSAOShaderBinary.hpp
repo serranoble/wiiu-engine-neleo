@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file SSAOShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de SSAOShaderBinary.
+ */
 #include <cstddef>
 #include <cstdint>
 

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PlatformTier.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de PlatformTier.
+ */
+
 #include <cstdint>
 
 namespace Neleo {

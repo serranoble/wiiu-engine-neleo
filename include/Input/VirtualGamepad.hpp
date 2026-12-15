@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file VirtualGamepad.hpp
+ * @ingroup engine_input
+ * @brief Declaraciones públicas de VirtualGamepad.
+ */
+
 #include <cstdint>
 #include <cmath>
 #include <algorithm>

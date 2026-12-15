@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file Frustum.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de Frustum.
+ */
+
 #include "Core/Spatial/FrustumTypes.hpp"
 #include "Graphics/Math3D.hpp"
 #include <array>

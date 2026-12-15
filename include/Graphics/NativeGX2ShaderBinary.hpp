@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NativeGX2ShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de NativeGX2ShaderBinary.
+ */
+
 // Fallback generado desde assets/shaders/native_gx2.gsh por tools/EmbedGsh.ps1.
 #include <cstddef>
 #include <cstdint>

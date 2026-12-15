@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file RenderGraph.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de RenderGraph.
+ */
+
 #include "Core/Diagnostics/EngineProfiler.hpp"
 #include "Platform/PlatformClock.hpp"
 #include <array>

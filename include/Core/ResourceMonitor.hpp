@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ResourceMonitor.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de ResourceMonitor.
+ */
+
 #include <cstdint>
 #include <cstddef>
 

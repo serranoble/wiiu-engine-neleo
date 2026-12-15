@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file AIPerceptionSystem.hpp
+ * @ingroup engine_ai
+ * @brief Declaraciones públicas de AIPerceptionSystem.
+ */
+
 #include "Core/AI/AIPerceptionComponent.hpp"
 #include "Core/ECS/ECSWorld.hpp"
 #include <array>

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ShadowMapRendererGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ShadowMapRendererGX2.
+ */
+
 #include "Core/Config/PlatformTier.hpp"
 #include "Graphics/Math3D.hpp"
 #include "Graphics/ShadowSystem.hpp"

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file UIToolkit.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de UIToolkit.
+ */
+
 #include "Graphics/Color.hpp"
 #include "Graphics/Render2DGX2.hpp"
 #include <string_view>

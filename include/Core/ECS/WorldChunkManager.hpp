@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file WorldChunkManager.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de WorldChunkManager.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Entity.hpp"
 #include "Core/StackString.hpp"

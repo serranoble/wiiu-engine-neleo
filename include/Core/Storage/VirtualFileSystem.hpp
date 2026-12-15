@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file VirtualFileSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de VirtualFileSystem.
+ */
+
 #include "Core/MemoryManager.hpp"
 #include "Core/StackString.hpp"
 #include <array>

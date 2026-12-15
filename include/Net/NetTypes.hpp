@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NetTypes.hpp
+ * @ingroup engine_net
+ * @brief Declaraciones públicas de NetTypes.
+ */
+
 #include <array>
 #include <cstddef>
 #include <cstdint>

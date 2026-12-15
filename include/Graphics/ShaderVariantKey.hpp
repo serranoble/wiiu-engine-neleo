@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file ShaderVariantKey.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de ShaderVariantKey.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/MaterialSystem.hpp"
 #include "Graphics/Mesh/StaticMesh.hpp"

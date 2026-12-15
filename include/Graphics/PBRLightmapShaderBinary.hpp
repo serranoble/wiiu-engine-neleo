@@ -1,4 +1,10 @@
 #pragma once
+
+/**
+ * @file PBRLightmapShaderBinary.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de PBRLightmapShaderBinary.
+ */
 #include <cstdint>
 
 namespace Neleo {

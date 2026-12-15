@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file IKSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de IKSystem.
+ */
+
 #include "Core/ECS/ECSWorld.hpp"
 
 namespace Neleo {

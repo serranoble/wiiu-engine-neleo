@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file PortalCuller.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de PortalCuller.
+ */
+
 #include "Core/Spatial/SpatialBVH.hpp"
 #include "Graphics/Math3D.hpp"
 #include <array>

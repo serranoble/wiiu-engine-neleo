@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file NetSocket.hpp
+ * @ingroup engine_net
+ * @brief Declaraciones públicas de NetSocket.
+ */
+
 #include "Net/NetTypes.hpp"
 #include <cstddef>
 #include <cstdint>

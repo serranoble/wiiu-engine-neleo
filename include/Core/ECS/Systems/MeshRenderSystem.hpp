@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MeshRenderSystem.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de MeshRenderSystem.
+ */
+
 namespace Neleo {
 
 class ECSWorld;

@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file MotionMatchingComponent.hpp
+ * @ingroup engine_core
+ * @brief Declaraciones públicas de MotionMatchingComponent.
+ */
+
 #include "Core/Math/SimdMath.hpp"
 #include "Graphics/Animation/AnimationClip.hpp"
 

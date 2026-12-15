@@ -1,5 +1,11 @@
 #pragma once
 
+/**
+ * @file CinematicPostPassGX2.hpp
+ * @ingroup engine_graphics
+ * @brief Declaraciones públicas de CinematicPostPassGX2.
+ */
+
 #include "Graphics/Math3D.hpp"
 #include "Graphics/RHI/RenderTargetGX2.hpp"
 #include <cstdint>
