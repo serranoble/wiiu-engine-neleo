@@ -1,0 +1,85 @@
+site_name: Neleo 3D Engine
+site_description: Manual de uso y referencia de arquitectura del motor 3D multiplataforma C++20 (Nintendo Wii U GX2 + Windows x64 OpenGL 3.3 Core)
+site_url: https://serranoble.github.io/wiiu-engine-neleo/
+repo_url: https://github.com/serranoble/wiiu-engine-neleo
+repo_name: serranoble/wiiu-engine-neleo
+
+theme:
+  name: material
+  language: es
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Cambiar a modo claro
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Cambiar a modo oscuro
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:material.extensions.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - tables
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+
+exclude_docs: |
+  CURRENT_STATE.md
+  ENGINE_EVOLUTION_AND_COOKER_ROADMAP.md
+  ENGINE_VALIDATION_PLAN.md
+  FRAMEWORK_ENGINE_GUIDE.md
+  GRAPHICS_QUALITY_PLAN_AUDIT.md
+  JASON_GREGORY_100_ROADMAP.md
+  JASON_GREGORY_4TH_ED_ROADMAP.md
+  JASON_GREGORY_COMPLETION_AUDIT.md
+  NEXT_PRIORITY_QA_SCENES_4TH_ED.md
+  RTR4_SILICON_ROADMAP.md
+  TUTORIAL_PRIMER_JUEGO_MULTIPLATAFORMA.md
+
+nav:
+  - Inicio: index.md
+  - Primeros Pasos:
+      - Inicio Rápido e Instalación: manual/01-inicio-rapido.md
+      - Arquitectura del Motor: manual/02-arquitectura.md
+  - Las 8 Librerías:
+      - engine_core (ECS, Memoria, SIMD, Escena): manual/03-engine-core.md
+      - engine_graphics (PBR, Sombras, Post-Proceso, RHI): manual/04-engine-graphics.md
+      - engine_physics (Colisiones, KCC, Rígidos, Tela): manual/05-engine-physics.md
+      - engine_audio e engine_input (Audio 3D y HID): manual/06-engine-audio-input.md
+      - engine_ai y engine_net (IA y Multijugador): manual/07-engine-ai-net.md
+      - engine_framework (Escenas, HUD, Debug, SelfTest): manual/08-engine-framework.md
+  - Tutoriales y Recetas:
+      - Tu Primer Juego 3D Multiplataforma: manual/09-tutorial-primer-juego.md
+      - Recetas Avanzadas de Producción: manual/10-recetas-avanzadas.md
+  - Pipelines y Silicio:
+      - Cooker, Shaders CafeGLSL y Despliegue: manual/11-pipelines-activos-shaders.md
+      - Suites QA (G1-G15), Gates y Silicio: manual/12-qa-benchmarks-silicio.md

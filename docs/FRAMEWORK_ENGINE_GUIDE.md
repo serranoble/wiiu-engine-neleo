@@ -1,5 +1,8 @@
 # Guía del Framework y Subsistemas del Motor Wii U (`engine_*`)
 
+> [!NOTE]
+> **Manual actualizado (Hito 183):** La referencia completa de las 8 librerías estáticas (`engine_core` a `engine_framework`) se encuentra ahora en [`docs/manual/`](manual/03-engine-core.md) y en el portal de GitHub Pages.
+
 ## Subsistema de Física de Cuerpos Rígidos, Restricciones XPBD y KCC (Cap. 14 — Hito 131)
 
 Implementado en la librería estática `engine_physics` (C++20 puro, `0` cabeceras `<gx2/*.h>`, `0` alocaciones en heap durante el bucle de simulación).

@@ -1,5 +1,8 @@
 # Tutorial: Tu Primer Juego 3D Multiplataforma (Wii U + Windows x64 / ROG Ally)
 
+> [!NOTE]
+> **Manual actualizado (Hito 183):** Consulta la versión actualizada y navegable de este tutorial en [`docs/manual/09-tutorial-primer-juego.md`](manual/09-tutorial-primer-juego.md) o en el portal de GitHub Pages.
+
 Este tutorial te guía paso a paso para crear una escena 3D completa usando la API pública del motor ([`include/WiiUEngine.hpp`](../include/WiiUEngine.hpp)), aprovechando exactamente el mismo código C++20 tanto en **Nintendo Wii U (AMD Latte GX2)** como en **Windows x64 / ASUS ROG Ally Z1 (OpenGL 3.3 Core, 0 SDL2, 0 DLLs externas)**.
 
 ---

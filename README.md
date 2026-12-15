@@ -5,13 +5,12 @@ Motor de videojuegos modular de alto rendimiento y suite de demos gráficas en *
 ---
 
 > [!TIP]
-> **📘 MOTOR MODULAR OPEN SOURCE MULTIPLATAFORMA (C++20 / GX2 + OPENGL 3.3 CORE):**
-> - **Tutorial Práctico Multiplataforma:** [`docs/TUTORIAL_PRIMER_JUEGO_MULTIPLATAFORMA.md`](docs/TUTORIAL_PRIMER_JUEGO_MULTIPLATAFORMA.md) (crear tu escena `GameScene3D`, ECS, física, PBR/sombras, cooker y compilar en Wii U + Windows).
-> - **Sitio Web de Documentación (GitHub Pages):** [`docs/index.html`](docs/index.html) (activar en *Settings → Pages → Branch → `/docs`*).
-> - **Umbrella Header Público:** [`include/WiiUEngine.hpp`](include/WiiUEngine.hpp) expone los **8 módulos estáticos** desacoplados del motor (`engine_core`, `engine_physics`, `engine_audio`, `engine_input`, `engine_ai`, `engine_graphics`, `engine_framework`, `engine_net`).
-> - **Plan Maestro de Calidad Gráfica (CGP + RTR4):** **8/8 Suites (G1–G8)** validadas en **Nintendo Wii U real**, Cemu 2.6 y **Windows x64 OpenGL 3.3 Core** + **44/44 pruebas** en `EngineSelfTestSuite` — ver [`docs/GRAPHICS_QUALITY_PLAN_AUDIT.md`](docs/GRAPHICS_QUALITY_PLAN_AUDIT.md).
-> - **Guía de Framework y Contribución:** Lee [`docs/FRAMEWORK_ENGINE_GUIDE.md`](docs/FRAMEWORK_ENGINE_GUIDE.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) y la licencia [`LICENSE`](LICENSE) (Apache 2.0).
-> - **Auditoría Jason Gregory (*Game Engine Architecture*, 3ª Ed.):** **98.0% Core Engine / 93.0% Libro Completo** — ver [`docs/JASON_GREGORY_COMPLETION_AUDIT.md`](docs/JASON_GREGORY_COMPLETION_AUDIT.md).
+> **📘 NELEO 3D ENGINE — MANUAL DE USO Y DOCUMENTACIÓN (HITO 183):**
+> - **Portal Web (GitHub Pages — MkDocs Material):** [https://serranoble.github.io/wiiu-engine-neleo/](https://serranoble.github.io/wiiu-engine-neleo/) (fuente en [`docs/index.md`](docs/index.md) y [`docs/manual/`](docs/manual/)).
+> - **Vista previa local:** `pip install mkdocs-material` y luego `mkdocs serve`.
+> - **Umbrella Header Público:** [`include/NeleoEngine.hpp`](include/NeleoEngine.hpp) (`namespace Neleo`, con redirección compatible en [`include/WiiUEngine.hpp`](include/WiiUEngine.hpp)) expone las **8 librerías estáticas** (`engine_core`, `engine_physics`, `engine_audio`, `engine_input`, `engine_ai`, `engine_graphics`, `engine_framework`, `engine_net`).
+> - **Cobertura Completa (GEA 4.ª Ed. 100% + RTR4 Olas 1–5 100%):** **15/15 Suites QA (`G1`–`G15`)** + **103/103 pruebas** en `EngineSelfTestSuite` (`wiiu_demos.exe --selftest`) + **19/19 gates** en `scripts/agent_harness.py check`.
+> - **Guía de Contribución y Licencia:** [`CONTRIBUTING.md`](CONTRIBUTING.md) y [`LICENSE`](LICENSE) (Apache 2.0).
 
 ---
 
