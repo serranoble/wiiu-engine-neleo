@@ -955,7 +955,7 @@ def check_rtr4_wave5_guards() -> list[str]:
         (ROOT / "assets" / "shaders" / "shader_budgets.json",
          ("pbr_clustered_gx2.gsh", "object_id_gx2.gsh"), False),
         (ROOT / "include" / "Scene" / "GraphicsQAModal.hpp",
-         ("SUITE_COUNT = 15u",), False),
+         ("SUITE_COUNT = 16u",), False),
         (ROOT / "src" / "Scene" / "GraphicsQAModal.cpp",
          ("SceneQA_RTR4_ClusteredDecals", "qa.suite.g15"), False),
         (ROOT / "src" / "Core" / "Diagnostics" / "CoreSelfTest.cpp",

@@ -1,0 +1,129 @@
+#pragma once
+
+/**
+ * @file TilemapComponent.hpp
+ * @ingroup engine_core
+ * @brief Estructuras de datos y componente ECS ligero para mapas de tiles 2D.
+ */
+
+#include <array>
+#include <cstdint>
+
+namespace Neleo {
+
+class TextureAtlas2D;
+
+/**
+ * @brief Banderas de comportamiento y colisión por celda de un mapa de tiles 2D.
+ */
+enum TileFlags2D : uint8_t {
+    TILE_NONE     = 0u,
+    TILE_SOLID    = 1u << 0,
+    TILE_ONE_WAY  = 1u << 1,
+    TILE_HAZARD   = 1u << 2,
+    TILE_ANIMATED = 1u << 3
+};
+
+/**
+ * @brief Almacenamiento fijo Zero-Alloc de un mapa de tiles 2D (hasta 64x32 celdas).
+ *
+ * Separado de TilemapComponent para mantener el pool ECS ligero.
+ */
+struct Tilemap2DData {
+    static constexpr uint32_t MAX_TILEMAP_WIDTH  = 64u;
+    static constexpr uint32_t MAX_TILEMAP_HEIGHT = 32u;
+    static constexpr uint32_t MAX_TILES          = MAX_TILEMAP_WIDTH * MAX_TILEMAP_HEIGHT;
+    static constexpr uint16_t EMPTY_TILE         = 0xFFFFu;
+
+    const TextureAtlas2D* atlas{nullptr};
+    uint32_t width{0u};
+    uint32_t height{0u};
+    float tileWidth{32.0f};
+    float tileHeight{32.0f};
+    float originX{0.0f};
+    float originY{0.0f};
+    int8_t sortingLayer{-10};
+    int16_t orderInLayer{0};
+    uint32_t animFrameOffset{0u};
+    float animTimer{0.0f};
+    float animFps{6.0f};
+    uint32_t animFrameCount{2u};
+    std::array<uint16_t, MAX_TILES> tiles{};
+    std::array<uint8_t, MAX_TILES> flags{};
+
+    /**
+     * @brief Inicializa el mapa de tiles con dimensiones y tileset.
+     * @param w Ancho en celdas (acotado a MAX_TILEMAP_WIDTH).
+     * @param h Alto en celdas (acotado a MAX_TILEMAP_HEIGHT).
+     * @param tileW Ancho de cada celda en unidades de mundo.
+     * @param tileH Alto de cada celda en unidades de mundo.
+     * @param tileset Atlas de texturas asociado.
+     */
+    void Init(uint32_t w,
+              uint32_t h,
+              float tileW,
+              float tileH,
+              const TextureAtlas2D* tileset) noexcept {
+        width = (w <= MAX_TILEMAP_WIDTH) ? w : MAX_TILEMAP_WIDTH;
+        height = (h <= MAX_TILEMAP_HEIGHT) ? h : MAX_TILEMAP_HEIGHT;
+        tileWidth = (tileW > 1.0f) ? tileW : 32.0f;
+        tileHeight = (tileH > 1.0f) ? tileH : 32.0f;
+        atlas = tileset;
+        animFrameOffset = 0u;
+        animTimer = 0.0f;
+        tiles.fill(EMPTY_TILE);
+        flags.fill(TILE_NONE);
+    }
+
+    /**
+     * @brief Asigna un tile y sus banderas en la celda (tx, ty).
+     */
+    void SetTile(uint32_t tx, uint32_t ty, uint16_t regionIdx, uint8_t tileFlags = TILE_NONE) noexcept {
+        if (tx >= width || ty >= height) {
+            return;
+        }
+        const uint32_t idx = ty * width + tx;
+        tiles[idx] = regionIdx;
+        flags[idx] = tileFlags;
+    }
+
+    /**
+     * @brief Obtiene el índice de región de la celda (tx, ty) o EMPTY_TILE si está fuera/vacía.
+     */
+    [[nodiscard]] uint16_t GetTile(uint32_t tx, uint32_t ty) const noexcept {
+        if (tx >= width || ty >= height) {
+            return EMPTY_TILE;
+        }
+        return tiles[ty * width + tx];
+    }
+
+    /**
+     * @brief Obtiene las banderas de la celda (tx, ty).
+     */
+    [[nodiscard]] uint8_t GetFlags(uint32_t tx, uint32_t ty) const noexcept {
+        if (tx >= width || ty >= height) {
+            return TILE_NONE;
+        }
+        return flags[ty * width + tx];
+    }
+
+    /**
+     * @brief Convierte coordenadas de mundo a coordenadas de celda (tx, ty).
+     */
+    void WorldToTile(float wx, float wy, int32_t& outTx, int32_t& outTy) const noexcept {
+        const float lx = (wx - originX) / tileWidth;
+        const float ly = (wy - originY) / tileHeight;
+        outTx = static_cast<int32_t>((lx < 0.0f) ? (lx - 1.0f) : lx);
+        outTy = static_cast<int32_t>((ly < 0.0f) ? (ly - 1.0f) : ly);
+    }
+};
+
+/**
+ * @brief Componente ECS ligero que referencia un Tilemap2DData.
+ */
+struct TilemapComponent {
+    Tilemap2DData* data{nullptr};
+    bool visible{true};
+};
+
+} // namespace Neleo

@@ -1,3 +1,23 @@
+#include "Graphics/2D/Camera2D.hpp"
+#include "Graphics/2D/TextureAtlas2D.hpp"
+#include "Graphics/2D/SpriteBatch2D.hpp"
+#include "Graphics/2D/TilemapRenderSystem.hpp"
+#include "Graphics/2D/SpriteRenderSystem.hpp"
+#include "Core/ECS/Components/Transform2DComponent.hpp"
+#include "Core/ECS/Components/SpriteComponent.hpp"
+#include "Core/ECS/Components/SpriteAnimatorComponent.hpp"
+#include "Core/ECS/Components/TilemapComponent.hpp"
+#include "Core/ECS/Components/ParallaxLayerComponent.hpp"
+#include "Core/ECS/Systems/SpriteAnimationSystem.hpp"
+#include "Core/Physics/Physics2DTypes.hpp"
+#include "Core/Physics/SpatialHashGrid2D.hpp"
+#include "Core/ECS/Components/Collider2DComponent.hpp"
+#include "Core/ECS/Components/RigidBody2DComponent.hpp"
+#include "Core/ECS/Systems/Physics2DSystem.hpp"
+#include "Core/ECS/Systems/CharacterController2D.hpp"
+#include "Graphics/2D/Light2DSystem.hpp"
+#include "Graphics/2D/ParticleSystem2D.hpp"
+#include "Audio/Audio2DHelper.hpp"
 #include "Core/Diagnostics/EngineSelfTestSuite.hpp"
 #include "Core/Diagnostics/CoreSelfTest.hpp"
 #include "Core/MemoryManager.hpp"
@@ -157,19 +177,19 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
                       ok ? "CONSOLE/TGA24/ZERO-ALLOC OK" : "FALLO DEBUG CONSOLE/CAPTURE");
     }
     {
-        // Validación de partición en 2 listas de GraphicsQAModal (G1-G8 y G9-G15) + claves de pestañas
+        // Validación de partición en 2 listas de GraphicsQAModal (G1-G8 y G9-G16) + claves de pestañas
         const bool pageCountOk = (GraphicsQAModal::PAGE_COUNT == 2u) &&
                                  (GraphicsQAModal::GetPageStart(0u) == 0u) &&
                                  (GraphicsQAModal::GetPageCount(0u) == 8u) &&
                                  (GraphicsQAModal::GetPageStart(1u) == 8u) &&
-                                 (GraphicsQAModal::GetPageCount(1u) == 7u) &&
+                                 (GraphicsQAModal::GetPageCount(1u) == 8u) &&
                                  ((GraphicsQAModal::GetPageCount(0u) + GraphicsQAModal::GetPageCount(1u)) ==
                                   GraphicsQAModal::SUITE_COUNT) &&
                                  (GraphicsQAModal::GetPageCount(2u) == 0u);
         const bool mappingOk = (GraphicsQAModal::GetPageForSuite(0u) == 0u) &&
                                (GraphicsQAModal::GetPageForSuite(7u) == 0u) &&
                                (GraphicsQAModal::GetPageForSuite(8u) == 1u) &&
-                               (GraphicsQAModal::GetPageForSuite(14u) == 1u);
+                               (GraphicsQAModal::GetPageForSuite(15u) == 1u);
         const auto& loc = LocalizationManager::Instance();
         const std::string_view tabCore = loc.Get("qa.tab.core");
         const std::string_view tabAdv  = loc.Get("qa.tab.advanced");
@@ -178,6 +198,247 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
         const bool ok = pageCountOk && mappingOk && locOk;
         report.Record("FW", "QA_MODAL_DUAL_LIST", ok,
                       ok ? "2 LISTAS (8+7) + LOC OK" : "FALLO PARTICION QA MODAL");
+    }
+    {
+        // [2D Ola 1] Validación de TextureAtlas2D + SpriteBatch2D (sortKey, batching CPU y 9-slice)
+        const size_t allocsBefore = MemoryManager::Instance().GetActiveAllocationCount();
+
+        TextureAtlas2D atlas;
+        GX2Texture dummyTexA{};
+        GX2Texture dummyTexB{};
+        atlas.Init(&dummyTexA, 128u, 128u, TextureFilter2D::Nearest);
+        const int32_t heroIdx = atlas.AddRegion("hero", 0u, 0u, 32u, 32u, true, 0.5f, 0.5f);
+        const uint32_t gridCount = atlas.AddUniformGrid(16u, 16u, 4u, 2u, 0u, true);
+        const SpriteRegion* heroReg = atlas.GetRegion(static_cast<uint32_t>(heroIdx));
+        const bool atlasOk = (heroIdx == 0) && (gridCount == 8u) &&
+                             (atlas.FindRegion("hero") == 0) && (heroReg != nullptr) &&
+                             (heroReg->u0 > 0.0f) && (heroReg->u1 < 0.25f);
+
+        const uint64_t kBack  = SpriteBatch2D::ComputeSortKey(-1, 0, BlendMode2D::Alpha, TextureFilter2D::Nearest, 100u);
+        const uint64_t kFront = SpriteBatch2D::ComputeSortKey(1, 0, BlendMode2D::Alpha, TextureFilter2D::Nearest, 100u);
+        const uint64_t kOrder = SpriteBatch2D::ComputeSortKey(1, 5, BlendMode2D::Additive, TextureFilter2D::Bilinear, 100u);
+        const bool sortOk = (kBack < kFront) && (kFront < kOrder);
+
+        SpriteBatch2D& batch = SpriteBatch2D::Instance();
+        batch.BeginOrtho(1280.0f, 720.0f);
+        batch.DrawRegion(atlas, 0u, 100.0f, 100.0f, 64.0f, 64.0f, 0.5f, ColorRGBA{255, 255, 255, 255}, 0, 1);
+        SpriteDrawDesc d2{};
+        d2.texture = &dummyTexB;
+        d2.x = 200.0f; d2.y = 150.0f; d2.w = 32.0f; d2.h = 32.0f;
+        d2.sortingLayer = 1; d2.orderInLayer = 0;
+        batch.Draw(d2);
+        batch.DrawNineSlice(atlas, 0u, NineSliceBorders{4.0f, 4.0f, 4.0f, 4.0f},
+                            300.0f, 200.0f, 96.0f, 64.0f, ColorRGBA{255, 255, 255, 255}, 2, 0);
+        const uint32_t runs = batch.BuildBatchesCPU();
+        const bool batchOk = (runs == 3u) && (batch.GetLastSpriteCount() == 11u) &&
+                             (batch.GetBuiltVertexCount() == 66u);
+        batch.End();
+
+        const size_t allocsAfter = MemoryManager::Instance().GetActiveAllocationCount();
+        const bool ok = atlasOk && sortOk && batchOk && (allocsBefore == allocsAfter);
+        report.Record("GFX", "RENDER_2D_SPRITE_BATCH_AND_ATLAS", ok,
+                      ok ? "ATLAS/SORTKEY/9SLICE/ZERO-ALLOC OK" : "FALLO SPRITEBATCH2D/ATLAS");
+    }
+    {
+        // [2D Ola 1] Validación de Camera2D (ScreenToWorld <-> WorldToScreen, Bounds y Deadzone)
+        Camera2D cam;
+        cam.SetViewport(1280.0f, 720.0f);
+        cam.SetPosition(640.0f, 360.0f);
+        cam.SetZoom(2.0f);
+        cam.SetRotation(0.25f);
+
+        float wx = 0.0f, wy = 0.0f;
+        float sx = 0.0f, sy = 0.0f;
+        cam.ScreenToWorld(800.0f, 250.0f, wx, wy);
+        cam.WorldToScreen(wx, wy, sx, sy);
+        const bool roundtripOk = (std::abs(sx - 800.0f) < 0.01f) && (std::abs(sy - 250.0f) < 0.01f);
+
+        const Rect2D vis = cam.GetVisibleWorldBounds();
+        const bool visOk = vis.Contains(640.0f, 360.0f) && (vis.w > 600.0f) && (vis.h > 300.0f);
+
+        cam.SetRotation(0.0f);
+        cam.SetWorldBounds(0.0f, 0.0f, 2000.0f, 1200.0f, true);
+        cam.SetPosition(10.0f, 10.0f);
+        const bool boundsOk = (cam.GetPositionX() >= 320.0f) && (cam.GetPositionY() >= 180.0f);
+
+        float mat[16]{};
+        cam.BuildViewProjectionMatrix(mat);
+        const bool matOk = (std::abs(mat[15] - 1.0f) < 0.001f);
+
+        const bool ok = roundtripOk && visOk && boundsOk && matOk;
+        report.Record("GFX", "CAMERA_2D_PROJECTION_AND_BOUNDS", ok,
+                      ok ? "SCREEN<->WORLD/BOUNDS/ORTHO OK" : "FALLO CAMERA2D");
+    }
+    {
+        // [2D Ola 2] Validación de ECS 2D: SpriteAnimationSystem (PingPong + eventos), Tilemap culling y Paralaje
+        ECSWorld world2D;
+        TextureAtlas2D tileset;
+        GX2Texture dummyTex{};
+        tileset.Init(&dummyTex, 128u, 128u, TextureFilter2D::Nearest);
+        tileset.AddUniformGrid(16u, 16u, 8u, 8u, 0u, true);
+
+        const Entity hero = world2D.CreateEntity();
+        world2D.AddComponent<Transform2DComponent>(hero, 160.0f, 90.0f);
+        auto& sp = world2D.AddComponent<SpriteComponent>(hero);
+        sp.atlas = &tileset;
+        sp.width = 32.0f;
+        sp.height = 32.0f;
+        auto& anim = world2D.AddComponent<SpriteAnimatorComponent>(hero);
+        anim.AddClip(10u, 4u, 10.0f, SpriteAnimPlaybackMode::PingPong);
+        anim.eventFrameMask = (1u << 2u);
+        anim.Play(0u, true);
+
+        const size_t allocsBefore = MemoryManager::Instance().GetActiveAllocationCount();
+
+        SpriteAnimationSystem::Update(world2D, 0.1f); // frame 1
+        const uint32_t f1 = sp.regionIndex;
+        SpriteAnimationSystem::Update(world2D, 0.1f); // frame 2 (evento)
+        const bool ev2 = anim.eventTriggeredThisStep;
+        SpriteAnimationSystem::Update(world2D, 0.1f); // frame 3
+        SpriteAnimationSystem::Update(world2D, 0.1f); // frame 2 (ping-pong regreso)
+        const bool animOk = (f1 == 11u) && ev2 && (sp.regionIndex == 12u);
+
+        Tilemap2DData mapData;
+        mapData.Init(64u, 32u, 32.0f, 32.0f, &tileset);
+        for (uint32_t ty = 0u; ty < 32u; ++ty) {
+            for (uint32_t tx = 0u; tx < 64u; ++tx) {
+                mapData.SetTile(tx, ty, 1u, TILE_SOLID);
+            }
+        }
+        const Entity mapEnt = world2D.CreateEntity();
+        auto& tmComp = world2D.AddComponent<TilemapComponent>(mapEnt);
+        tmComp.data = &mapData;
+
+        const Entity bgEnt = world2D.CreateEntity();
+        auto& bg = world2D.AddComponent<ParallaxLayerComponent>(bgEnt);
+        bg.atlas = &tileset;
+        bg.tileWidth = 160.0f;
+        bg.tileHeight = 180.0f;
+
+        Camera2D cam;
+        cam.SetViewport(320.0f, 180.0f);
+        cam.SetPosition(160.0f, 90.0f);
+
+        SpriteBatch2D& batch = SpriteBatch2D::Instance();
+        batch.Begin(cam);
+        const uint32_t culledTiles = TilemapRenderSystem::RenderAll(world2D, cam, batch);
+        const uint32_t drawnSprites = SpriteRenderSystem::RenderSprites(world2D, cam, batch);
+        const uint32_t drawnParallax = SpriteRenderSystem::RenderParallax(world2D, cam, batch);
+        batch.BuildBatchesCPU();
+        batch.End();
+
+        const size_t allocsAfter = MemoryManager::Instance().GetActiveAllocationCount();
+        const bool cullOk = (culledTiles > 0u) && (culledTiles <= 80u) &&
+                            (drawnSprites == 1u) && (drawnParallax >= 2u);
+        const bool ok = animOk && cullOk && (allocsBefore == allocsAfter);
+        report.Record("GFX", "TILEMAP_2D_CULLING_AND_ANIMATION", ok,
+                      ok ? "ANIM/CULLING/PARALLAX/ZERO-ALLOC OK" : "FALLO ECS/TILEMAP 2D");
+    }
+    {
+        // [2D Ola 3] Validación de Física 2D (AABB/Circle/OBB SAT, SweptAABB, SpatialHash2D, Physics2DSystem y Character2D)
+        const size_t allocsBefore = MemoryManager::Instance().GetActiveAllocationCount();
+
+        const auto mAABB = TestAABB2D(AABB2D::FromCenter(0.0f, 0.0f, 10.0f, 10.0f),
+                                      AABB2D::FromCenter(15.0f, 0.0f, 10.0f, 10.0f));
+        const auto mCirc = TestCircle2D(Circle2D{0.0f, 0.0f, 10.0f}, Circle2D{15.0f, 0.0f, 10.0f});
+        const auto mOBB  = TestOBB2DSAT(OBB2D{0.0f, 0.0f, 10.0f, 10.0f, 0.785398f},
+                                        OBB2D{12.0f, 0.0f, 10.0f, 10.0f, 0.0f});
+        const auto swept = SweptAABB2D(AABB2D::FromCenter(0.0f, 0.0f, 5.0f, 5.0f),
+                                       40.0f, 0.0f,
+                                       AABB2D::FromCenter(25.0f, 0.0f, 5.0f, 5.0f));
+        const bool geomOk = mAABB.hit && mCirc.hit && mOBB.hit &&
+                            swept.hit && (swept.t > 0.35f && swept.t < 0.40f);
+
+        SpatialHashGrid2D grid;
+        grid.SetCellSize(64.0f);
+        grid.Clear();
+        grid.Insert(42u, AABB2D::FromCenter(10.0f, 10.0f, 8.0f, 8.0f));
+        uint32_t ids[8]{};
+        const uint32_t found = grid.Query(AABB2D::FromCenter(12.0f, 12.0f, 10.0f, 10.0f), ids, 8u);
+        const bool gridOk = (found == 1u) && (ids[0] == 42u);
+
+        ECSWorld physWorld;
+        const Entity floorEnt = physWorld.CreateEntity();
+        physWorld.AddComponent<Transform2DComponent>(floorEnt, 100.0f, 200.0f);
+        auto& fCol = physWorld.AddComponent<Collider2DComponent>(floorEnt);
+        fCol.halfW = 200.0f; fCol.halfH = 16.0f;
+        auto& fRb = physWorld.AddComponent<RigidBody2DComponent>(floorEnt);
+        fRb.type = Body2DType::Static;
+
+        const Entity boxEnt = physWorld.CreateEntity();
+        physWorld.AddComponent<Transform2DComponent>(boxEnt, 100.0f, 165.0f);
+        auto& bCol = physWorld.AddComponent<Collider2DComponent>(boxEnt);
+        bCol.halfW = 16.0f; bCol.halfH = 16.0f;
+        auto& bRb = physWorld.AddComponent<RigidBody2DComponent>(boxEnt);
+        bRb.type = Body2DType::Dynamic;
+
+        uint32_t totalContacts = 0u;
+        for (int s = 0; s < 10; ++s) {
+            totalContacts += Physics2DSystem::Step(physWorld, 1.0f / 60.0f);
+        }
+        const bool physOk = (totalContacts > 0u) && bRb.grounded;
+
+        Tilemap2DData map;
+        map.Init(16u, 8u, 32.0f, 32.0f, nullptr);
+        for (uint32_t tx = 0u; tx < 16u; ++tx) {
+            map.SetTile(tx, 5u, 1u, TILE_SOLID);
+        }
+        Character2DState ch{};
+        ch.x = 64.0f; ch.y = 144.0f;
+        Character2DConfig chCfg{};
+        Character2DInput chIn{};
+        chIn.moveX = 1.0f;
+        CharacterController2D::Update(ch, chIn, &map, chCfg, 1.0f / 60.0f);
+        const bool charOk = ch.grounded && (ch.x > 64.0f);
+
+        const size_t allocsAfter = MemoryManager::Instance().GetActiveAllocationCount();
+        const bool ok = geomOk && gridOk && physOk && charOk && (allocsBefore == allocsAfter);
+        report.Record("PHYS", "PHYSICS_2D_COLLISION_AND_SWEPT", ok,
+                      ok ? "SAT/SWEPT/HASH2D/CHAR2D/ZERO-ALLOC OK" : "FALLO PHYSICS 2D");
+    }
+    {
+        // [2D Ola 4] Validación de Light2DSystem (Normal Mapping + Culling), ParticleSystem2D y Audio2DHelper
+        const size_t allocsBefore = MemoryManager::Instance().GetActiveAllocationCount();
+
+        Camera2D cam;
+        cam.SetViewport(640.0f, 360.0f);
+        cam.SetPosition(320.0f, 180.0f);
+
+        Light2DSystem lights;
+        lights.SetAmbient(0.1f, 0.1f, 0.1f);
+        lights.AddLight(PointLight2D{420.0f, 180.0f, 48.0f, 250.0f, 1.0f, 0.9f, 0.8f, 1.0f, true});
+        lights.AddLight(PointLight2D{5000.0f, 5000.0f, 48.0f, 150.0f, 1.0f, 1.0f, 1.0f, 1.0f, true}); // culled
+
+        Light2DUniformPack pack{};
+        lights.BuildUniformPack(cam, pack);
+        float rgbFacing[3]{}, rgbAway[3]{};
+        Light2DSystem::EvaluateLightingCPU(340.0f, 180.0f, 1.0f, 0.0f, 0.5f, pack, rgbFacing);
+        Light2DSystem::EvaluateLightingCPU(340.0f, 180.0f, -1.0f, 0.0f, 0.5f, pack, rgbAway);
+        const bool lightOk = (pack.activeCount == 1u) && (rgbFacing[0] > rgbAway[0]);
+
+        ParticleSystem2D particles;
+        ParticleEmitter2DConfig eCfg{};
+        eCfg.x = 320.0f; eCfg.y = 180.0f;
+        eCfg.minLife = 0.5f; eCfg.maxLife = 0.8f;
+        const uint32_t spawned = particles.EmitBurst(eCfg, 32u);
+        particles.Update(0.25f);
+        SpriteBatch2D& batch = SpriteBatch2D::Instance();
+        batch.Begin(cam);
+        const uint32_t drawnP = particles.Render(batch);
+        batch.BuildBatchesCPU();
+        batch.End();
+        particles.Update(2.0f);
+        const bool partOk = (spawned == 32u) && (drawnP == 32u) && (particles.GetActiveCount() == 0u);
+
+        const Audio2DMix mixL = ComputeStereoMix2D(320.0f, 180.0f, 100.0f, 180.0f);
+        const Audio2DMix mixR = ComputeStereoMix2D(320.0f, 180.0f, 540.0f, 180.0f);
+        const Audio2DMix mixFar = ComputeStereoMix2D(320.0f, 180.0f, 2000.0f, 180.0f);
+        const bool audioOk = (mixL.pan < 0.0f) && (mixR.pan > 0.0f) && (mixFar.gain == 0.0f);
+
+        const size_t allocsAfter = MemoryManager::Instance().GetActiveAllocationCount();
+        const bool ok = lightOk && partOk && audioOk && (allocsBefore == allocsAfter);
+        report.Record("GFX", "LIGHTING_AND_PARTICLES_2D", ok,
+                      ok ? "LIGHT2D/PARTICLES2D/AUDIO2D/ZERO-ALLOC OK" : "FALLO LIGHTING/PARTICLES 2D");
     }
 
     return report;

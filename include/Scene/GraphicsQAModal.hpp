@@ -16,7 +16,7 @@ namespace Neleo {
  */
 class GraphicsQAModal final : public ISceneOverlay {
 public:
-    static constexpr size_t SUITE_COUNT = 15u;
+    static constexpr size_t SUITE_COUNT = 16u;
     static constexpr size_t PAGE_COUNT = 2u;
     static constexpr size_t PAGE0_COUNT = 8u;
     static constexpr size_t PAGE1_COUNT = SUITE_COUNT - PAGE0_COUNT;

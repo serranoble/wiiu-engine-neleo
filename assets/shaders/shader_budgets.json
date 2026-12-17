@@ -12,6 +12,16 @@
       "max_ps_gprs": 8,
       "role": "hot_path_ui2d_sdf"
     },
+    "sprite2d_gx2.gsh": {
+      "max_bytes": 2560,
+      "max_ps_gprs": 8,
+      "role": "hot_path_sprite2d"
+    },
+    "sprite2d_lit_gx2.gsh": {
+      "max_bytes": 5120,
+      "max_ps_gprs": 14,
+      "role": "hot_path_sprite2d_lit"
+    },
     "water_glass_gx2.gsh": {
       "max_bytes": 10240,
       "max_ps_gprs": 16,

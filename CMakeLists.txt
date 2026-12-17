@@ -149,6 +149,7 @@ if(WUT)
         src/Graphics/OcclusionQueryPoolGX2.cpp
         src/Graphics/GPUTimestampProfilerGX2.cpp
         src/Graphics/ObjectIdPickerGX2.cpp
+        src/Graphics/2D/SpriteBatch2DGX2.cpp
     )
 else()
     list(APPEND ENGINE_GRAPHICS_BACKEND_SOURCES
@@ -165,11 +166,13 @@ else()
         src/Graphics/GL/OcclusionQueryPoolGL.cpp
         src/Graphics/GL/GPUTimestampProfilerGL.cpp
         src/Graphics/GL/ObjectIdPickerGL.cpp
+        src/Graphics/2D/SpriteBatch2DGL.cpp
     )
 endif()
 add_library(engine_graphics STATIC
     src/Graphics/Render2D.cpp
     src/Graphics/Render2DGX2.cpp
+    src/Graphics/2D/SpriteBatch2DCommon.cpp
     ${ENGINE_GRAPHICS_BACKEND_SOURCES}
     src/Graphics/DebugDraw3D.cpp
     src/Graphics/MaterialSystem.cpp
@@ -212,6 +215,7 @@ add_library(engine_framework STATIC
     src/Scene/ModalStack.cpp
     src/Scene/SceneManager.cpp
     src/Scene/GameScene3D.cpp
+    src/Scene/GameScene2D.cpp
     src/Scene/HUDOverlay.cpp
     src/Scene/SceneLoading.cpp
     src/Scene/SceneAssetError.cpp
@@ -278,6 +282,7 @@ set(DEMO_SOURCES
     src/Scene/SceneQA_RTR4_ShadowsSSAO.cpp
     src/Scene/SceneQA_RTR4_AtmoPostNPR.cpp
     src/Scene/SceneQA_RTR4_ClusteredDecals.cpp
+    src/Scene/SceneQA_2DEngine.cpp
     src/Scene/SceneModelHouse.cpp
     src/Scene/SceneModelBird.cpp
 )
