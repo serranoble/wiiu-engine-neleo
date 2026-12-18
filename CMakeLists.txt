@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 set(NELEO_ENGINE_VERSION "1.0.0" CACHE STRING "Neleo Engine SDK version")
-project(wiiu_demos VERSION ${NELEO_ENGINE_VERSION} LANGUAGES C CXX)
+if(NELEO_ENGINE_VERSION MATCHES "^([0-9]+(\\.[0-9]+){0,3})")
+    set(NELEO_ENGINE_CMAKE_VERSION "${CMAKE_MATCH_1}")
+else()
+    set(NELEO_ENGINE_CMAKE_VERSION "0.0.0")
+endif()
+project(wiiu_demos VERSION ${NELEO_ENGINE_CMAKE_VERSION} LANGUAGES C CXX)
 
 # La aplicación usa C++20; estos flags de optimización se aplican a todas las configuraciones.
 set(CMAKE_CXX_STANDARD 20)
