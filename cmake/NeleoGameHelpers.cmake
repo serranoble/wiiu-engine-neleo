@@ -62,6 +62,7 @@ function(neleo_configure_game_target TARGET_NAME)
             if(NOT ARG_AUTHOR)
                 set(ARG_AUTHOR "Neleo Developer")
             endif()
+            file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/content")
             set(_wuhb_args
                 NAME "${ARG_NAME}"
                 SHORTNAME "${ARG_SHORTNAME}"

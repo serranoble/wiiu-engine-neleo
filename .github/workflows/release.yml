@@ -99,7 +99,7 @@ jobs:
             TAG="${{ github.event.inputs.version }}"
           fi
           mkdir -p release-assets
-          cmake -E tar "cf" "release-assets/neleo-sdk-${TAG}-win64-mingw.zip" --format=zip -- dist/neleo-sdk-win64
+          (cd dist && cmake -E tar "cf" "../release-assets/neleo-sdk-${TAG}-win64-mingw.zip" --format=zip -- neleo-sdk-win64)
       - uses: actions/upload-artifact@v4
         with:
           name: sdk-win64-mingw
@@ -124,6 +124,7 @@ jobs:
             -DCMAKE_PREFIX_PATH=/tmp/neleo-sdk
           cmake --build /tmp/starter_build -j"$(nproc)"
           test -s /tmp/starter_build/starter_game.rpx
+          test -s /tmp/starter_build/starter_game.wuhb
 
   smoke-test-win64:
     needs: sdk-win64
@@ -144,16 +145,20 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-win64-mingw
-          path: /tmp/sdk-pkg
+          path: smoke-pkg
       - name: Build Starter Game against Windows x64 SDK
         run: |
-          mkdir -p /tmp/neleo-sdk /tmp/starter_game
-          cmake -E tar xf /tmp/sdk-pkg/neleo-sdk-*-win64-mingw.zip --format=zip
-          mv dist/neleo-sdk-win64/* /tmp/neleo-sdk/
-          cp -r templates/starter_game/* /tmp/starter_game/
-          cmake -S /tmp/starter_game -B /tmp/starter_build -G Ninja -DCMAKE_PREFIX_PATH=/tmp/neleo-sdk
-          cmake --build /tmp/starter_build -j"$(nproc)"
-          test -s /tmp/starter_build/starter_game.exe
+          rm -rf smoke-sdk smoke-game smoke-build
+          mkdir -p smoke-sdk smoke-game
+          set -- smoke-pkg/neleo-sdk-*-win64-mingw.zip
+          ZIP_FILE="$1"
+          test -f "${ZIP_FILE}"
+          (cd smoke-sdk && cmake -E tar xf "../${ZIP_FILE}" --format=zip)
+          cp -r templates/starter_game/* smoke-game/
+          SDK_WIN_PATH="$(cygpath -m "$PWD/smoke-sdk/neleo-sdk-win64")"
+          cmake -S smoke-game -B smoke-build -G Ninja -DCMAKE_PREFIX_PATH="${SDK_WIN_PATH}"
+          cmake --build smoke-build -j"$(nproc)"
+          test -s smoke-build/starter_game.exe
 
   publish-release:
     needs: [smoke-test-wiiu, smoke-test-win64]
