@@ -3,7 +3,7 @@
 /**
  * @file RingBuffer.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de RingBuffer.
+ * @brief Búfer circular FIFO de capacidad fija sin asignaciones dinámicas.
  */
 
 #include <array>
@@ -142,12 +142,16 @@ public:
     }
 
     /// @brief Devuelve el número actual de elementos en la cola.
+    /// @return Cantidad de elementos en el búfer.
     [[nodiscard]] size_t Size() const noexcept { return m_count; }
     /// @brief Devuelve la capacidad máxima fija N.
+    /// @return Capacidad total del búfer.
     [[nodiscard]] static constexpr size_t Capacity() noexcept { return N; }
     /// @brief Indica si la cola está vacía.
+    /// @return true si no hay elementos.
     [[nodiscard]] bool Empty() const noexcept { return m_count == 0u; }
     /// @brief Indica si la cola está llena.
+    /// @return true si alcanzó la capacidad N.
     [[nodiscard]] bool Full() const noexcept { return m_count >= N; }
 
 private:

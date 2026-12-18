@@ -3,7 +3,7 @@
 /**
  * @file Skeleton.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de Skeleton.
+ * @brief Estructuras de esqueleto jerárquico y articulaciones con ordenamiento topológico.
  */
 
 #include "Graphics/Math3D.hpp"

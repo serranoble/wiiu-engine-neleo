@@ -3,7 +3,7 @@
 /**
  * @file KinematicCharacterComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de KinematicCharacterComponent.
+ * @brief Componente de controlador cinemático de personaje (KCC) y estados de locomoción.
  */
 
 #include "Graphics/Math3D.hpp"

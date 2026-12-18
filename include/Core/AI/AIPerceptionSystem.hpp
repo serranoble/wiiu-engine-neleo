@@ -3,7 +3,7 @@
 /**
  * @file AIPerceptionSystem.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de AIPerceptionSystem.
+ * @brief Sistema ECS Zero-Alloc de percepción multiestímulo y eventos sensoriales.
  */
 
 #include "Core/AI/AIPerceptionComponent.hpp"

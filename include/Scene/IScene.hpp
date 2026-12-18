@@ -3,7 +3,7 @@
 /**
  * @file IScene.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de IScene.
+ * @brief Interfaz base para todas las escenas del motor y su ciclo de vida.
  */
 
 #include <vector>

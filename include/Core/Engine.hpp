@@ -3,7 +3,7 @@
 /**
  * @file Engine.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de Engine.
+ * @brief Orquestador principal del bucle de juego, ventana y subsistemas del motor.
  */
 
 #include "Core/Window.hpp"

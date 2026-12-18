@@ -3,7 +3,7 @@
 /**
  * @file MeshComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de MeshComponent.
+ * @brief Componente de malla 3D con descriptores de VBO, IBO y visibilidad en GPU.
  */
 
 #include <cstdint>

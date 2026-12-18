@@ -3,7 +3,7 @@
 /**
  * @file Light.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de Light.
+ * @brief Estructuras básicas de luz direccional y material para iluminación simple.
  */
 
 #include "Graphics/Math3D.hpp"

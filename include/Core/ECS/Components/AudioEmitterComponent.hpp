@@ -3,7 +3,7 @@
 /**
  * @file AudioEmitterComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de AudioEmitterComponent.
+ * @brief Componente ECS emisor de audio espacial 3D con parámetros físicos y handle generacional.
  */
 
 #include "Audio/Audio3DTypes.hpp"

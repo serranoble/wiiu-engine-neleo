@@ -3,7 +3,7 @@
 /**
  * @file SimdMath.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SimdMath.
+ * @brief Primitivas vectoriales SIMD 4-wide multiplataforma (Paired Singles, SSE2 y respaldo escalar).
  */
 
 #include "Core/Spatial/FrustumTypes.hpp"
@@ -451,11 +451,19 @@ struct alignas(16) SimdVec4 {
      */
     explicit constexpr SimdVec4(float splat) noexcept : v{splat, splat, splat, splat} {}
 
-    /** @brief Carga un vector 4D desde un arreglo alineado. */
+    /**
+     * @brief Carga un vector 4D desde un arreglo alineado.
+     * @param ptr Puntero al arreglo de 4 flotantes alineado.
+     * @return Vector SimdVec4 cargado.
+     */
     [[nodiscard]] static SimdVec4 LoadAligned(const float ptr[4]) noexcept {
         return SimdVec4{ptr[0], ptr[1], ptr[2], ptr[3]};
     }
-    /** @brief Carga un vector 4D desde un arreglo no alineado. */
+    /**
+     * @brief Carga un vector 4D desde un arreglo no alineado.
+     * @param ptr Puntero al arreglo de 4 flotantes.
+     * @return Vector SimdVec4 cargado.
+     */
     [[nodiscard]] static SimdVec4 LoadUnaligned(const float ptr[4]) noexcept {
         return SimdVec4{ptr[0], ptr[1], ptr[2], ptr[3]};
     }
@@ -476,33 +484,67 @@ struct alignas(16) SimdVec4 {
      */
     void StoreAligned(float out[4]) const noexcept { Store(out); }
 
-    /** @brief Retorna la componente X. */
+    /**
+     * @brief Retorna la componente X.
+     * @return Valor de la componente X.
+     */
     [[nodiscard]] constexpr float x() const noexcept { return v[0]; }
-    /** @brief Retorna la componente Y. */
+    /**
+     * @brief Retorna la componente Y.
+     * @return Valor de la componente Y.
+     */
     [[nodiscard]] constexpr float y() const noexcept { return v[1]; }
-    /** @brief Retorna la componente Z. */
+    /**
+     * @brief Retorna la componente Z.
+     * @return Valor de la componente Z.
+     */
     [[nodiscard]] constexpr float z() const noexcept { return v[2]; }
-    /** @brief Retorna la componente W. */
+    /**
+     * @brief Retorna la componente W.
+     * @return Valor de la componente W.
+     */
     [[nodiscard]] constexpr float w() const noexcept { return v[3]; }
 
-    /** @brief Suma componente a componente. */
+    /**
+     * @brief Suma componente a componente.
+     * @param o Vector derecho de la suma.
+     * @return Vector resultante de la suma.
+     */
     [[nodiscard]] SimdVec4 operator+(const SimdVec4& o) const noexcept {
         return SimdVec4{v[0] + o.v[0], v[1] + o.v[1], v[2] + o.v[2], v[3] + o.v[3]};
     }
-    /** @brief Resta componente a componente. */
+    /**
+     * @brief Resta componente a componente.
+     * @param o Vector sustraendo.
+     * @return Vector resultante de la resta.
+     */
     [[nodiscard]] SimdVec4 operator-(const SimdVec4& o) const noexcept {
         return SimdVec4{v[0] - o.v[0], v[1] - o.v[1], v[2] - o.v[2], v[3] - o.v[3]};
     }
-    /** @brief Multiplicación componente a componente. */
+    /**
+     * @brief Multiplicación componente a componente.
+     * @param o Vector multiplicador.
+     * @return Vector producto componente a componente.
+     */
     [[nodiscard]] SimdVec4 operator*(const SimdVec4& o) const noexcept {
         return SimdVec4{v[0] * o.v[0], v[1] * o.v[1], v[2] * o.v[2], v[3] * o.v[3]};
     }
-    /** @brief Multiplicación por escalar. */
+    /**
+     * @brief Multiplicación por escalar.
+     * @param s Factor escalar.
+     * @return Vector escalado.
+     */
     [[nodiscard]] SimdVec4 operator*(float s) const noexcept {
         return SimdVec4{v[0] * s, v[1] * s, v[2] * s, v[3] * s};
     }
 
-    /** @brief Multiplicación-suma fusionada: a * b + c. */
+    /**
+     * @brief Multiplicación-suma fusionada: a * b + c.
+     * @param a Primer operando del producto.
+     * @param b Segundo operando del producto.
+     * @param c Vector sumando.
+     * @return Resultado de a * b + c.
+     */
     [[nodiscard]] static SimdVec4 MulAdd(const SimdVec4& a, const SimdVec4& b, const SimdVec4& c) noexcept {
         return SimdVec4{
             a.v[0] * b.v[0] + c.v[0],
@@ -511,7 +553,12 @@ struct alignas(16) SimdVec4 {
             a.v[3] * b.v[3] + c.v[3]
         };
     }
-    /** @brief Mínimo componente a componente. */
+    /**
+     * @brief Mínimo componente a componente.
+     * @param a Primer vector.
+     * @param b Segundo vector.
+     * @return Vector con el mínimo en cada carril.
+     */
     [[nodiscard]] static SimdVec4 Min(const SimdVec4& a, const SimdVec4& b) noexcept {
         return SimdVec4{
             (a.v[0] < b.v[0]) ? a.v[0] : b.v[0],
@@ -520,7 +567,12 @@ struct alignas(16) SimdVec4 {
             (a.v[3] < b.v[3]) ? a.v[3] : b.v[3]
         };
     }
-    /** @brief Máximo componente a componente. */
+    /**
+     * @brief Máximo componente a componente.
+     * @param a Primer vector.
+     * @param b Segundo vector.
+     * @return Vector con el máximo en cada carril.
+     */
     [[nodiscard]] static SimdVec4 Max(const SimdVec4& a, const SimdVec4& b) noexcept {
         return SimdVec4{
             (a.v[0] > b.v[0]) ? a.v[0] : b.v[0],
@@ -529,20 +581,36 @@ struct alignas(16) SimdVec4 {
             (a.v[3] > b.v[3]) ? a.v[3] : b.v[3]
         };
     }
-    /** @brief Valor absoluto componente a componente. */
+    /**
+     * @brief Valor absoluto componente a componente.
+     * @param a Vector de entrada.
+     * @return Vector con valores absolutos.
+     */
     [[nodiscard]] static SimdVec4 Abs(const SimdVec4& a) noexcept {
         return SimdVec4{std::fabs(a.v[0]), std::fabs(a.v[1]), std::fabs(a.v[2]), std::fabs(a.v[3])};
     }
-    /** @brief Producto punto 4D. */
+    /**
+     * @brief Producto punto 4D.
+     * @param a Primer vector.
+     * @param b Segundo vector.
+     * @return Producto escalar en 4 dimensiones.
+     */
     [[nodiscard]] static float Dot4(const SimdVec4& a, const SimdVec4& b) noexcept {
         return a.v[0] * b.v[0] + a.v[1] * b.v[1] + a.v[2] * b.v[2] + a.v[3] * b.v[3];
     }
-    /** @brief Producto punto 3D (ignora la componente W). */
+    /**
+     * @brief Producto punto 3D (ignora la componente W).
+     * @param a Primer vector.
+     * @param b Segundo vector.
+     * @return Producto escalar en 3 dimensiones.
+     */
     [[nodiscard]] static float Dot3(const SimdVec4& a, const SimdVec4& b) noexcept {
         return a.v[0] * b.v[0] + a.v[1] * b.v[1] + a.v[2] * b.v[2];
     }
     /**
      * @brief Raíz inversa rápida 4-wide con suelo de seguridad >= 1e-12f para evitar +Inf/NaN en 0 o negativos.
+     * @param a Vector de entrada.
+     * @return Aproximación de 1 / sqrt(a) por carril.
      */
     [[nodiscard]] static SimdVec4 ReciprocalSqrtFast(const SimdVec4& a) noexcept {
         return SimdVec4{
@@ -553,13 +621,25 @@ struct alignas(16) SimdVec4 {
         };
     }
 
-    /** @brief Replica la componente X en los cuatro carriles. */
+    /**
+     * @brief Replica la componente X en los cuatro carriles.
+     * @return Vector con X replicado.
+     */
     [[nodiscard]] SimdVec4 SplatX() const noexcept { return SimdVec4{v[0]}; }
-    /** @brief Replica la componente Y en los cuatro carriles. */
+    /**
+     * @brief Replica la componente Y en los cuatro carriles.
+     * @return Vector con Y replicado.
+     */
     [[nodiscard]] SimdVec4 SplatY() const noexcept { return SimdVec4{v[1]}; }
-    /** @brief Replica la componente Z en los cuatro carriles. */
+    /**
+     * @brief Replica la componente Z en los cuatro carriles.
+     * @return Vector con Z replicado.
+     */
     [[nodiscard]] SimdVec4 SplatZ() const noexcept { return SimdVec4{v[2]}; }
-    /** @brief Replica la componente W en los cuatro carriles. */
+    /**
+     * @brief Replica la componente W en los cuatro carriles.
+     * @return Vector con W replicado.
+     */
     [[nodiscard]] SimdVec4 SplatW() const noexcept { return SimdVec4{v[3]}; }
 #endif
 
@@ -573,7 +653,10 @@ struct alignas(16) SimdVec4 {
         return SimdVec4{p.x, p.y, p.z, wVal};
     }
 
-    /** @brief Convierte el vector 4D a Point3D descartando la componente W. */
+    /**
+     * @brief Convierte el vector 4D a Point3D descartando la componente W.
+     * @return Punto 3D resultante.
+     */
     [[nodiscard]] Point3D ToPoint3D() const noexcept {
         return Point3D{x(), y(), z()};
     }
@@ -583,6 +666,9 @@ namespace SimdKernel {
 
 /**
  * @brief Multiplica una matriz column-major (Matrix4x4) por un SimdVec4 mediante 4 broadcasts y MulAdd.
+ * @param m Matriz 4x4 en formato column-major.
+ * @param vec Vector 4D a transformar.
+ * @return Vector transformado m * vec.
  */
 [[nodiscard]] inline SimdVec4 TransformVec4(const Matrix4x4& m, const SimdVec4& vec) noexcept {
 #if NELEO_SIMD_PAIRED_SINGLES
@@ -629,6 +715,10 @@ namespace SimdKernel {
 
 /**
  * @brief Transforma un lote de 4 centros de esfera (w = 1) con la matriz View-Projection.
+ * @param vp Matriz View-Projection.
+ * @param centers Arreglo de 4 centros de esfera en espacio mundo.
+ * @param outClipXYZ Arreglo de salida con coordenadas clip (x, y, z).
+ * @param outClipW Arreglo de salida con componentes w de espacio clip.
  */
 inline void TransformSphereBatch4(const Matrix4x4& vp,
                                   const Point3D centers[4],
@@ -645,6 +735,11 @@ inline void TransformSphereBatch4(const Matrix4x4& vp,
 
 /**
  * @brief Evalúa 4 esferas en paralelo (SOA 4-wide) contra los 6 planos del frustum.
+ * @param planes Arreglo de 6 planos normalizados del frustum.
+ * @param cx Coordenadas X de los 4 centros de esfera.
+ * @param cy Coordenadas Y de los 4 centros de esfera.
+ * @param cz Coordenadas Z de los 4 centros de esfera.
+ * @param radii Radios de las 4 esferas.
  * @return Máscara de 4 bits: bit i == 1 si la esfera i es visible (no descartada), 0 si fue culled.
  */
 [[nodiscard]] inline uint32_t TestSpheresAgainstFrustumSOA4(const FrustumPlane planes[6],

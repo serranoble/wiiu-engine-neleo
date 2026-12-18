@@ -3,7 +3,7 @@
 /**
  * @file RumbleManager.hpp
  * @ingroup engine_input
- * @brief Declaraciones públicas de RumbleManager.
+ * @brief Gestor centralizado de vibración y presets hápticos para Wii U y XInput.
  */
 
 #include <cstdint>

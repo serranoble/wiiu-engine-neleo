@@ -3,7 +3,7 @@
 /**
  * @file ScreenshotCapture.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de ScreenshotCapture.
+ * @brief Captura asíncrona de framebuffer a archivo TGA sin bloqueo en el hilo principal.
  */
 
 #include <array>

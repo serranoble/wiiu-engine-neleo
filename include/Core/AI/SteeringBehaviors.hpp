@@ -3,7 +3,7 @@
 /**
  * @file SteeringBehaviors.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de SteeringBehaviors.
+ * @brief Funciones matemáticas puras de comportamientos cinemáticos de dirección (steering).
  */
 
 #include "Graphics/Math3D.hpp"
@@ -41,6 +41,11 @@ public:
 
     /**
      * @brief Comportamiento Flee (Huir): Acelera en sentido opuesto a una amenaza.
+     * @param currentPos Posición actual del actor.
+     * @param threatPos Posición de la amenaza de la que se huye.
+     * @param currentVel Vector de velocidad actual.
+     * @param maxSpeed Velocidad crucero máxima.
+     * @return Fuerza de dirección calculada en sentido opuesto a la amenaza.
      */
     [[nodiscard]] static Point3D Flee(const Point3D& currentPos, 
                                       const Point3D& threatPos, 

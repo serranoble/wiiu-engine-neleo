@@ -3,7 +3,7 @@
 /**
  * @file FlatHashMap.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de FlatHashMap.
+ * @brief Tabla hash plana de capacidad fija con direccionamiento abierto y sin heap.
  */
 
 #include <array>
@@ -187,14 +187,19 @@ public:
     }
 
     /// @brief Devuelve el número de entradas activas.
+    /// @return Cantidad de elementos almacenados.
     [[nodiscard]] size_t Size() const noexcept { return m_size; }
     /// @brief Devuelve el número actual de marcadores Tombstone.
+    /// @return Cantidad de ranuras marcadas como borradas.
     [[nodiscard]] size_t TombstoneCount() const noexcept { return m_tombstones; }
     /// @brief Devuelve la capacidad fija N de la tabla.
+    /// @return Capacidad máxima de entradas.
     [[nodiscard]] static constexpr size_t Capacity() noexcept { return N; }
     /// @brief Indica si la tabla no contiene entradas activas.
+    /// @return true si Size() es cero.
     [[nodiscard]] bool Empty() const noexcept { return m_size == 0u; }
     /// @brief Indica si la tabla alcanzó su capacidad máxima.
+    /// @return true si Size() >= N.
     [[nodiscard]] bool Full() const noexcept { return m_size >= N; }
 
 private:

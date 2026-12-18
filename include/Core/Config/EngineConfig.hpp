@@ -3,7 +3,7 @@
 /**
  * @file EngineConfig.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de EngineConfig.
+ * @brief Configuración global persistente del motor (general, gráficos, audio, controles y red).
  */
 
 #include "Core/Config/PlatformTier.hpp"
@@ -143,16 +143,22 @@ public:
     NetConfig network;       ///< Configuración de red TCP/UDP.
 
     /// @brief Obtiene la configuración general (constante).
+    /// @return Referencia constante a GeneralConfig.
     [[nodiscard]] const GeneralConfig& GetGeneral() const noexcept { return general; }
     /// @brief Obtiene la configuración general (mutable).
+    /// @return Referencia mutable a GeneralConfig.
     [[nodiscard]] GeneralConfig& GetGeneral() noexcept { return general; }
     /// @brief Obtiene la configuración de controles (constante).
+    /// @return Referencia constante a ControlsConfig.
     [[nodiscard]] const ControlsConfig& GetControls() const noexcept { return controls; }
     /// @brief Obtiene la configuración de controles (mutable).
+    /// @return Referencia mutable a ControlsConfig.
     [[nodiscard]] ControlsConfig& GetControls() noexcept { return controls; }
     /// @brief Obtiene la configuración de red (constante).
+    /// @return Referencia constante a NetConfig.
     [[nodiscard]] const NetConfig& GetNetwork() const noexcept { return network; }
     /// @brief Obtiene la configuración de red (mutable).
+    /// @return Referencia mutable a NetConfig.
     [[nodiscard]] NetConfig& GetNetwork() noexcept { return network; }
 
     /**

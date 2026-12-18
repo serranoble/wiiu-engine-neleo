@@ -3,7 +3,7 @@
 /**
  * @file SelfTestTypes.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SelfTestTypes.
+ * @brief Estructuras POD para resultados y reportes de autopruebas del motor.
  */
 
 #include <array>

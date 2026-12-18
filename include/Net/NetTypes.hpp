@@ -3,7 +3,7 @@
 /**
  * @file NetTypes.hpp
  * @ingroup engine_net
- * @brief Declaraciones públicas de NetTypes.
+ * @brief Constantes de protocolo, códigos de resultado y tipos base de red Zero-Alloc.
  */
 
 #include <array>
@@ -116,7 +116,11 @@ struct NetAddress {
         return port != 0 && (octets[0] != 0 || octets[1] != 0 || octets[2] != 0 || octets[3] != 0);
     }
 
-    /** @brief Operador de igualdad. */
+    /**
+     * @brief Operador de igualdad.
+     * @param other Dirección de red con la que comparar.
+     * @return true si ambos octetos y puertos coinciden.
+     */
     [[nodiscard]] constexpr bool operator==(const NetAddress& other) const noexcept {
         return octets[0] == other.octets[0] &&
                octets[1] == other.octets[1] &&
@@ -125,7 +129,11 @@ struct NetAddress {
                port == other.port;
     }
 
-    /** @brief Operador de desigualdad. */
+    /**
+     * @brief Operador de desigualdad.
+     * @param other Dirección de red con la que comparar.
+     * @return true si difieren en algún octeto o puerto.
+     */
     [[nodiscard]] constexpr bool operator!=(const NetAddress& other) const noexcept {
         return !(*this == other);
     }

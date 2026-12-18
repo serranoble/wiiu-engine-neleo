@@ -3,7 +3,7 @@
 /**
  * @file MeshBinaryFormat.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de MeshBinaryFormat.
+ * @brief Formato binario universal de mallas 3D (.wmesh) alineado a hardware.
  */
 
 #include <cstdint>
@@ -14,7 +14,7 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-293] Formato Binario Universal de Mallas 3D para Nintendo Wii U (.wmesh).
+ * @brief Formato binario universal de mallas 3D para Nintendo Wii U (.wmesh).
  * 
  * Diseñado bajo las directrices de Jason Gregory (Game Engine Architecture, 3rd Ed., Cap. 12 & 13)
  * para carga instantánea con CERO alocaciones dinámicas en caliente y CERO coste de byte-swapping:

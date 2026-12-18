@@ -3,7 +3,7 @@
 /**
  * @file TextureLoaderGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de TextureLoaderGX2.
+ * @brief Cargador de texturas cocinadas (.wtex, .wcube) y generadores procedurales para GX2.
  */
 
 #include <algorithm>
@@ -48,6 +48,11 @@ namespace Neleo::Graphics::TextureLoaderGX2 {
 
 /**
  * @brief Evalúa un píxel de la tabla de color 3D 16^3 (r,g,b en [0..15]) para un preset determinado.
+ * @param rIdx Índice rojo en [0..15].
+ * @param gIdx Índice verde en [0..15].
+ * @param bIdx Índice azul en [0..15].
+ * @param preset Preset de gradación de color.
+ * @param outRGBA Arreglo de salida RGBA8 de 4 bytes.
  */
 inline void EvaluateColorLUTPixel(uint32_t rIdx,
                                   uint32_t gIdx,
@@ -121,6 +126,11 @@ inline void EvaluateColorLUTPixel(uint32_t rIdx,
  *
  * Configura la superficie Latte GX2, alinea en MemoryManager(MemoryTag::Texture),
  * realiza flush DMA con GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE) e inicializa registros HW.
+ * @param data Puntero al payload binario .wtex en memoria.
+ * @param size Tamaño en bytes del payload.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si la textura se cargó e inicializó correctamente.
  */
 [[nodiscard]] bool LoadCookedTextureFromMemory(const uint8_t* data,
                                                size_t size,
@@ -129,6 +139,10 @@ inline void EvaluateColorLUTPixel(uint32_t rIdx,
 
 /**
  * @brief Carga una textura 2D cocinada (.wtex) desde archivo via AssetManager.
+ * @param filepath Ruta del archivo .wtex.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el archivo se leyó y la textura se inicializó correctamente.
  */
 [[nodiscard]] bool LoadCookedTextureFromFile(std::string_view filepath,
                                              GX2Texture& outTex,
@@ -136,6 +150,8 @@ inline void EvaluateColorLUTPixel(uint32_t rIdx,
 
 /**
  * @brief Decodifica un bloque BC5 (16 bytes: 8B canal X + 8B canal Y) a 16 píxeles RGBA8 reconstruyendo Z (RTR4 Cap. 6.2).
+ * @param blk Bloque BC5 comprimido de 16 bytes.
+ * @param outBlockRGBA Búfer de salida de 64 bytes (4x4 píxeles RGBA8).
  */
 inline void DecodeBC5BlockToRGBA8(const uint8_t blk[16], uint8_t outBlockRGBA[64]) noexcept {
     auto decodeBC4 = [](const uint8_t sub[8], uint8_t outVals[16]) noexcept {
@@ -187,6 +203,12 @@ inline void DecodeBC5BlockToRGBA8(const uint8_t blk[16], uint8_t outBlockRGBA[64
 
 /**
  * @brief Decodifica un nivel completo de .wtex (fmtCode: 1=RGBA8, 2=BC1, 3=BC3, 4=BC5) a buffer RGBA8 con pitch dado.
+ * @param srcCursor Puntero al inicio de los datos del nivel en .wtex.
+ * @param width Ancho del nivel en píxeles.
+ * @param height Alto del nivel en píxeles.
+ * @param fmtCode Código de formato .wtex (1=RGBA8, 2=BC1, 3=BC3, 4=BC5).
+ * @param dstImage Búfer destino RGBA8.
+ * @param pitchBytes Paso entre filas en bytes del búfer destino.
  */
 inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
                                    uint32_t width,
@@ -341,6 +363,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 
 /**
  * @brief Genera en memoria un payload .wtex BC5 (fmtCode=4) con cadena de mipmaps hasta 4x4 y lo carga via LoadCookedTextureFromMemory.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param size Dimensión cuadrada potencia de 2 (16..256).
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si la textura normal BC5 se generó y cargó correctamente.
  */
 [[nodiscard]] inline bool CreateProceduralBC5NormalTexture(GX2Texture& outTex,
                                                            uint32_t size = 64u,
@@ -445,6 +471,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 
 /**
  * @brief Crea una textura 2D sólida 4x4 (por defecto blanco 0xFFFFFFFF) como fallback neutral o tintado.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param rgba8Color Color sólido empaquetado en RGBA8.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si la textura se creó correctamente.
  */
 [[nodiscard]] bool CreateSolidColorTexture(GX2Texture& outTex,
                                            uint32_t rgba8Color = 0xFFFFFFFFu,
@@ -457,6 +487,7 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
  * @param checkerCells Cantidad de celdas por eje en el nivel base (ej. 8 o 16).
  * @param colorCodeMips Si es true, cada nivel de mipmap usa un tinte distinto para inspeccion visual de LOD/Trilinear/Aniso.
  * @param debugLabel Etiqueta de diagnostico en MemoryManager.
+ * @return true si la textura procedural se creó correctamente.
  */
 [[nodiscard]] bool CreateProceduralMipmapCheckerTexture(GX2Texture& outTex,
                                                         uint32_t size = 256u,
@@ -467,6 +498,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 /**
  * @brief Crea una textura 2D procedural de relieve biselado (ladrillos/mampostería) RGBA8 con cadena completa de Mipmaps.
  * Ideal para validar Normal/Bump Mapping en espacio tangente (TBN) con luz rasante.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param size Dimensión cuadrada potencia de 2.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si la textura de relieve se creó correctamente.
  */
 [[nodiscard]] bool CreateProceduralReliefTexture(GX2Texture& outTex,
                                                  uint32_t size = 256u,
@@ -474,6 +509,11 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 
 /**
  * @brief Carga un CubeMap ambiental de 6 caras (.wcube RGBA8) desde memoria.
+ * @param data Puntero al payload binario .wcube en memoria.
+ * @param size Tamaño en bytes del payload.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el cubemap se cargó correctamente.
  */
 [[nodiscard]] bool LoadCookedCubeMapFromMemory(const uint8_t* data,
                                                size_t size,
@@ -482,6 +522,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 
 /**
  * @brief Carga un CubeMap ambiental (.wcube) desde archivo via AssetManager.
+ * @param filepath Ruta del archivo .wcube.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el cubemap se cargó correctamente.
  */
 [[nodiscard]] bool LoadCookedCubeMapFromFile(std::string_view filepath,
                                              GX2Texture& outTex,
@@ -490,6 +534,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 /**
  * @brief Crea un CubeMap procedural de 6 caras (cielo azul, disco solar, horizonte cálido y mar/suelo)
  *        en memoria alineada GX2 para Skybox, IBL y pruebas autocontenidas (Suite G4 / Self-Test T13).
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param faceSize Dimensión cuadrada de cada cara en píxeles.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el cubemap procedural se creó correctamente.
  */
 [[nodiscard]] bool CreateProceduralSkyCubeMap(GX2Texture& outTex,
                                               uint32_t faceSize = 128u,
@@ -498,6 +546,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 /**
  * @brief Crea un Atlas 2D 3x2 de 6 caras (+X,-X,+Y / -Y,+Z,-Z) en GX2_SURFACE_DIM_TEXTURE_2D
  *        para muestreo analítico SampleCubeAtlas() sin instrucción hardware R600 CUBE.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param faceSize Dimensión cuadrada de cada cara en píxeles.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el atlas 2D se creó correctamente.
  */
 [[nodiscard]] bool CreateProceduralSkyCubeAtlas(GX2Texture& outTex,
                                                 uint32_t faceSize = 128u,
@@ -505,6 +557,11 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 
 /**
  * @brief Carga un .wcube de 6 caras desde memoria y lo empaqueta como Atlas 2D 3x2 (TEXTURE_2D).
+ * @param data Puntero al payload binario .wcube en memoria.
+ * @param size Tamaño en bytes del payload.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el atlas se cargó correctamente.
  */
 [[nodiscard]] bool LoadCookedCubeMapAsAtlasFromMemory(const uint8_t* data,
                                                       size_t size,
@@ -513,6 +570,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 
 /**
  * @brief Carga un .wcube de 6 caras desde archivo via AssetManager y lo empaqueta como Atlas 2D 3x2.
+ * @param filepath Ruta del archivo .wcube.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el atlas se cargó correctamente.
  */
 [[nodiscard]] bool LoadCookedCubeMapAsAtlasFromFile(std::string_view filepath,
                                                     GX2Texture& outTex,
@@ -521,6 +582,10 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 /**
  * @brief Crea una textura 2D procedural de celosía / follaje con canal Alpha binario (0/255)
  *        para validar Alpha-Cutout (discard) en GX2 (Suite G5 / Self-Test T17).
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param size Dimensión cuadrada potencia de 2.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si la textura alpha-cutout se creó correctamente.
  */
 [[nodiscard]] bool CreateProceduralAlphaCutoutTexture(GX2Texture& outTex,
                                                       uint32_t size = 128u,
@@ -528,6 +593,11 @@ inline void DecodeWtexLevelToRGBA8(const uint8_t* srcCursor,
 
 /**
  * @brief Evalúa un texel (scale, bias) de la BRDF Integration LUT Split-Sum (GGX + Smith-Schlick IBL, RTR4 Cap. 10.5).
+ * @param nDotV Producto punto normal-vista en (0..1].
+ * @param roughness Rugosidad superficial en [0.02..1].
+ * @param sampleCount Número de muestras de integración Monte Carlo.
+ * @param outScale Factor de escala resultante para F0.
+ * @param outBias Término de sesgo resultante.
  */
 inline void EvaluateBRDFLUTTexel(float nDotV,
                                  float roughness,
@@ -596,6 +666,10 @@ inline void EvaluateBRDFLUTTexel(float nDotV,
 
 /**
  * @brief Crea una textura 2D LUT 256x16 RGBA8 (16 slices de 16x16 desenrollados en X) para Color Grading 3D (RTR4 Cap. 8.2).
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param preset Preset de gradación de color.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si la LUT de color se creó correctamente.
  */
 [[nodiscard]] bool CreateProceduralColorLUT(GX2Texture& outTex,
                                             ColorLUTPreset preset = ColorLUTPreset::Neutral,
@@ -603,6 +677,11 @@ inline void EvaluateBRDFLUTTexel(float nDotV,
 
 /**
  * @brief Crea una textura 2D BRDF Integration LUT (R=scale, G=bias) para Specular IBL Split-Sum (RTR4 Cap. 10.5).
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param size Dimensión cuadrada de la LUT en píxeles.
+ * @param sampleCount Número de muestras por texel.
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si la BRDF LUT se creó correctamente.
  */
 [[nodiscard]] bool CreateProceduralBRDFLUT(GX2Texture& outTex,
                                            uint32_t size = 64u,
@@ -611,6 +690,7 @@ inline void EvaluateBRDFLUTTexel(float nDotV,
 
 /**
  * @brief Libera de forma segura los búferes image/mipmaps de una GX2Texture asignada en MemoryManager.
+ * @param tex Textura GX2 cuyos recursos se liberarán.
  * @note El llamador debe asegurar que la GPU terminó su uso (p. ej. tras GX2DrawDone()).
  */
 void DestroyTexture(GX2Texture& tex) noexcept;

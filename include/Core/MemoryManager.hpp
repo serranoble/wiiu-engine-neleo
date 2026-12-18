@@ -3,7 +3,7 @@
 /**
  * @file MemoryManager.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de MemoryManager.
+ * @brief Gestor de memoria por etiquetas, arenas lineales y seguimiento de presupuesto.
  */
 
 #include <atomic>

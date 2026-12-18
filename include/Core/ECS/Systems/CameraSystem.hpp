@@ -3,7 +3,7 @@
 /**
  * @file CameraSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de CameraSystem.
+ * @brief Sistema ECS de cálculo de matrices View, Projection y View-Projection de cámaras.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

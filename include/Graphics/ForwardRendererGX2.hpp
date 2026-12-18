@@ -3,7 +3,7 @@
 /**
  * @file ForwardRendererGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de ForwardRendererGX2.
+ * @brief Renderizador 3D Forward PBR sobre GX2 (Wii U) y OpenGL 3.3 Core (Windows).
  */
 
 #include "Graphics/Math3D.hpp"

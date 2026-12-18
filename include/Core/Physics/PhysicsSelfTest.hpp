@@ -3,7 +3,7 @@
 /**
  * @file PhysicsSelfTest.hpp
  * @ingroup engine_physics
- * @brief Declaraciones públicas de PhysicsSelfTest.
+ * @brief Batería de pruebas deterministas para el subsistema de física del motor.
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"

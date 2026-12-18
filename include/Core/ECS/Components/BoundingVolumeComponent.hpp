@@ -3,7 +3,7 @@
 /**
  * @file BoundingVolumeComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de BoundingVolumeComponent.
+ * @brief Componente de volumen delimitador esférico para frustum y small-primitive culling.
  */
 
 #include "Graphics/Math3D.hpp"

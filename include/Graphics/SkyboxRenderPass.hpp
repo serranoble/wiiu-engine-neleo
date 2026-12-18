@@ -3,7 +3,7 @@
 /**
  * @file SkyboxRenderPass.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de SkyboxRenderPass.
+ * @brief Pase modular de renderizado de skybox con Early-Z y orden inverso.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

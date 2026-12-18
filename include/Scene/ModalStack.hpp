@@ -3,7 +3,7 @@
 /**
  * @file ModalStack.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de ModalStack.
+ * @brief Pila de capas superpuestas compositables (modales, diálogos y overlays).
  */
 
 #include <array>

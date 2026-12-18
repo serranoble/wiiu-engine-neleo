@@ -3,7 +3,7 @@
 /**
  * @file EngineSelfTestSuite.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de EngineSelfTestSuite.
+ * @brief Orquestador unificado de autopruebas deterministas del motor.
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"
@@ -21,6 +21,7 @@ class EngineSelfTestSuite {
 public:
     /**
      * @brief Ejecuta todas las pruebas de integridad del motor (Fase V2: 28 pruebas / 8 librerías).
+     * @return Reporte consolidado con el resultado de cada prueba ejecutada.
      */
     [[nodiscard]] static EngineSelfTestReport RunAll();
 };

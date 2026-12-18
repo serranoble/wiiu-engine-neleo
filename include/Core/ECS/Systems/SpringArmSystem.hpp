@@ -3,7 +3,7 @@
 /**
  * @file SpringArmSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SpringArmSystem.
+ * @brief Sistema ECS de barrido de colisión y amortiguamiento de brazo de cámara.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

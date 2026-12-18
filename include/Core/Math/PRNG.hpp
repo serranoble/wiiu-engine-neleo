@@ -3,7 +3,7 @@
 /**
  * @file PRNG.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de PRNG.
+ * @brief Generador pseudoaleatorio determinista PCG32 con utilidades geométricas y de muestreo.
  */
 
 #include "Graphics/Math3D.hpp"
@@ -200,8 +200,10 @@ public:
     // =========================================================================
 
     /// @brief Devuelve el estado interno actual de 64 bits del generador PCG32.
+    /// @return Estado interno de 64 bits.
     [[nodiscard]] uint64_t GetState() const noexcept { return m_state; }
     /// @brief Devuelve el incremento de secuencia actual (siempre impar).
+    /// @return Incremento de secuencia de 64 bits.
     [[nodiscard]] uint64_t GetInc() const noexcept { return m_inc; }
     /**
      * @brief Restaura manualmente el estado interno e incremento del generador.
@@ -215,6 +217,7 @@ public:
     }
 
     /// @brief Devuelve el número de generaciones realizadas desde el último reinicio.
+    /// @return Conteo de llamadas realizadas.
     [[nodiscard]] uint64_t GetCallCount() const noexcept { return m_callCount; }
     /// @brief Reinicia a cero el contador de llamadas.
     void ResetCallCount() noexcept { m_callCount = 0; }

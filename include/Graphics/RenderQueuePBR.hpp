@@ -3,7 +3,7 @@
 /**
  * @file RenderQueuePBR.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RenderQueuePBR.
+ * @brief Cola de renderizado PBR con culling por frustum, ordenamiento y auto-batching.
  */
 
 #include "Core/Spatial/Frustum.hpp"
@@ -149,9 +149,13 @@ static_assert(sizeof(SortEntryPBR) == 16u, "SortEntryPBR debe medir 16 bytes");
 }
 
 /**
- * @brief [OPT-460] Test analitico de visibilidad de StaticMesh contra ViewFrustum (Zero-Alloc).
+ * @brief Test analitico de visibilidad de StaticMesh contra ViewFrustum (Zero-Alloc).
  * Transforma la Bounding Sphere local al espacio mundo con la escala maxima de las 3 columnas.
  * Es conservador (retorna true) si la malla carece de bounding radius valido.
+ * @param mesh Malla estatica cuya esfera delimitadora se evalua.
+ * @param modelMatrix Matriz de transformacion de modelo a espacio mundo.
+ * @param frustum Frustum de vista contra el cual se realiza la prueba.
+ * @return `true` si la malla es potencialmente visible dentro del frustum.
  */
 [[nodiscard]] inline bool IsMeshVisibleInFrustum(const StaticMesh& mesh,
                                                  const Matrix4x4& modelMatrix,
@@ -188,6 +192,12 @@ static_assert(sizeof(SortEntryPBR) == 16u, "SortEntryPBR debe medir 16 bytes");
  *   [61..46] : Profundidad cuantizada 16-bit (ascendente Front-to-Back en 0/1; descendente Back-to-Front en 2)
  *   [45..40] : shadingMode (6 bits)
  *   [39..0]  : Tag de estado (puntero de textura/malla truncado para agrupar state changes a igual profundidad)
+ * @param mesh Malla estatica a ordenar.
+ * @param modelMatrix Matriz de transformacion de modelo a espacio mundo.
+ * @param material Bloque de propiedades de material asociado al comando.
+ * @param shadingMode Identificador del modo de sombreado (6 bits).
+ * @param camPos Posicion de la camara en espacio mundo para calcular profundidad.
+ * @return Clave de ordenamiento empaquetada de 64 bits.
  */
 [[nodiscard]] inline uint64_t BuildRenderSortKey(const StaticMesh& mesh,
                                                  const Matrix4x4& modelMatrix,
@@ -303,9 +313,12 @@ public:
     }
 
     /**
-     * @brief [OPT-464] Evalua si dos comandos PBR ordenados son 100% compatibles para Auto-Batching.
+     * @brief Evalua si dos comandos PBR ordenados son 100% compatibles para Auto-Batching.
      * Exige paridad exacta de malla, shaderId, shadingMode==0 (PBR direccional), Opaque,
      * sin normalMap ni emissive, y mismos parametros/texturas/estado depth/cull.
+     * @param a Primer comando de render PBR a comparar.
+     * @param b Segundo comando de render PBR a comparar.
+     * @return `true` si ambos comandos pueden agruparse en una sola llamada instanciada.
      */
     [[nodiscard]] static bool CanAutoBatchPair(const RenderCommandPBR& a,
                                                const RenderCommandPBR& b) noexcept {
@@ -343,7 +356,11 @@ public:
     }
 
     /**
-     * @brief [OPT-464] Detecta una corrida contigua de comandos identicos para instancing automatico.
+     * @brief Detecta una corrida contigua de comandos identicos para instancing automatico.
+     * @param startSortedIdx Indice inicial dentro del arreglo de comandos ordenados.
+     * @param outMatrices Buffer de salida donde se copian las matrices de modelo del lote.
+     * @param maxOut Capacidad maxima de matrices en `outMatrices`.
+     * @return Cantidad de comandos contiguos compatibles copiados en `outMatrices`.
      */
     [[nodiscard]] uint32_t FindAutoBatchRun(uint32_t startSortedIdx,
                                             Matrix4x4* outMatrices,

@@ -3,7 +3,7 @@
 /**
  * @file CollisionSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de CollisionSystem.
+ * @brief Sistema ECS de detección de colisiones analíticas, raycast, swept-sphere y triggers.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file AnimationClip.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de AnimationClip.
+ * @brief Clips de animación esquelética, poses aditivas y compresión Smallest-Three.
  */
 
 #include "Graphics/Math3D.hpp"
@@ -70,6 +70,9 @@ struct JointTransform {
     /**
      * @brief Calcula la pose diferencial aditiva D = sourcePose - refPose en espacio SQT.
      * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.6).
+     * @param sourcePose Pose de origen de la animacion aditiva.
+     * @param refPose Pose de referencia base a sustraer.
+     * @return Transformacion diferencial aditiva en espacio SQT.
      */
     [[nodiscard]] static JointTransform ComputeAdditiveDelta(const JointTransform& sourcePose,
                                                                const JointTransform& refPose) noexcept {
@@ -92,6 +95,10 @@ struct JointTransform {
     /**
      * @brief Aplica un delta aditivo precalculado sobre basePose ponderado por weight in [0, 1].
      * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.6).
+     * @param basePose Pose base sobre la que se acumula el delta.
+     * @param deltaPose Transformacion diferencial aditiva precalculada.
+     * @param weight Peso de mezcla aditiva en el rango [0, 1].
+     * @return Pose resultante tras aplicar el delta aditivo ponderado.
      */
     [[nodiscard]] static JointTransform ApplyAdditiveDelta(const JointTransform& basePose,
                                                              const JointTransform& deltaPose,
@@ -121,6 +128,11 @@ struct JointTransform {
     /**
      * @brief Calcula y aplica pose aditiva en un paso: basePose + w * (additivePose - refPose).
      * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.6).
+     * @param basePose Pose base sobre la que se aplica el desplazamiento aditivo.
+     * @param refPose Pose de referencia neutra.
+     * @param additivePose Pose aditiva de entrada.
+     * @param weight Factor de mezcla aditiva.
+     * @return Transformación resultante combinada.
      */
     [[nodiscard]] static JointTransform ApplyAdditive(const JointTransform& basePose,
                                                         const JointTransform& refPose,
@@ -263,7 +275,9 @@ struct AnimationClip {
 };
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.8] Cuantiza un cuaternion unitario en 32 bits (Smallest-Three: 2 + 3x10 bits).
+ * @brief Cuantiza un cuaternion unitario en 32 bits (Smallest-Three: 2 + 3x10 bits).
+ * @param qIn Cuaternion de entrada a cuantizar.
+ * @return Entero de 32 bits con el cuaternion empaquetado.
  */
 [[nodiscard]] inline uint32_t PackSmallestThreeQuat(const Quaternion& qIn) noexcept {
     Quaternion q = qIn;
@@ -300,7 +314,9 @@ struct AnimationClip {
 }
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.8] Reconstruye un cuaternion unitario desde 32 bits Smallest-Three.
+ * @brief Reconstruye un cuaternion unitario desde 32 bits Smallest-Three.
+ * @param packed Entero de 32 bits empaquetado con PackSmallestThreeQuat.
+ * @return Cuaternion unitario reconstruido.
  */
 [[nodiscard]] inline Quaternion UnpackSmallestThreeQuat(uint32_t packed) noexcept {
     const uint32_t largestIdx = (packed >> 30u) & 0x3u;

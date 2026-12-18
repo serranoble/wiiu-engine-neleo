@@ -3,7 +3,7 @@
 /**
  * @file SceneAssetError.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de SceneAssetError.
+ * @brief Escena modal defensiva que informa sobre recursos faltantes al cargar una escena.
  */
 
 #include "Scene/IScene.hpp"

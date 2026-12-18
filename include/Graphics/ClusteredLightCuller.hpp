@@ -3,7 +3,7 @@
 /**
  * @file ClusteredLightCuller.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de ClusteredLightCuller.
+ * @brief Culler de luces puntuales en clusters de frustum sobre CPU para Clustered Forward.
  */
 
 #include "Graphics/Math3D.hpp"

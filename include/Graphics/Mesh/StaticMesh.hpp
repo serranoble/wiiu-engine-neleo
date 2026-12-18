@@ -3,7 +3,7 @@
 /**
  * @file StaticMesh.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de StaticMesh.
+ * @brief Malla estática 3D cargada desde formato .wmesh o generada en memoria.
  */
 
 #include "Graphics/Mesh/MeshBinaryFormat.hpp"
@@ -81,6 +81,9 @@ public:
 
     /**
      * @brief Genera y sube a GPU una malla a partir de vértices e índices en memoria.
+     * @param vertices Vector de vértices de entrada.
+     * @param indices Vector de índices de entrada.
+     * @return true si la malla se creó y subió a GPU correctamente.
      */
     bool CreateFromVertices(const std::vector<MeshVertex>& vertices, const std::vector<uint32_t>& indices);
 
@@ -91,11 +94,13 @@ public:
 
     /**
      * @brief Llena un MeshComponent de ECS con los punteros a los búferes de hardware y recuentos.
+     * @param outMesh Componente de malla destino a poblar.
      */
     void PopulateMeshComponent(MeshComponent& outMesh) const noexcept;
 
     /**
      * @brief Llena un BoundingVolumeComponent de ECS con la esfera envolvente precalculada en el cooker.
+     * @param outBounds Componente de volumen envolvente destino a poblar.
      */
     void PopulateBoundingComponent(BoundingVolumeComponent& outBounds) const noexcept;
 
@@ -152,6 +157,7 @@ public:
 
     /**
      * @brief Suite de autodiagnóstico en tiempo de arranque para validar la integridad del subsistema de mallas.
+     * @return true si todas las comprobaciones de integridad pasan.
      */
     [[nodiscard]] static bool VerifyMeshIntegrity();
 

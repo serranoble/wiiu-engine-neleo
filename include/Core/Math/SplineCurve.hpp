@@ -3,7 +3,7 @@
 /**
  * @file SplineCurve.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SplineCurve.
+ * @brief Curvas paramétricas 3D (Catmull-Rom, Bézier cúbica, Hermite) con tabla de longitud de arco.
  */
 
 #include <algorithm>
@@ -21,19 +21,31 @@ struct SplineVec3 {
     float z{0.0f}; ///< Componente Z del vector.
 
     /// @brief Suma vectorial componente a componente.
+    /// @param o Vector derecho de la suma.
+    /// @return Vector resultante de la suma.
     constexpr SplineVec3 operator+(const SplineVec3& o) const noexcept { return {x + o.x, y + o.y, z + o.z}; }
     /// @brief Resta vectorial componente a componente.
+    /// @param o Vector sustraendo.
+    /// @return Vector resultante de la resta.
     constexpr SplineVec3 operator-(const SplineVec3& o) const noexcept { return {x - o.x, y - o.y, z - o.z}; }
     /// @brief Escalamiento por un factor escalar.
+    /// @param s Factor escalar multiplicador.
+    /// @return Vector escalado.
     constexpr SplineVec3 operator*(float s) const noexcept { return {x * s, y * s, z * s}; }
 };
 
 /// @brief Producto escalar (dot product) entre dos vectores 3D.
+/// @param a Primer vector.
+/// @param b Segundo vector.
+/// @return Producto escalar a · b.
 [[nodiscard]] inline constexpr float SplineDot(const SplineVec3& a, const SplineVec3& b) noexcept {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
 /// @brief Producto vectorial (cross product) entre dos vectores 3D.
+/// @param a Primer vector.
+/// @param b Segundo vector.
+/// @return Producto cruz a × b.
 [[nodiscard]] inline constexpr SplineVec3 SplineCross(const SplineVec3& a, const SplineVec3& b) noexcept {
     return {
         a.y * b.z - a.z * b.y,
@@ -43,11 +55,15 @@ struct SplineVec3 {
 }
 
 /// @brief Longitud al cuadrado de un vector 3D.
+/// @param v Vector a medir.
+/// @return Norma euclidiana al cuadrado.
 [[nodiscard]] inline float SplineLengthSq(const SplineVec3& v) noexcept {
     return SplineDot(v, v);
 }
 
 /// @brief Longitud euclidiana de un vector 3D.
+/// @param v Vector a medir.
+/// @return Norma euclidiana del vector.
 [[nodiscard]] inline float SplineLength(const SplineVec3& v) noexcept {
     return std::sqrt(SplineDot(v, v));
 }
@@ -109,6 +125,7 @@ public:
     }
 
     /// @brief Devuelve el tipo de spline configurado actualmente.
+    /// @return Tipo de curva paramétrica activo.
     [[nodiscard]] SplineType GetType() const noexcept { return m_type; }
 
     /**
@@ -148,6 +165,7 @@ public:
     }
 
     /// @brief Devuelve el número actual de puntos de control.
+    /// @return Cantidad de puntos de control cargados.
     [[nodiscard]] uint32_t GetControlPointCount() const noexcept { return m_pointCount; }
 
     /**
@@ -160,9 +178,11 @@ public:
     }
 
     /// @brief Devuelve la longitud total aproximada de la curva.
+    /// @return Longitud de arco total en unidades de mundo.
     [[nodiscard]] float GetTotalLength() const noexcept { return m_totalLength; }
 
     /// @brief Indica si la curva tiene suficientes puntos de control para evaluarse.
+    /// @return true si cumple el mínimo de puntos según el tipo de spline.
     [[nodiscard]] bool IsValid() const noexcept {
         return (m_type == SplineType::CubicBezier) ? (m_pointCount >= 4u) : (m_pointCount >= 2u);
     }

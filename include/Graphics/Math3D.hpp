@@ -3,7 +3,7 @@
 /**
  * @file Math3D.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de Math3D.
+ * @brief Tipos matemáticos 3D (Point3D, Matrix4x4, Quaternion, frustum y utilidades).
  */
 
 #include <cmath>
@@ -229,6 +229,9 @@ struct Quaternion {
     /**
      * @brief Shortest-arc quaternion rotating direction `fromDir` onto `toDir`.
      * Ref: Gregory, Game Engine Architecture (3rd Ed.), Cap. 4.4 & 12.5.
+     * @param fromDir Vector de direccion de origen.
+     * @param toDir Vector de direccion de destino.
+     * @return Cuaternion normalizado que rota `fromDir` hacia `toDir`.
      */
     static Quaternion FromToRotation(const Point3D& fromDir, const Point3D& toDir) noexcept {
         const float fromLenSq = Point3D::Dot(fromDir, fromDir);
@@ -553,6 +556,7 @@ struct Matrix4x4 {
 
     /**
      * @brief Extracts the normalized rotation quaternion from the upper 3x3 submatrix.
+     * @return Cuaternion de rotacion normalizado extraido de la submatriz 3x3 superior.
      */
     [[nodiscard]] Quaternion ToQuaternion() const noexcept {
         Point3D col0{m[0], m[1], m[2]};

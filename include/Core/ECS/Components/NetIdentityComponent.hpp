@@ -3,7 +3,7 @@
 /**
  * @file NetIdentityComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de NetIdentityComponent.
+ * @brief Componente POD de identidad y replicación de red ECS sin dependencias de sockets.
  */
 
 #include <cstdint>

@@ -3,7 +3,7 @@
 /**
  * @file RenderQueue.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RenderQueue.
+ * @brief Cola de renderizado ordenada por clave de 64 bits y capas lógicas.
  */
 
 #include "Graphics/Math3D.hpp"

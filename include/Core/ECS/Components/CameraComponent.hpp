@@ -3,7 +3,7 @@
 /**
  * @file CameraComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de CameraComponent.
+ * @brief Componente de cámara 3D con proyección perspectiva/ortográfica y destino TV/DRC.
  */
 
 #include "Graphics/Math3D.hpp"

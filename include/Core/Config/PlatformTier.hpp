@@ -3,7 +3,7 @@
 /**
  * @file PlatformTier.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de PlatformTier.
+ * @brief Perfiles de capacidad multiplataforma y backends vectoriales del motor.
  */
 
 #include <cstdint>

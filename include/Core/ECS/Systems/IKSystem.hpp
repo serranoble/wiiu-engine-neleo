@@ -3,7 +3,7 @@
 /**
  * @file IKSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de IKSystem.
+ * @brief Sistema ECS de resolución de cinemática inversa (Two-Bone, Look-At y FABRIK).
  */
 
 #include "Core/ECS/ECSWorld.hpp"

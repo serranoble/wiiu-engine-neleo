@@ -3,7 +3,7 @@
 /**
  * @file Render2D.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de Render2D.
+ * @brief Interfaz estática de dibujo 2D inmediato en coordenadas virtuales 1280x720.
  */
 
 #include "Graphics/Color.hpp"

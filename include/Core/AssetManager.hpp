@@ -3,7 +3,7 @@
 /**
  * @file AssetManager.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de AssetManager.
+ * @brief Gestor centralizado de resolución y carga en ráfagas de assets.
  */
 
 #include <string>

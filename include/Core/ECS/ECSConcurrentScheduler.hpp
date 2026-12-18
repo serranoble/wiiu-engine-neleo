@@ -3,7 +3,7 @@
 /**
  * @file ECSConcurrentScheduler.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ECSConcurrentScheduler.
+ * @brief Planificador concurrente de tareas ECS por fases con detección de conflictos de lectura/escritura.
  */
 
 #include "Core/ECS/ECSWorld.hpp"
@@ -18,7 +18,9 @@ namespace Neleo {
 using ECSSystemTaskFn = void (*)(ECSWorld& world, float dt, void* userData);
 
 /**
- * @brief Retorna la mascara de bit unica [0..63] para el componente T dentro de ECSConcurrentScheduler.
+ * @brief Retorna la máscara de bit única [0..63] para el componente T dentro de ECSConcurrentScheduler.
+ * @tparam T Tipo de componente ECS.
+ * @return Máscara de 64 bits con el bit correspondiente a T activo, o 0 si excede 63.
  */
 template <typename T>
 [[nodiscard]] inline uint64_t ECSComponentBit() noexcept {

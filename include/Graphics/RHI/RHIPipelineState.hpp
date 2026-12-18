@@ -3,7 +3,7 @@
 /**
  * @file RHIPipelineState.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RHIPipelineState.
+ * @brief Definición de estados de pipeline gráfico (blend, depth, rasterizer) en RHI.
  */
 
 #include "Core/ECS/Components/MaterialComponent.hpp"

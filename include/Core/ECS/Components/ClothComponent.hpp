@@ -3,7 +3,7 @@
 /**
  * @file ClothComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ClothComponent.
+ * @brief Componente ECS de simulación de tela XPBD Zero-Alloc con restricciones de distancia.
  */
 
 #include "Graphics/Math3D.hpp"

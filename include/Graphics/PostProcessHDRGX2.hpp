@@ -3,7 +3,7 @@
 /**
  * @file PostProcessHDRGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de PostProcessHDRGX2.
+ * @brief Pipeline de post-procesado HDR (Bloom, Tone Mapping, SSAO y efectos cinemáticos).
  */
 
 #include "Core/Config/PlatformTier.hpp"
@@ -101,7 +101,10 @@ public:
      */
     [[nodiscard]] bool Initialize(uint32_t width = 1280u, uint32_t height = 720u);
 
-    /** @brief Inicializa el pipeline usando el perfil del `PlatformTier` activo. */
+    /**
+     * @brief Inicializa el pipeline usando el perfil del `PlatformTier` activo.
+     * @return `true` si el pipeline se inicializo correctamente.
+     */
     [[nodiscard]] bool InitializeForActiveTier();
 
     /**
@@ -150,13 +153,28 @@ public:
     /** @} */
 
 #if defined(__WIIU__) || defined(__wiiu__)
-    /** @brief Inicia el pase de escena HDR limpiando color HDR y profundidad D32F. */
+    /**
+     * @brief Inicia el pase de escena HDR limpiando color HDR y profundidad D32F.
+     * @param clearR Componente rojo del color de limpieza.
+     * @param clearG Componente verde del color de limpieza.
+     * @param clearB Componente azul del color de limpieza.
+     * @param clearA Componente alfa del color de limpieza.
+     * @return `true` si el pase HDR se inicio correctamente.
+     */
     [[nodiscard]] bool BeginHDRScenePass(float clearR = 0.02f,
                                          float clearG = 0.03f,
                                          float clearB = 0.05f,
                                          float clearA = 1.0f);
 
-    /** @brief Ejecuta SSAO, Bloom, Tone Mapping ACES, LUT 3D, efectos cinemáticos y FXAA hacia el framebuffer de salida. */
+    /**
+     * @brief Ejecuta SSAO, Bloom, Tone Mapping ACES, LUT 3D, efectos cinemáticos y FXAA hacia el framebuffer de salida.
+     * @param settings Configuracion de efectos de posproceso HDR.
+     * @param restoreContext Contexto grafico a restaurar tras la composicion.
+     * @param restoreColor Buffer de color de salida a restaurar.
+     * @param restoreDepth Buffer de profundidad de salida a restaurar.
+     * @param restoreWidth Ancho en pixeles del viewport a restaurar.
+     * @param restoreHeight Alto en pixeles del viewport a restaurar.
+     */
     void EndHDRScenePassAndCompose(const PostProcessHDRSettings& settings,
                                    GX2ContextState* restoreContext,
                                    GX2ColorBuffer* restoreColor,
@@ -164,13 +182,28 @@ public:
                                    uint32_t restoreWidth = 1280u,
                                    uint32_t restoreHeight = 720u);
 #else
-    /** @brief Inicia el pase de escena HDR limpiando color HDR y profundidad D32F. */
+    /**
+     * @brief Inicia el pase de escena HDR limpiando color HDR y profundidad D32F.
+     * @param clearR Componente rojo del color de limpieza.
+     * @param clearG Componente verde del color de limpieza.
+     * @param clearB Componente azul del color de limpieza.
+     * @param clearA Componente alfa del color de limpieza.
+     * @return `true` si el pase HDR se inicio correctamente.
+     */
     [[nodiscard]] bool BeginHDRScenePass(float clearR = 0.02f,
                                          float clearG = 0.03f,
                                          float clearB = 0.05f,
                                          float clearA = 1.0f);
 
-    /** @brief Ejecuta SSAO, Bloom, Tone Mapping ACES, LUT 3D, efectos cinemáticos y FXAA hacia el framebuffer de salida. */
+    /**
+     * @brief Ejecuta SSAO, Bloom, Tone Mapping ACES, LUT 3D, efectos cinemáticos y FXAA hacia el framebuffer de salida.
+     * @param settings Configuracion de efectos de posproceso HDR.
+     * @param restoreContext Contexto grafico a restaurar tras la composicion.
+     * @param restoreColor Buffer de color de salida a restaurar.
+     * @param restoreDepth Buffer de profundidad de salida a restaurar.
+     * @param restoreWidth Ancho en pixeles del viewport a restaurar.
+     * @param restoreHeight Alto en pixeles del viewport a restaurar.
+     */
     void EndHDRScenePassAndCompose(const PostProcessHDRSettings& settings,
                                    void* restoreContext,
                                    void* restoreColor,

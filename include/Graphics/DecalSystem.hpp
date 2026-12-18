@@ -3,7 +3,7 @@
 /**
  * @file DecalSystem.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de DecalSystem.
+ * @brief Sistema de decals volumétricos proyectados (OBB) con pool fijo sin asignaciones.
  */
 
 #include "Graphics/Math3D.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file LightProbeGrid.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de LightProbeGrid.
+ * @brief Grilla de sondas de iluminación difusa con Armónicos Esféricos (SH L2).
  */
 
 #include "Core/Math/PRNG.hpp"
@@ -160,11 +160,18 @@ public:
 
     /**
      * @brief Interpola trilinealmente la grilla SH L2 en `worldPos` (clamped a los limites).
+     * @param worldPos Posicion en espacio mundo donde muestrear la grilla.
+     * @param outProbe Sonda SH L2 resultante de la interpolacion trilineal.
+     * @return `true` si la grilla esta configurada y el muestreo fue valido.
      */
     [[nodiscard]] bool SampleTrilinear(const Point3D& worldPos, SHProbeL2& outProbe) const noexcept;
 
     /**
      * @brief Interpola trilinealmente en `worldPos` y empaqueta directamente en UBO de 256 B.
+     * @param worldPos Posicion en espacio mundo donde muestrear la grilla.
+     * @param outBlock Bloque uniforme de 256 bytes listo para GPU.
+     * @param blendWeight Peso de mezcla aplicado al bloque resultante.
+     * @return `true` si la grilla esta configurada y el empaquetado fue valido.
      */
     [[nodiscard]] bool SampleTrilinearBlock(const Point3D& worldPos,
                                             SHProbeUniformBlock& outBlock,
@@ -173,6 +180,13 @@ public:
     /**
      * @brief Hornea progresivamente 1 sonda por llamada (round-robin) usando rayos esfericos
      *        uniformes PCG32 contra un StacklessBVHBuilder::BuildResult en memoria sin heap allocs.
+     * @param bvh Estructura BVH de la escena contra la cual trazar los rayos.
+     * @param skyColor Color de radiancia del cielo para rayos sin interseccion superior.
+     * @param groundColor Color de radiancia del suelo para rayos sin interseccion inferior.
+     * @param sunDir Direccion normalizada hacia el sol.
+     * @param sunColor Color e intensidad de la luz solar directa.
+     * @param rng Generador pseudoaleatorio PCG32 para muestreo esferico.
+     * @param raysPerProbe Cantidad de rayos esfericos a trazar para la sonda actual.
      * @return Indice de la sonda actualizada en este paso (o 0 si no esta configurada).
      */
     uint32_t StepStochasticBake(const StacklessBVHBuilder::BuildResult& bvh,
@@ -185,11 +199,18 @@ public:
 
     /**
      * @brief Serializa la grilla cocinada en formato compacto Little-Endian (para .wscene / .wchunk).
+     * @param dst Buffer de destino donde escribir los bytes serializados.
+     * @param dstBytes Capacidad total en bytes del buffer `dst`.
+     * @param outWritten Cantidad de bytes escritos efectivamente en `dst`.
+     * @return `true` si la serializacion se completo dentro de `dstBytes`.
      */
     [[nodiscard]] bool SerializeToBuffer(uint8_t* dst, size_t dstBytes, size_t& outWritten) const noexcept;
 
     /**
      * @brief Restaura una grilla desde un buffer binario Little-Endian generado por SerializeToBuffer.
+     * @param src Buffer de origen con los datos serializados.
+     * @param srcBytes Tamano en bytes del buffer `src`.
+     * @return `true` si la cabecera y los datos son validos y se restauraron correctamente.
      */
     [[nodiscard]] bool DeserializeFromBuffer(const uint8_t* src, size_t srcBytes) noexcept;
 

@@ -3,7 +3,7 @@
 /**
  * @file RHIRenderPass.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RHIRenderPass.
+ * @brief Abstracción de render pass y limpieza de superficies en GX2.
  */
 
 #include <cstdint>

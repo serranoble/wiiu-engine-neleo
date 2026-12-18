@@ -9,8 +9,7 @@
 namespace Neleo {
 
 /**
- * @brief [Hito 145 - Cap. 20 Jason Gregory] Modal Interactivo de Prueba de Red (UDP + TCP)
- * y Teclado Nativo de Wii U (nn::swkbd).
+ * @brief Modal interactivo de prueba de red (UDP + TCP) y teclado nativo de Wii U (nn::swkbd).
  *
  * Se apila sobre SceneMenu vía ModalStack sin crear escenas adicionales ni asignaciones
  * dinámicas en el bucle de 60 FPS.

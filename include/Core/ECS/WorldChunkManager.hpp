@@ -3,7 +3,7 @@
 /**
  * @file WorldChunkManager.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de WorldChunkManager.
+ * @brief Gestor de streaming espacial de celdas `.wchunk` por proximidad para mundos abiertos.
  */
 
 #include "Core/ECS/ECSWorld.hpp"
@@ -51,7 +51,10 @@ struct WorldChunkCoord {
     int32_t x{0}; ///< Índice de celda en el eje X.
     int32_t z{0}; ///< Índice de celda en el eje Z.
 
-    /** @brief Operador de igualdad por defecto. */
+    /**
+     * @brief Operador de igualdad por defecto.
+     * @return true si ambas coordenadas coinciden en X y Z.
+     */
     [[nodiscard]] bool operator==(const WorldChunkCoord&) const noexcept = default;
 };
 
@@ -124,31 +127,78 @@ public:
     WorldChunkManager(WorldChunkManager&&) = delete;
     WorldChunkManager& operator=(WorldChunkManager&&) = delete;
 
-    /** @brief Configura los radios de carga/descarga, presupuestos y patrón de rutas. */
+    /**
+     * @brief Configura los radios de carga/descarga, presupuestos y patrón de rutas.
+     * @param config Configuración de streaming de celdas.
+     */
     void Configure(const WorldChunkConfig& config) noexcept;
-    /** @brief Registra una celda con su ruta virtual asociada. */
+    /**
+     * @brief Registra una celda con su ruta virtual asociada.
+     * @param coord Coordenada entera de la celda.
+     * @param virtualPath Ruta virtual del archivo `.wchunk`.
+     * @return true si se registró correctamente; false si el registro está lleno.
+     */
     [[nodiscard]] bool RegisterChunk(WorldChunkCoord coord, std::string_view virtualPath) noexcept;
-    /** @brief Descarga todas las celdas y limpia el registro completo. */
+    /**
+     * @brief Descarga todas las celdas y limpia el registro completo.
+     * @param world Mundo ECS donde se encuentran las entidades montadas.
+     */
     void ClearRegistry(ECSWorld& world) noexcept;
 
-    /** @brief Actualiza el streaming de celdas según la posición de foco en mundo. */
+    /**
+     * @brief Actualiza el streaming de celdas según la posición de foco en mundo.
+     * @param world Mundo ECS donde se montan o desmontan las celdas.
+     * @param focusWorldPos Posición actual de foco (cámara o jugador) en espacio de mundo.
+     */
     void Update(ECSWorld& world, const Point3D& focusWorldPos) noexcept;
-    /** @brief Descarga todas las celdas montadas en `world`. */
+    /**
+     * @brief Descarga todas las celdas montadas en `world`.
+     * @param world Mundo ECS donde se encuentran las entidades montadas.
+     */
     void UnloadAll(ECSWorld& world) noexcept;
 
-    /** @brief Convierte una posición en mundo a coordenada entera de celda. */
+    /**
+     * @brief Convierte una posición en mundo a coordenada entera de celda.
+     * @param worldPos Posición en espacio de mundo.
+     * @return Coordenada entera de celda correspondiente.
+     */
     [[nodiscard]] WorldChunkCoord WorldToCell(const Point3D& worldPos) const noexcept;
-    /** @brief Consulta el estado actual de una celda. */
+    /**
+     * @brief Consulta el estado actual de una celda.
+     * @param coord Coordenada de la celda a consultar.
+     * @return Estado de streaming de la celda.
+     */
     [[nodiscard]] WorldChunkState GetChunkState(WorldChunkCoord coord) const noexcept;
-    /** @brief Devuelve la telemetría actual de streaming. */
+    /**
+     * @brief Devuelve la telemetría actual de streaming.
+     * @return Estructura WorldChunkStats con los contadores actuales.
+     */
     [[nodiscard]] WorldChunkStats GetStats() const noexcept;
 
-    /** @brief Calcula el checksum CRC-32 de un búfer en memoria. */
+    /**
+     * @brief Calcula el checksum CRC-32 de un búfer en memoria.
+     * @param data Puntero al búfer de datos.
+     * @param size Tamaño del búfer en bytes.
+     * @return Valor CRC-32 calculado.
+     */
     [[nodiscard]] static uint32_t ComputeCRC32(const uint8_t* data, size_t size) noexcept;
-    /** @brief Calcula el tamaño total empaquetado (cabecera 256 B + payload). */
+    /**
+     * @brief Calcula el tamaño total empaquetado (cabecera 256 B + payload).
+     * @param payloadSize Tamaño del payload en bytes.
+     * @return Tamaño total empaquetado en bytes.
+     */
     [[nodiscard]] static size_t ComputePackedSize(size_t payloadSize) noexcept;
 
-    /** @brief Empaqueta texto `.wscene` en un búfer `.wchunk` alineado con CRC-32. */
+    /**
+     * @brief Empaqueta texto `.wscene` en un búfer `.wchunk` alineado con CRC-32.
+     * @param coord Coordenada de la celda.
+     * @param cellSize Tamaño de la celda en metros.
+     * @param wsceneText Texto de escena `.wscene` a empaquetar.
+     * @param outBuf Búfer de salida pre-alocado.
+     * @param outCapacity Capacidad del búfer de salida en bytes.
+     * @param outWritten Puntero opcional para recibir la cantidad de bytes escritos.
+     * @return true si el empaquetado fue exitoso.
+     */
     [[nodiscard]] static bool PackSceneTextToChunkBuffer(WorldChunkCoord coord,
                                                          float cellSize,
                                                          std::string_view wsceneText,
@@ -156,18 +206,38 @@ public:
                                                          size_t outCapacity,
                                                          size_t* outWritten = nullptr) noexcept;
 
-    /** @brief Parsea y valida la cabecera de 256 bytes de un búfer `.wchunk`. */
+    /**
+     * @brief Parsea y valida la cabecera de 256 bytes de un búfer `.wchunk`.
+     * @param data Puntero al búfer `.wchunk`.
+     * @param size Tamaño del búfer en bytes.
+     * @param outHeader Estructura donde se almacena la cabecera validada.
+     * @return true si la cabecera es válida.
+     */
     [[nodiscard]] static bool ParseChunkHeader(const uint8_t* data,
                                                size_t size,
                                                WorldChunkHeader& outHeader) noexcept;
 
-    /** @brief Verifica la cabecera y el CRC-32 de un búfer `.wchunk` y extrae el payload. */
+    /**
+     * @brief Verifica la cabecera y el CRC-32 de un búfer `.wchunk` y extrae el payload.
+     * @param data Puntero al búfer `.wchunk`.
+     * @param size Tamaño del búfer en bytes.
+     * @param outHeader Estructura donde se almacena la cabecera validada.
+     * @param outPayloadText Vista al texto de escena extraído.
+     * @return true si el búfer es íntegro y válido.
+     */
     [[nodiscard]] static bool VerifyChunkBuffer(const uint8_t* data,
                                                 size_t size,
                                                 WorldChunkHeader& outHeader,
                                                 std::string_view& outPayloadText) noexcept;
 
-    /** @brief Serializa y guarda una celda `.wchunk` a través del VFS. */
+    /**
+     * @brief Serializa y guarda una celda `.wchunk` a través del VFS.
+     * @param saveRelativePath Ruta relativa de guardado en el VFS.
+     * @param coord Coordenada de la celda.
+     * @param cellSize Tamaño de la celda en metros.
+     * @param wsceneText Texto de escena `.wscene` a serializar.
+     * @return true si la celda se guardó correctamente.
+     */
     [[nodiscard]] static bool SaveChunkToVFS(std::string_view saveRelativePath,
                                              WorldChunkCoord coord,
                                              float cellSize,

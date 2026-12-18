@@ -3,7 +3,7 @@
 /**
  * @file StudioTurntableSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de StudioTurntableSystem.
+ * @brief Sistema ECS de actualización e integración angular para plataformas giratorias de estudio.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

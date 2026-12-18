@@ -3,7 +3,7 @@
 /**
  * @file Win32InputBridge.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de Win32InputBridge.
+ * @brief Estructura puente Zero-Alloc de entrada entre el bucle Win32 y el muestreador HID.
  */
 
 #include <array>

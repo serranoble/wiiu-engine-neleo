@@ -3,7 +3,7 @@
 /**
  * @file SoftwareKeyboard.hpp
  * @ingroup engine_input
- * @brief Declaraciones públicas de SoftwareKeyboard.
+ * @brief Interfaz multiplataforma para el teclado virtual modal del sistema.
  */
 
 #include <cstddef>
@@ -30,6 +30,9 @@ class SoftwareKeyboard {
 public:
     /**
      * @brief Valida si un carácter ASCII es aceptado bajo el modo de entrada indicado.
+     * @param ch Carácter ASCII a evaluar.
+     * @param mode Modo de entrada del teclado virtual.
+     * @return true si el carácter es válido para el modo indicado; false en caso contrario.
      */
     [[nodiscard]] static constexpr bool IsCharAllowed(char ch, KeyboardInputMode mode) noexcept {
         if (mode == KeyboardInputMode::IPv4) {

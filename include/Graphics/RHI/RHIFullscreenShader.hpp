@@ -3,7 +3,7 @@
 /**
  * @file RHIFullscreenShader.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RHIFullscreenShader.
+ * @brief Utilidades para pases de pantalla completa y post-procesado en RHI.
  */
 
 #include <cstddef>

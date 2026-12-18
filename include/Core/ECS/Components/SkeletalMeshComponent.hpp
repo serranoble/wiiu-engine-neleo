@@ -3,7 +3,7 @@
 /**
  * @file SkeletalMeshComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SkeletalMeshComponent.
+ * @brief Componente de malla esquelética y paleta de matrices de skinning alineada a 256 bytes.
  */
 
 #include "Graphics/Animation/Skeleton.hpp"
@@ -47,7 +47,10 @@ struct SkeletalMeshComponent {
     /** @brief Destructor por defecto. */
     ~SkeletalMeshComponent() = default;
 
-    /** @brief Constructor de movimiento que resincroniza los punteros internos. */
+    /**
+     * @brief Constructor de movimiento que resincroniza los punteros internos.
+     * @param other Instancia origen a mover.
+     */
     SkeletalMeshComponent(SkeletalMeshComponent&& other) noexcept
         : skeleton(other.skeleton), jointCount(other.jointCount), poseData(std::move(other.poseData)) {
         SyncPointers();
@@ -56,7 +59,11 @@ struct SkeletalMeshComponent {
         other.SyncPointers();
     }
 
-    /** @brief Operador de asignación por movimiento que resincroniza los punteros internos. */
+    /**
+     * @brief Operador de asignación por movimiento que resincroniza los punteros internos.
+     * @param other Instancia origen a mover.
+     * @return Referencia a esta instancia.
+     */
     SkeletalMeshComponent& operator=(SkeletalMeshComponent&& other) noexcept {
         if (this != &other) {
             skeleton = other.skeleton;
@@ -78,7 +85,10 @@ struct SkeletalMeshComponent {
         return skeleton != nullptr && poseData != nullptr && localPoses != nullptr;
     }
 
-    /** @brief Constructor de copia profunda del almacenamiento de pose. */
+    /**
+     * @brief Constructor de copia profunda del almacenamiento de pose.
+     * @param other Instancia origen a copiar.
+     */
     SkeletalMeshComponent(const SkeletalMeshComponent& other)
         : skeleton(other.skeleton), jointCount(other.jointCount) {
         if (other.poseData) {
@@ -87,7 +97,11 @@ struct SkeletalMeshComponent {
         SyncPointers();
     }
 
-    /** @brief Operador de asignación por copia profunda del almacenamiento de pose. */
+    /**
+     * @brief Operador de asignación por copia profunda del almacenamiento de pose.
+     * @param other Instancia origen a copiar.
+     * @return Referencia a esta instancia.
+     */
     SkeletalMeshComponent& operator=(const SkeletalMeshComponent& other) {
         if (this != &other) {
             skeleton = other.skeleton;

@@ -3,7 +3,7 @@
 /**
  * @file SkyboxComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SkyboxComponent.
+ * @brief Componente ECS agnóstico a hardware para renderizado de Skybox o domo celeste.
  */
 
 #include "Graphics/Color.hpp"

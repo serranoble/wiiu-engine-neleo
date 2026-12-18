@@ -3,7 +3,7 @@
 /**
  * @file LocalizationManager.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de LocalizationManager.
+ * @brief Gestor de localización e idiomas con tablas de texto sin asignaciones en caliente.
  */
 
 #include <array>
@@ -97,10 +97,13 @@ public:
     [[nodiscard]] std::string_view Find(uint64_t keyHash) const noexcept;
 
     /// @brief Devuelve el número de entradas almacenadas en la tabla.
+    /// @return Cantidad de entradas en la tabla.
     [[nodiscard]] size_t GetEntryCount() const noexcept { return m_entryCount; }
     /// @brief Devuelve los bytes ocupados en el búfer de texto.
+    /// @return Bytes utilizados en el búfer.
     [[nodiscard]] size_t GetTextBytesUsed() const noexcept { return m_textUsed; }
     /// @brief Indica si la tabla no contiene entradas.
+    /// @return true si la tabla está vacía.
     [[nodiscard]] bool IsEmpty() const noexcept { return m_entryCount == 0u; }
 
 private:
@@ -194,8 +197,10 @@ public:
     bool CycleLanguage() noexcept;
 
     /// @brief Devuelve el código ISO del idioma activo.
+    /// @return Vista de cadena con el código ISO del idioma.
     [[nodiscard]] std::string_view GetCurrentLanguageCode() const noexcept;
     /// @brief Devuelve el nombre legible del idioma activo.
+    /// @return Vista de cadena con el nombre del idioma.
     [[nodiscard]] std::string_view GetCurrentLanguageDisplayName() const noexcept;
     /**
      * @brief Indica si el código proporcionado corresponde al idioma activo.
@@ -204,6 +209,7 @@ public:
      */
     [[nodiscard]] bool IsCurrentLanguage(std::string_view code) const noexcept;
     /// @brief Devuelve la cantidad de idiomas registrados.
+    /// @return Número de idiomas disponibles.
     [[nodiscard]] size_t GetLanguageCount() const noexcept { return m_languageCount; }
     /**
      * @brief Obtiene el descriptor de idioma en el índice indicado.
@@ -263,10 +269,13 @@ public:
     void UnregisterChangeCallback(uint32_t observerId) noexcept;
 
     /// @brief Devuelve el número de entradas en la tabla del idioma activo.
+    /// @return Cantidad de entradas del idioma activo.
     [[nodiscard]] size_t GetActiveEntryCount() const noexcept;
     /// @brief Devuelve el número de entradas en la tabla de respaldo.
+    /// @return Cantidad de entradas en la tabla de respaldo.
     [[nodiscard]] size_t GetFallbackEntryCount() const noexcept { return m_fallbackTable.GetEntryCount(); }
     /// @brief Indica si el gestor de localización está inicializado.
+    /// @return true si el gestor fue inicializado.
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
 
     /**

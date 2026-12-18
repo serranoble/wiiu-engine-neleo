@@ -3,7 +3,7 @@
 /**
  * @file SceneManager.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de SceneManager.
+ * @brief Gestor de escenas, transiciones asíncronas y pila de overlays modales.
  */
 
 #include "Scene/IScene.hpp"

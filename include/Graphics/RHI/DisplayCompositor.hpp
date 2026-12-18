@@ -3,7 +3,7 @@
 /**
  * @file DisplayCompositor.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de DisplayCompositor.
+ * @brief Compositor de salida dual para TV y GamePad DRC.
  */
 
 #include "Core/ECS/Components/CameraComponent.hpp"

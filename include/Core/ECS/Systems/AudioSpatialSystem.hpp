@@ -3,7 +3,7 @@
 /**
  * @file AudioSpatialSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de AudioSpatialSystem.
+ * @brief Sistema ECS de sincronización espacial 3D entre emisores y AudioEngine3D.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

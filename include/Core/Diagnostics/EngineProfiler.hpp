@@ -3,7 +3,7 @@
 /**
  * @file EngineProfiler.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de EngineProfiler.
+ * @brief Perfilador de CPU/GPU por zonas y pases de renderizado sin heap.
  */
 
 #include "Platform/PlatformClock.hpp"
@@ -145,6 +145,7 @@ public:
     }
 
     /// @brief Devuelve la cantidad de pases registrados en el frame actual.
+    /// @return Número de pases registrados.
     [[nodiscard]] uint32_t GetRecordedPassCount() const noexcept { return m_recordedPassCount; }
 
     /**
@@ -200,6 +201,7 @@ public:
     }
 
     /// @brief Devuelve el índice monotónico del frame actual.
+    /// @return Índice del frame en curso.
     [[nodiscard]] uint32_t GetFrameIndex() const noexcept { return m_frameIndex; }
 
     /**

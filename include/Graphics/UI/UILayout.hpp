@@ -64,6 +64,9 @@ public:
 
     /**
      * @brief Apila un contenedor vertical (VStack).
+     * @param bounds Rectángulo delimitador del contenedor.
+     * @param gap Separación vertical entre elementos.
+     * @param padding Margen interior uniforme.
      */
     void PushVStack(const UIRect& bounds, float gap = 8.0f, float padding = 0.0f) noexcept {
         PushContainer(UILayoutKind::VStack, bounds, gap, padding, 1, 0.0f, 0u, 0.0f, false);
@@ -71,6 +74,9 @@ public:
 
     /**
      * @brief Apila un contenedor horizontal (HStack).
+     * @param bounds Rectángulo delimitador del contenedor.
+     * @param gap Separación horizontal entre elementos.
+     * @param padding Margen interior uniforme.
      */
     void PushHStack(const UIRect& bounds, float gap = 8.0f, float padding = 0.0f) noexcept {
         PushContainer(UILayoutKind::HStack, bounds, gap, padding, 1, 0.0f, 0u, 0.0f, false);
@@ -78,6 +84,11 @@ public:
 
     /**
      * @brief Apila un contenedor de rejilla uniforme (Grid).
+     * @param bounds Rectángulo delimitador del contenedor.
+     * @param columns Número de columnas de la rejilla.
+     * @param rowHeight Altura fija de cada fila.
+     * @param gap Separación entre celdas.
+     * @param padding Margen interior uniforme.
      */
     void PushGrid(const UIRect& bounds, int columns, float rowHeight, float gap = 8.0f, float padding = 0.0f) noexcept {
         PushContainer(UILayoutKind::Grid, bounds, gap, padding, (columns > 0) ? columns : 1, rowHeight, 0u, 0.0f, false);
@@ -85,6 +96,11 @@ public:
 
     /**
      * @brief Apila un contenedor desplazable verticalmente (ScrollView).
+     * @param scrollId Identificador único del área desplazable.
+     * @param bounds Rectángulo delimitador visible del contenedor.
+     * @param scrollOffsetY Desplazamiento vertical actual en píxeles.
+     * @param gap Separación vertical entre elementos.
+     * @param padding Margen interior uniforme.
      */
     void PushScrollView(uint32_t scrollId, const UIRect& bounds, float scrollOffsetY,
                         float gap = 8.0f, float padding = 8.0f) noexcept {
@@ -179,6 +195,7 @@ public:
 
     /**
      * @brief Devuelve el área útil interior del contenedor activo.
+     * @return Rectángulo de contenido interior del contenedor superior.
      */
     [[nodiscard]] UIRect CurrentContentRect() const noexcept {
         if (m_depth == 0u) return UIRect(0.0f, 0.0f, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -187,6 +204,7 @@ public:
 
     /**
      * @brief Devuelve la referencia al contenedor superior (o nullptr si la pila está vacía).
+     * @return Puntero constante al contenedor superior, o nullptr si está vacía.
      */
     [[nodiscard]] const UILayoutContainer* Top() const noexcept {
         return (m_depth > 0u) ? &m_containers[m_depth - 1u] : nullptr;

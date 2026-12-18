@@ -3,7 +3,7 @@
 /**
  * @file RHIPipelineCache.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RHIPipelineCache.
+ * @brief Caché de estados de pipeline (PSO) para evitar cambios redundantes en GPU.
  */
 
 #include "Graphics/RHI/RHIPipelineState.hpp"

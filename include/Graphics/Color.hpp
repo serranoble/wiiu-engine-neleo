@@ -3,7 +3,7 @@
 /**
  * @file Color.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de Color.
+ * @brief Estructura ColorRGBA de 8 bits por canal y utilidades de color predefinidas.
  */
 
 #include <cstdint>

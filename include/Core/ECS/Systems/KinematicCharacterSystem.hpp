@@ -3,7 +3,7 @@
 /**
  * @file KinematicCharacterSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de KinematicCharacterSystem.
+ * @brief Sistema ECS de control cinemático de personaje, detección de suelo y barrido de colisión.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

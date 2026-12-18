@@ -3,7 +3,7 @@
 /**
  * @file SensoryBlackboard.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de SensoryBlackboard.
+ * @brief Pizarra sensorial de IA y tipos de estímulos percibidos por los agentes.
  */
 
 #include "Core/ECS/Entity.hpp"

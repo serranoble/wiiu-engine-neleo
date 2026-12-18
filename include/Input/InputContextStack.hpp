@@ -3,7 +3,7 @@
 /**
  * @file InputContextStack.hpp
  * @ingroup engine_input
- * @brief Declaraciones públicas de InputContextStack.
+ * @brief Pila jerárquica Zero-Alloc de contextos de entrada para filtrado de acciones.
  */
 
 #include "Input/ActionMapping.hpp"

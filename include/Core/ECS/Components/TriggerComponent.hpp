@@ -3,7 +3,7 @@
 /**
  * @file TriggerComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de TriggerComponent.
+ * @brief Componente ECS de volumen disparador de eventos espaciales (Trigger).
  */
 
 #include "Graphics/Math3D.hpp"
@@ -25,7 +25,7 @@ enum class TriggerType : uint8_t {
 };
 
 /**
- * @brief [Hito 116] Componente ECS de Volumen Disparador de Eventos (TriggerComponent).
+ * @brief Componente ECS de Volumen Disparador de Eventos (TriggerComponent).
  * 
  * Detecta solapamiento espacial con actores dinámicos (jugador/NPCs) sin bloquear su paso físico.
  * Mantiene un autómata de estados de flanco (`OnTriggerEnter`, `OnTriggerStay`, `OnTriggerExit`)

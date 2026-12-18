@@ -3,7 +3,7 @@
 /**
  * @file GameClock.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de GameClock.
+ * @brief Reloj de simulación de gameplay con paso fijo, escala temporal y hit-stop.
  */
 
 #include <algorithm>
@@ -104,6 +104,7 @@ public:
     }
 
     /// @brief Devuelve la escala temporal actual.
+    /// @return Factor multiplicador de tiempo.
     [[nodiscard]] float GetTimeScale() const noexcept {
         return m_timeScale;
     }
@@ -119,11 +120,13 @@ public:
     }
 
     /// @brief Indica si el reloj se encuentra actualmente en estado de Hit-Stop.
+    /// @return true si hay un periodo de Hit-Stop activo.
     [[nodiscard]] bool IsInHitStop() const noexcept {
         return m_hitStopTimer > 0.0f;
     }
 
     /// @brief Devuelve el tiempo restante de Hit-Stop en segundos.
+    /// @return Segundos restantes de Hit-Stop.
     [[nodiscard]] float GetHitStopRemaining() const noexcept {
         return m_hitStopTimer;
     }
@@ -137,6 +140,7 @@ public:
     }
 
     /// @brief Indica si la simulación está pausada.
+    /// @return true si el reloj está en pausa.
     [[nodiscard]] bool IsPaused() const noexcept {
         return m_isPaused;
     }
@@ -150,36 +154,43 @@ public:
     }
 
     /// @brief Devuelve el delta de tiempo real del último frame en segundos.
+    /// @return Delta real en segundos.
     [[nodiscard]] float GetRealDelta() const noexcept {
         return m_realDelta;
     }
 
     /// @brief Devuelve el delta de tiempo de gameplay del último frame en segundos.
+    /// @return Delta de gameplay en segundos.
     [[nodiscard]] float GetGameplayDelta() const noexcept {
         return m_gameplayDelta;
     }
 
     /// @brief Devuelve el tiempo real total acumulado en segundos.
+    /// @return Tiempo real acumulado en segundos.
     [[nodiscard]] float GetRealTimeTotal() const noexcept {
         return m_realTimeTotal;
     }
 
     /// @brief Devuelve el tiempo de gameplay total acumulado en segundos.
+    /// @return Tiempo de gameplay acumulado en segundos.
     [[nodiscard]] float GetGameplayTimeTotal() const noexcept {
         return m_gameplayTimeTotal;
     }
 
     /// @brief Devuelve el factor de interpolación visual en [0, 1] entre pasos físicos.
+    /// @return Factor alfa de interpolación.
     [[nodiscard]] float GetInterpolationAlpha() const noexcept {
         return m_interpolationAlpha;
     }
 
     /// @brief Devuelve la cantidad de pasos físicos fijos a ejecutar en el frame actual.
+    /// @return Número de pasos físicos pendientes.
     [[nodiscard]] uint32_t GetPhysicsStepCount() const noexcept {
         return m_physicsStepCount;
     }
 
     /// @brief Devuelve el número total de frames procesados por Tick().
+    /// @return Conteo total de frames.
     [[nodiscard]] uint64_t GetFrameCount() const noexcept {
         return m_frameCount;
     }

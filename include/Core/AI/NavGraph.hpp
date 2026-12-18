@@ -3,7 +3,7 @@
 /**
  * @file NavGraph.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de NavGraph.
+ * @brief Grafo de navegación espacial con capacidad fija estática y cero asignaciones dinámicas.
  */
 
 #include "Graphics/Math3D.hpp"
@@ -77,7 +77,8 @@ public:
     NavGraph(const NavGraph&) = delete;            ///< Copia deshabilitada.
     NavGraph& operator=(const NavGraph&) = delete; ///< Asignación por copia deshabilitada.
     NavGraph(NavGraph&&) noexcept = default;       ///< Constructor por movimiento por defecto.
-    NavGraph& operator=(NavGraph&&) noexcept = default; ///< Asignación por movimiento por defecto.
+    /** @brief Asignación por movimiento por defecto. @return Referencia a este grafo. */
+    NavGraph& operator=(NavGraph&&) noexcept = default;
 
     /**
      * @brief Limpia todos los nodos y aristas del grafo.

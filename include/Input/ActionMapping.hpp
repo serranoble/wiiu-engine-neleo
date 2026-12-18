@@ -3,7 +3,7 @@
 /**
  * @file ActionMapping.hpp
  * @ingroup engine_input
- * @brief Declaraciones públicas de ActionMapping.
+ * @brief Acciones semánticas abstractas del juego y contextos de mapeo de entrada.
  */
 
 #include "Input/VirtualGamepad.hpp"

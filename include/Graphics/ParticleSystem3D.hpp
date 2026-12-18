@@ -3,7 +3,7 @@
 /**
  * @file ParticleSystem3D.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de ParticleSystem3D.
+ * @brief Sistema de partículas 3D sin asignaciones dinámicas con pool estático de 128 slots.
  */
 
 #include "Graphics/Math3D.hpp"

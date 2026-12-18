@@ -77,6 +77,10 @@ struct Tilemap2DData {
 
     /**
      * @brief Asigna un tile y sus banderas en la celda (tx, ty).
+     * @param tx Coordenada X de la celda.
+     * @param ty Coordenada Y de la celda.
+     * @param regionIdx Índice de región del atlas o EMPTY_TILE.
+     * @param tileFlags Banderas de propiedades del tile.
      */
     void SetTile(uint32_t tx, uint32_t ty, uint16_t regionIdx, uint8_t tileFlags = TILE_NONE) noexcept {
         if (tx >= width || ty >= height) {
@@ -89,6 +93,9 @@ struct Tilemap2DData {
 
     /**
      * @brief Obtiene el índice de región de la celda (tx, ty) o EMPTY_TILE si está fuera/vacía.
+     * @param tx Coordenada X de la celda.
+     * @param ty Coordenada Y de la celda.
+     * @return Índice de región o EMPTY_TILE.
      */
     [[nodiscard]] uint16_t GetTile(uint32_t tx, uint32_t ty) const noexcept {
         if (tx >= width || ty >= height) {
@@ -99,6 +106,9 @@ struct Tilemap2DData {
 
     /**
      * @brief Obtiene las banderas de la celda (tx, ty).
+     * @param tx Coordenada X de la celda.
+     * @param ty Coordenada Y de la celda.
+     * @return Máscara de banderas del tile o TILE_NONE si está fuera de rango.
      */
     [[nodiscard]] uint8_t GetFlags(uint32_t tx, uint32_t ty) const noexcept {
         if (tx >= width || ty >= height) {
@@ -109,6 +119,10 @@ struct Tilemap2DData {
 
     /**
      * @brief Convierte coordenadas de mundo a coordenadas de celda (tx, ty).
+     * @param wx Coordenada X en espacio de mundo.
+     * @param wy Coordenada Y en espacio de mundo.
+     * @param outTx Coordenada X de celda resultante.
+     * @param outTy Coordenada Y de celda resultante.
      */
     void WorldToTile(float wx, float wy, int32_t& outTx, int32_t& outTy) const noexcept {
         const float lx = (wx - originX) / tileWidth;

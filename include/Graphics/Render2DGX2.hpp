@@ -3,7 +3,7 @@
 /**
  * @file Render2DGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de Render2DGX2.
+ * @brief Backend de renderizado 2D por lotes sobre GX2 (Wii U) y OpenGL 3.3 Core.
  */
 
 #include "Graphics/Color.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file AIPerceptionComponent.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de AIPerceptionComponent.
+ * @brief Componente ECS de percepción multiestímulo y memoria sensorial de agentes IA.
  */
 
 #include "Core/AI/SensoryBlackboard.hpp"

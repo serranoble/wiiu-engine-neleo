@@ -3,7 +3,7 @@
 /**
  * @file InputManager.hpp
  * @ingroup engine_input
- * @brief Declaraciones públicas de InputManager.
+ * @brief Gestor centralizado de entrada multiplataforma, acciones, contexto y hápticos.
  */
 
 #include "Core/StackString.hpp"
@@ -67,7 +67,7 @@ class InputManager {
 public:
     static constexpr size_t MAX_PLAYERS = 4; ///< Máximo de jugadores locales soportados.
 
-    /** @brief Devuelve la instancia singleton del gestor de entrada. */
+    /** @brief Devuelve la instancia singleton del gestor de entrada. @return Referencia a la instancia única. */
     static InputManager& Instance() {
         static InputManager instance;
         return instance;
@@ -245,7 +245,7 @@ public:
 
     /** @name Consultas de retrocompatibilidad y utilidades de depuración
      *  @{ */
-    /** @brief Indica si se disparó una acción genérica en este fotograma. */
+    /** @brief Indica si se disparó una acción genérica en este fotograma. @return true si se disparó una acción; false en caso contrario. */
     [[nodiscard]] bool WasActionTriggeredThisFrame() const noexcept { return m_actionTriggeredThisFrame; }
 
     /**
@@ -254,35 +254,35 @@ public:
      */
     void TriggerAction(std::string_view sourceName);
 
-    /** @brief Obtiene el estado táctil o de puntero heredado. */
+    /** @brief Obtiene el estado táctil o de puntero heredado. @return Referencia constante al estado táctil. */
     [[nodiscard]] const TouchState& GetTouchState() const noexcept { return m_touchState; }
-    /** @brief Obtiene el estado del stick izquierdo heredado. */
+    /** @brief Obtiene el estado del stick izquierdo heredado. @return Referencia constante al estado del stick izquierdo. */
     [[nodiscard]] const StickState& GetLeftStick() const noexcept { return m_leftStick; }
-    /** @brief Obtiene el estado del stick derecho heredado. */
+    /** @brief Obtiene el estado del stick derecho heredado. @return Referencia constante al estado del stick derecho. */
     [[nodiscard]] const StickState& GetRightStick() const noexcept { return m_rightStick; }
-    /** @brief Indica si hay algún botón mantenido en el estado heredado. */
+    /** @brief Indica si hay algún botón mantenido en el estado heredado. @return true si hay al menos un botón mantenido. */
     [[nodiscard]] bool IsButtonHeld() const noexcept { return m_buttonHeld; }
-    /** @brief Obtiene el contador acumulado de pulsaciones de botón. */
+    /** @brief Obtiene el contador acumulado de pulsaciones de botón. @return Número total de pulsaciones registradas. */
     [[nodiscard]] int GetButtonPressCount() const noexcept { return m_buttonPressCount; }
-    /** @brief Obtiene el nombre del último botón pulsado. */
+    /** @brief Obtiene el nombre del último botón pulsado. @return Referencia constante al nombre del botón. */
     [[nodiscard]] const StackString<32>& GetLastButtonName() const noexcept { return m_lastButtonName; }
-    /** @brief Obtiene el temporizador de destello visual tras una pulsación. */
+    /** @brief Obtiene el temporizador de destello visual tras una pulsación. @return Tiempo restante del destello en segundos. */
     [[nodiscard]] float GetFlashTimer() const noexcept { return m_flashTimer; }
-    /** @brief Indica si se solicitó retroceder o cancelar en este fotograma. */
+    /** @brief Indica si se solicitó retroceder o cancelar en este fotograma. @return true si se solicitó retroceder. */
     [[nodiscard]] bool IsBackRequested() const noexcept { return m_backRequested; }
-    /** @brief Indica si se solicitó pausar en este fotograma. */
+    /** @brief Indica si se solicitó pausar en este fotograma. @return true si se solicitó pausa. */
     [[nodiscard]] bool IsPauseRequested() const noexcept { return m_pauseRequested; }
     /** @brief Limpia la solicitud pendiente de pausa. */
     void ConsumePauseRequest() noexcept { m_pauseRequested = false; }
-    /** @brief Indica si se solicitó abrir el monitor de recursos. */
+    /** @brief Indica si se solicitó abrir el monitor de recursos. @return true si se solicitó abrir el monitor. */
     [[nodiscard]] bool IsResourceMonitorRequested() const noexcept { return m_resourceMonitorRequested; }
     /** @brief Limpia la solicitud pendiente del monitor de recursos. */
     void ConsumeResourceMonitorRequest() noexcept { m_resourceMonitorRequested = false; }
-    /** @brief Indica si se solicitó alternar la consola de depuración. */
+    /** @brief Indica si se solicitó alternar la consola de depuración. @return true si se solicitó alternar la consola. */
     [[nodiscard]] bool WasConsoleToggleRequested() const noexcept { return m_consoleToggleRequested; }
     /** @brief Limpia la solicitud pendiente de consola de depuración. */
     void ConsumeConsoleToggleRequest() noexcept { m_consoleToggleRequested = false; }
-    /** @brief Indica si se solicitó capturar una pantalla. */
+    /** @brief Indica si se solicitó capturar una pantalla. @return true si se solicitó captura de pantalla. */
     [[nodiscard]] bool WasScreenshotRequested() const noexcept { return m_screenshotRequested; }
     /** @brief Limpia la solicitud pendiente de captura de pantalla. */
     void ConsumeScreenshotRequest() noexcept { m_screenshotRequested = false; }
@@ -291,19 +291,19 @@ public:
      * @param enabled true para capturar caracteres escritos.
      */
     void SetDebugTextCapture(bool enabled) noexcept { m_debugTextCapture = enabled; }
-    /** @brief Indica si la captura de texto de depuración está activa. */
+    /** @brief Indica si la captura de texto de depuración está activa. @return true si la captura de texto está habilitada. */
     [[nodiscard]] bool IsDebugTextCaptureEnabled() const noexcept { return m_debugTextCapture; }
-    /** @brief Obtiene el estado actual de entrada de texto de depuración. */
+    /** @brief Obtiene el estado actual de entrada de texto de depuración. @return Referencia constante al estado de entrada de texto. */
     [[nodiscard]] const DebugTextInputState& GetDebugTextInput() const noexcept { return m_debugTextInput; }
-    /** @brief Indica si se solicitó salir de la aplicación. */
+    /** @brief Indica si se solicitó salir de la aplicación. @return true si se solicitó el cierre. */
     [[nodiscard]] bool IsExitRequested() const noexcept { return m_exitRequested.load(std::memory_order_acquire); }
     /** @brief Solicita el cierre ordenado de la aplicación. */
     void RequestExit() noexcept { m_exitRequested.store(true, std::memory_order_release); }
     /** @brief Limpia la solicitud pendiente de salida. */
     void ConsumeExitRequest() noexcept { m_exitRequested.store(false, std::memory_order_release); }
-    /** @brief Obtiene la máscara heredada de botones mantenidos. */
+    /** @brief Obtiene la máscara heredada de botones mantenidos. @return Máscara de bits de botones mantenidos. */
     [[nodiscard]] uint32_t GetButtonsHold() const noexcept { return m_buttonsHold; }
-    /** @brief Obtiene la máscara heredada de botones disparados. */
+    /** @brief Obtiene la máscara heredada de botones disparados. @return Máscara de bits de botones disparados. */
     [[nodiscard]] uint32_t GetButtonsTrigger() const noexcept { return m_buttonsTrigger; }
     /**
      * @brief Indica si la máscara de botones indicada se mantiene pulsada.

@@ -3,7 +3,7 @@
 /**
  * @file NetSocket.hpp
  * @ingroup engine_net
- * @brief Declaraciones públicas de NetSocket.
+ * @brief Capa HAL de inicialización de red y sockets multiplataforma (nsysnet / Winsock2).
  */
 
 #include "Net/NetTypes.hpp"
@@ -68,10 +68,10 @@ public:
     /** @brief Cierra el socket UDP si está abierto. */
     void Close() noexcept;
 
-    /** @brief Indica si el socket UDP está abierto. */
+    /** @brief Indica si el socket UDP está abierto. @return true si el descriptor es válido. */
     [[nodiscard]] bool IsOpen() const noexcept { return m_handle != INVALID_HANDLE; }
 
-    /** @brief Obtiene el puerto local enlazado por el socket. */
+    /** @brief Obtiene el puerto local enlazado por el socket. @return Número de puerto local. */
     [[nodiscard]] uint16_t GetBoundPort() const noexcept { return m_boundPort; }
 
     /**
@@ -134,11 +134,11 @@ public:
     /** @brief Cierra el socket TCP y reinicia el estado de conexión. */
     void Close() noexcept;
 
-    /** @brief Indica si el descriptor de socket está abierto. */
+    /** @brief Indica si el descriptor de socket está abierto. @return true si el descriptor es válido. */
     [[nodiscard]] bool IsOpen() const noexcept { return m_handle != INVALID_HANDLE; }
-    /** @brief Indica si la conexión TCP está establecida. */
+    /** @brief Indica si la conexión TCP está establecida. @return true si está conectado. */
     [[nodiscard]] bool IsConnected() const noexcept { return m_connected; }
-    /** @brief Indica si hay un intento de conexión TCP en curso. */
+    /** @brief Indica si hay un intento de conexión TCP en curso. @return true si hay una conexión pendiente. */
     [[nodiscard]] bool IsConnecting() const noexcept { return m_connecting; }
 
     /**

@@ -3,7 +3,7 @@
 /**
  * @file StackString.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de StackString.
+ * @brief Cadena de caracteres de capacidad fija asignada en pila sin heap.
  */
 
 #include <cstddef>

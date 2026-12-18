@@ -3,7 +3,7 @@
 /**
  * @file Frustum.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de Frustum.
+ * @brief Volumen de visión 3D (6 planos) y pruebas analíticas de frustum culling.
  */
 
 #include "Core/Spatial/FrustumTypes.hpp"
@@ -34,6 +34,7 @@ public:
 
     /**
      * @brief Extrae los 6 planos normalizados desde una matriz View-Projection column-major (M = Proj * View).
+     * @param vp Matriz View-Projection combinada.
      */
     void ExtractFromViewProj(const Matrix4x4& vp) noexcept {
         // Filas de la matriz column-major vp.m[col * 4 + row]
@@ -62,6 +63,9 @@ public:
 
     /**
      * @brief Retorna true si la esfera interseca o está dentro del frustum.
+     * @param center Centro de la esfera en espacio mundo.
+     * @param radius Radio de la esfera.
+     * @return true si la esfera es visible o interseca el frustum.
      */
     [[nodiscard]] bool TestSphere(const Point3D& center, float radius) const noexcept {
         for (const auto& p : m_planes) {
@@ -74,6 +78,9 @@ public:
 
     /**
      * @brief Retorna true si la caja AABB [minPt, maxPt] interseca o está dentro del frustum.
+     * @param minPt Esquina mínima de la caja alineada a ejes.
+     * @param maxPt Esquina máxima de la caja alineada a ejes.
+     * @return true si la caja es visible o interseca el frustum.
      */
     [[nodiscard]] bool TestAABB(const Point3D& minPt, const Point3D& maxPt) const noexcept {
         for (const auto& p : m_planes) {
@@ -92,6 +99,15 @@ public:
     /**
      * @brief Calcula los 8 vértices en espacio mundo de una pirámide de visión para DebugDraw3D.
      *        outCorners[0..3] = plano Near (BL, BR, TR, TL); outCorners[4..7] = plano Far (BL, BR, TR, TL).
+     * @param pos Posición del origen de la cámara.
+     * @param forward Vector unitario hacia adelante.
+     * @param right Vector unitario hacia la derecha.
+     * @param up Vector unitario hacia arriba.
+     * @param fovYRad Campo de visión vertical en radianes.
+     * @param aspect Relación de aspecto (ancho / alto).
+     * @param nearDist Distancia al plano cercano.
+     * @param farDist Distancia al plano lejano.
+     * @param outCorners Arreglo de salida con las 8 esquinas calculadas.
      */
     static void ComputeCorners(const Point3D& pos,
                                const Point3D& forward,

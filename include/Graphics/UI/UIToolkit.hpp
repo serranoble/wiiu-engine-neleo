@@ -3,7 +3,7 @@
 /**
  * @file UIToolkit.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de UIToolkit.
+ * @brief Kit de utilidades y widgets estáticos para renderizado de interfaz de usuario.
  */
 
 #include "Graphics/Color.hpp"
@@ -230,6 +230,10 @@ public:
 
     /**
      * @brief Dibuja un panel contenedor o barra de fondo estilizada con borde.
+     * @param rect Rectángulo delimitador del panel.
+     * @param customBg Color de fondo opcional (usa el tema activo si es nullptr).
+     * @param customBorder Color de borde opcional (usa el tema activo si es nullptr).
+     * @param borderWidth Grosor del borde en píxeles.
      */
     static void DrawPanel(const UIRect& rect,
                           const ColorRGBA* customBg = nullptr,
@@ -238,6 +242,13 @@ public:
 
     /**
      * @brief Dibuja un botón interactivo estilizado con texto perfectamente centrado.
+     * @param rect Rectángulo delimitador del botón.
+     * @param label Texto de la etiqueta del botón.
+     * @param isHovered Indica si el botón está resaltado o seleccionado.
+     * @param scale Escala entera de la tipografía.
+     * @param customBg Color de fondo opcional.
+     * @param customBorder Color de borde opcional.
+     * @param customText Color de texto opcional.
      */
     static void DrawButton(const UIRect& rect,
                            std::string_view label,
@@ -249,6 +260,11 @@ public:
 
     /**
      * @brief Dibuja un botón de alternancia (Toggle) con indicador de estado [SI] / [NO].
+     * @param rect Rectángulo delimitador del botón.
+     * @param label Texto descriptivo de la opción.
+     * @param isActive Estado actual del interruptor.
+     * @param isHovered Indica si el botón está resaltado.
+     * @param scale Escala entera de la tipografía.
      */
     static void DrawToggleButton(const UIRect& rect,
                                  std::string_view label,
@@ -258,6 +274,12 @@ public:
 
     /**
      * @brief Dibuja un botón con etiqueta y valor diferenciados (ej. "FILTRO:" y "ANISO 16X").
+     * @param rect Rectángulo delimitador del botón.
+     * @param label Etiqueta izquierda del botón.
+     * @param value Valor mostrado a la derecha.
+     * @param isHovered Indica si el botón está resaltado.
+     * @param scale Escala entera de la tipografía.
+     * @param customValueColor Color opcional para el texto del valor.
      */
     static void DrawValueButton(const UIRect& rect,
                                 std::string_view label,
@@ -268,6 +290,11 @@ public:
 
     /**
      * @brief Dibuja una etiqueta de texto pixel-perfect con escala entera y color.
+     * @param x Coordenada X inicial.
+     * @param y Coordenada Y inicial.
+     * @param text Texto a renderizar.
+     * @param scale Escala entera de la tipografía.
+     * @param color Color RGBA del texto.
      */
     static void DrawLabel(float x, float y,
                           std::string_view text,
@@ -276,6 +303,10 @@ public:
 
     /**
      * @brief Dibuja una barra de progreso o telemetría con porcentaje y etiqueta opcional.
+     * @param rect Rectángulo delimitador de la barra.
+     * @param fraction Fracción de progreso normalizada (0..1).
+     * @param label Etiqueta de texto opcional.
+     * @param barColor Color RGBA de relleno de la barra.
      */
     static void DrawProgressBar(const UIRect& rect,
                                 float fraction,
@@ -284,12 +315,19 @@ public:
 
     /**
      * @brief Dibuja una línea separadora horizontal de 1 o 2 píxeles de grosor.
+     * @param x Coordenada X inicial.
+     * @param y Coordenada Y de la línea.
+     * @param w Ancho de la línea en píxeles.
+     * @param color Color RGBA de la línea.
      */
     static void DrawSeparator(float x, float y, float w,
                               const ColorRGBA& color = ColorRGBA{60, 90, 130, 200});
 
     /**
      * @brief Dibuja la barra estándar inferior de guía de controles del GamePad.
+     * @param text Texto de la guía de controles.
+     * @param y Coordenada Y de la barra.
+     * @param scale Escala entera de la tipografía.
      */
     static void DrawGuideBar(std::string_view text,
                              float y = 636.0f,
@@ -297,6 +335,9 @@ public:
 
     /**
      * @brief Dibuja la barra estándar inferior de telemetría del motor (FPS, resolución, tiempos).
+     * @param text Texto de telemetría a mostrar.
+     * @param y Coordenada Y de la barra.
+     * @param scale Escala entera de la tipografía.
      */
     static void DrawTelemetryBar(std::string_view text,
                                  float y = 672.0f,
@@ -308,12 +349,21 @@ public:
 
     /**
      * @brief Ancho en píxeles de un texto bitmap 5x7 a escala entera (paso 6 px * escala).
+     * @param text Texto a medir.
+     * @param scale Escala entera de la tipografía.
+     * @return Ancho total en píxeles lógicos.
      */
     [[nodiscard]] static float MeasureText(std::string_view text, TextScale scale = TextScale::Normal) noexcept;
 
     /**
      * @brief Dibuja texto a escala ENTERA sin desbordar maxWidth: si no cabe, se trunca con ".."
      *        (nunca se reduce la escala a un valor fraccionario).
+     * @param x Coordenada X inicial.
+     * @param y Coordenada Y inicial.
+     * @param maxWidth Ancho máximo permitido en píxeles.
+     * @param text Texto a dibujar.
+     * @param scale Escala entera de la tipografía.
+     * @param color Color RGBA del texto.
      */
     static void DrawTextFit(float x, float y, float maxWidth,
                             std::string_view text,
@@ -332,12 +382,14 @@ public:
      * @brief Pie de HUD estándar del motor anclado al borde inferior (zona segura Y <= 708).
      *        Cada línea se parte automáticamente en los separadores " | " para no salir nunca de la
      *        pantalla, siempre a escala 2x nítida. El panel crece hacia arriba según las líneas.
+     * @param lines Lista de líneas de HUD a renderizar.
      * @return Coordenada Y superior del panel (para colocar overlays por encima).
      */
     static float DrawHudFooter(std::initializer_list<HudLine> lines);
 
     /**
      * @brief Suite de autodiagnósticos en tiempo de arranque para verificar alineación de píxeles y temas.
+     * @return true si todas las comprobaciones de integridad pasan.
      */
     [[nodiscard]] static bool VerifyUIToolkitIntegrity();
 

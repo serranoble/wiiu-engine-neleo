@@ -3,7 +3,7 @@
 /**
  * @file MorphTargetMesh.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de MorphTargetMesh.
+ * @brief Malla con soporte de hasta cuatro morph targets evaluados en GPU.
  */
 
 #include "Graphics/Mesh/StaticMesh.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file BehaviorTree.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de BehaviorTree.
+ * @brief Definición de nodos, estados y assets de árboles de comportamiento Zero-Alloc.
  */
 
 #include "Core/AI/SensoryBlackboard.hpp"

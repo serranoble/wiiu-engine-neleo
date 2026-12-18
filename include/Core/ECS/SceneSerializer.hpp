@@ -3,7 +3,7 @@
 /**
  * @file SceneSerializer.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SceneSerializer.
+ * @brief Serializador y cargador data-driven Zero-Alloc de escenas y prefabs `.wscene`.
  */
 
 #include <cstddef>

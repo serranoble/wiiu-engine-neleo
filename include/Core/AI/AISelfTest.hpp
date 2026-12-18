@@ -3,7 +3,7 @@
 /**
  * @file AISelfTest.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de AISelfTest.
+ * @brief Batería de pruebas deterministas para el subsistema de inteligencia artificial.
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"

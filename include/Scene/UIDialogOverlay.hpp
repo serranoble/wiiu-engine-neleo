@@ -21,6 +21,11 @@ class UIDialogOverlay final : public ISceneOverlay {
 public:
     /**
      * @brief Crea un diálogo de alerta con un único botón de aceptación.
+     * @param title Título del diálogo.
+     * @param message Mensaje descriptivo de la alerta.
+     * @param okLabel Etiqueta del botón de aceptación.
+     * @param onOk Callback opcional invocado al aceptar.
+     * @return Instancia única del overlay de alerta.
      */
     [[nodiscard]] static std::unique_ptr<UIDialogOverlay> CreateAlert(
         std::string_view title,
@@ -30,6 +35,14 @@ public:
 
     /**
      * @brief Crea un diálogo de confirmación con botones Confirmar y Cancelar.
+     * @param title Título del diálogo.
+     * @param message Mensaje descriptivo de la confirmación.
+     * @param confirmLabel Etiqueta del botón de confirmación.
+     * @param cancelLabel Etiqueta del botón de cancelación.
+     * @param onConfirm Callback opcional invocado al confirmar.
+     * @param onCancel Callback opcional invocado al cancelar.
+     * @param dangerConfirm Indica si la acción de confirmación es destructiva.
+     * @return Instancia única del overlay de confirmación.
      */
     [[nodiscard]] static std::unique_ptr<UIDialogOverlay> CreateConfirm(
         std::string_view title,

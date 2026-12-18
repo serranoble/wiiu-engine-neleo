@@ -3,7 +3,7 @@
 /**
  * @file MaterialSystem.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de MaterialSystem.
+ * @brief Sistema de materiales PBR, dominios de sombreado y bloques uniformes GPU.
  */
 
 #include "Core/ResourceHandle.hpp"

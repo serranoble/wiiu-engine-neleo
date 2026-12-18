@@ -3,7 +3,7 @@
 /**
  * @file OrbitCameraSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de OrbitCameraSystem.
+ * @brief Sistema ECS de cámara orbital en tercera persona con spring-arm, trauma y spline.
  */
 
 #include "Graphics/Math3D.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file ECSWorld.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ECSWorld.
+ * @brief Mundo ECS principal para creación de entidades, registro de componentes y consultas tipadas.
  */
 
 #include <atomic>
@@ -65,21 +65,29 @@ public:
     ECSWorld& operator=(const ECSWorld&) = delete;
     /** @brief Constructor de movimiento por defecto. */
     ECSWorld(ECSWorld&&) noexcept = default;
-    /** @brief Operador de asignación por movimiento por defecto. */
+    /**
+     * @brief Operador de asignación por movimiento por defecto.
+     * @return Referencia a este mundo ECS.
+     */
     ECSWorld& operator=(ECSWorld&&) noexcept = default;
 
     /**
      * @brief Crea una nueva entidad adquiriendo una ranura libre y su generación actual.
+     * @return Nueva entidad válida o Entity::Invalid() si se alcanzó la capacidad máxima.
      */
     [[nodiscard]] Entity CreateEntity();
 
     /**
      * @brief Destruye una entidad, removiendo todos sus componentes e incrementando su generación.
+     * @param entity Entidad a destruir.
+     * @return true si la entidad estaba viva y fue destruida; false en caso contrario.
      */
     bool DestroyEntity(Entity entity);
 
     /**
      * @brief Verifica si una entidad está viva y su generación coincide.
+     * @param entity Entidad a consultar.
+     * @return true si la entidad está viva y su generación es válida.
      */
     [[nodiscard]] bool IsAlive(Entity entity) const noexcept;
 
@@ -97,6 +105,7 @@ public:
 
     /**
      * @brief Retorna la capacidad máxima de entidades soportadas.
+     * @return Capacidad máxima de entidades (MAX_ENTITIES).
      */
     [[nodiscard]] static constexpr size_t GetMaxEntities() noexcept { return MAX_ENTITIES; }
 
@@ -246,6 +255,9 @@ public:
 
     /**
      * @brief Itera sobre todas las entidades que poseen el componente T.
+     * @tparam T Tipo de componente a consultar.
+     * @tparam Func Tipo de función/lambda invocada por cada entidad.
+     * @param func Función invocada con (Entity, T&).
      */
     template <typename T, typename Func>
     void ForEach(Func&& func) {
@@ -262,6 +274,10 @@ public:
     /**
      * @brief Itera sobre todas las entidades que poseen conjuntamente T1 y T2.
      * Optimización Sparse-Set: Recorre el arreglo denso del pool más pequeño y consulta el segundo en O(1).
+     * @tparam T1 Primer tipo de componente.
+     * @tparam T2 Segundo tipo de componente.
+     * @tparam Func Tipo de función/lambda invocada por cada entidad.
+     * @param func Función invocada con (Entity, T1&, T2&).
      */
     template <typename T1, typename T2, typename Func>
     void ForEach(Func&& func) {
@@ -294,6 +310,11 @@ public:
 
     /**
      * @brief Itera sobre todas las entidades que poseen conjuntamente T1, T2 y T3.
+     * @tparam T1 Primer tipo de componente.
+     * @tparam T2 Segundo tipo de componente.
+     * @tparam T3 Tercer tipo de componente.
+     * @tparam Func Tipo de función/lambda invocada por cada entidad.
+     * @param func Función invocada con (Entity, T1&, T2&, T3&).
      */
     template <typename T1, typename T2, typename T3, typename Func>
     void ForEach(Func&& func) {
@@ -338,6 +359,8 @@ public:
 
     /**
      * @brief Itera sobre todas las entidades vivas registradas en el mundo.
+     * @tparam Func Tipo de función/lambda invocada por cada entidad.
+     * @param func Función invocada con (Entity).
      */
     template <typename Func>
     void ForEachLivingEntity(Func&& func) const {
@@ -356,6 +379,7 @@ public:
 
     /**
      * @brief Ejecuta el autodiagnóstico integral de integridad de la arquitectura ECS en el arranque.
+     * @return true si todas las pruebas de integridad ECS pasaron correctamente.
      */
     [[nodiscard]] static bool VerifyECSIntegrity();
 

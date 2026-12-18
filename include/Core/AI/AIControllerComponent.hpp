@@ -3,7 +3,7 @@
 /**
  * @file AIControllerComponent.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de AIControllerComponent.
+ * @brief Componente ECS de control de IA, máquina de estados finitos y ruta activa.
  */
 
 #include "Graphics/Math3D.hpp"

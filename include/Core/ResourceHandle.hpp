@@ -3,7 +3,7 @@
 /**
  * @file ResourceHandle.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ResourceHandle.
+ * @brief Handles generacionales de 32 bits y pool contiguo de capacidad fija.
  */
 
 #include <cstdint>
@@ -62,13 +62,18 @@ struct ResourceHandle {
     }
 
     /// @brief Conversión explícita a booleano equivalente a IsValid().
+    /// @return true si el handle es válido.
     constexpr explicit operator bool() const noexcept {
         return IsValid();
     }
 
     /// @brief Operador de igualdad por valor empaquetado.
+    /// @param other Handle con el que comparar.
+    /// @return true si ambos handles tienen el mismo identificador.
     constexpr bool operator==(const ResourceHandle& other) const noexcept = default;
     /// @brief Operador de desigualdad por valor empaquetado.
+    /// @param other Handle con el que comparar.
+    /// @return true si los handles difieren en su identificador.
     constexpr bool operator!=(const ResourceHandle& other) const noexcept = default;
 };
 
@@ -109,6 +114,9 @@ public:
 
     /**
      * @brief Construye un nuevo objeto T en una ranura libre y retorna su handle generacional.
+     * @tparam Args Tipos de los argumentos de construcción de T.
+     * @param args Argumentos reenviados al constructor de T.
+     * @return Handle generacional al recurso creado, o handle nulo si el pool está lleno.
      */
     template <typename... Args>
     [[nodiscard]] ResourceHandle<T> Emplace(Args&&... args) {
@@ -131,6 +139,8 @@ public:
     /**
      * @brief Resuelve un handle a un puntero crudo de solo-lectura / modificación.
      * Si el handle es nulo o expiró (generación obsoleta), retorna nullptr en O(1).
+     * @param handle Handle generacional del recurso a consultar.
+     * @return Puntero al objeto T si está vivo y coincide su generación, o nullptr en caso contrario.
      */
     [[nodiscard]] T* Get(ResourceHandle<T> handle) noexcept {
         if (!handle.IsValid()) return nullptr;
@@ -150,6 +160,8 @@ public:
 
     /**
      * @brief Versión constante de resolución de handle.
+     * @param handle Handle generacional del recurso a consultar.
+     * @return Puntero constante al objeto T si está vivo y coincide su generación, o nullptr en caso contrario.
      */
     [[nodiscard]] const T* Get(ResourceHandle<T> handle) const noexcept {
         if (!handle.IsValid()) return nullptr;
@@ -170,6 +182,7 @@ public:
     /**
      * @brief Destruye el recurso asociado al handle, incrementa la generación de la ranura
      * y anula el handle llamador por referencia.
+     * @param handle Handle del recurso a destruir (se anula tras la operación).
      */
     void Destroy(ResourceHandle<T>& handle) noexcept {
         if (!handle.IsValid()) return;
@@ -204,6 +217,8 @@ public:
 
     /**
      * @brief Comprueba si el handle apunta a un objeto vivo válido.
+     * @param handle Handle generacional a validar.
+     * @return true si el recurso sigue vivo y su generación coincide.
      */
     [[nodiscard]] bool IsAlive(ResourceHandle<T> handle) const noexcept {
         return Get(handle) != nullptr;

@@ -3,7 +3,7 @@
 /**
  * @file ObjectIdPicker.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de ObjectIdPicker.
+ * @brief Selector de objetos por GPU Object-ID a un cuarto de resolución (320x180).
  */
 
 #include "Graphics/Math3D.hpp"

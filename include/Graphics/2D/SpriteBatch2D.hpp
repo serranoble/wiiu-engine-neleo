@@ -124,6 +124,19 @@ public:
 
     /**
      * @brief Encola una región de un TextureAtlas2D.
+     * @param atlas Atlas de texturas origen.
+     * @param regionIndex Índice de la región dentro del atlas.
+     * @param x Posición horizontal en espacio lógico.
+     * @param y Posición vertical en espacio lógico.
+     * @param w Ancho del sprite en píxeles lógicos.
+     * @param h Alto del sprite en píxeles lógicos.
+     * @param rotationRad Ángulo de rotación en radianes.
+     * @param tint Color de tinte multiplicativo RGBA.
+     * @param sortingLayer Capa de ordenamiento principal.
+     * @param orderInLayer Orden secundario dentro de la capa.
+     * @param blendMode Modo de mezcla al renderizar.
+     * @param flipX Indica si se invierte horizontalmente.
+     * @param flipY Indica si se invierte verticalmente.
      */
     void DrawRegion(const TextureAtlas2D& atlas,
                     uint32_t regionIndex,
@@ -141,6 +154,16 @@ public:
 
     /**
      * @brief Encola un panel o plataforma escalable de 9 cortes (9-slice) desde un atlas.
+     * @param atlas Atlas de texturas origen.
+     * @param regionIndex Índice de la región dentro del atlas.
+     * @param borders Márgenes de los 9 cortes en píxeles.
+     * @param x Posición horizontal en espacio lógico.
+     * @param y Posición vertical en espacio lógico.
+     * @param w Ancho total del panel.
+     * @param h Alto total del panel.
+     * @param tint Color de tinte multiplicativo RGBA.
+     * @param sortingLayer Capa de ordenamiento principal.
+     * @param orderInLayer Orden secundario dentro de la capa.
      */
     void DrawNineSlice(const TextureAtlas2D& atlas,
                        uint32_t regionIndex,

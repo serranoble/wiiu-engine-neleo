@@ -3,7 +3,7 @@
 /**
  * @file AudioEngine3D.hpp
  * @ingroup engine_audio
- * @brief Declaraciones públicas de AudioEngine3D.
+ * @brief Motor de audio espacial 3D con pool de voces, atenuación física, paneo y filtro LPF.
  */
 
 #include "Audio/Audio3DTypes.hpp"

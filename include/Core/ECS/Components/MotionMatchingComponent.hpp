@@ -3,7 +3,7 @@
 /**
  * @file MotionMatchingComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de MotionMatchingComponent.
+ * @brief Componente y vector de características Zero-Alloc para animación por Motion Matching.
  */
 
 #include "Core/Math/SimdMath.hpp"
@@ -330,11 +330,20 @@ public:
         return (clipIndex < m_clipCount) ? m_clips[clipIndex] : nullptr;
     }
 
-    /** @brief Retorna la cantidad de fotogramas indexados. */
+    /**
+     * @brief Retorna la cantidad de fotogramas indexados.
+     * @return Número total de fotogramas en la base de datos.
+     */
     [[nodiscard]] uint32_t GetFrameCount() const noexcept { return m_frameCount; }
-    /** @brief Retorna la cantidad de clips registrados. */
+    /**
+     * @brief Retorna la cantidad de clips registrados.
+     * @return Número total de clips en la base de datos.
+     */
     [[nodiscard]] uint32_t GetClipCount() const noexcept { return m_clipCount; }
-    /** @brief Indica si las estadísticas de normalización Z-score están actualizadas. */
+    /**
+     * @brief Indica si las estadísticas de normalización Z-score están actualizadas.
+     * @return true si la base de datos está normalizada.
+     */
     [[nodiscard]] bool IsNormalized() const noexcept { return m_normalized; }
 
 private:

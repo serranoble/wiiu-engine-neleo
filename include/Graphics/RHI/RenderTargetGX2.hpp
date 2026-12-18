@@ -3,7 +3,7 @@
 /**
  * @file RenderTargetGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RenderTargetGX2.
+ * @brief Encapsulación de render targets offscreen de color y profundidad en GX2.
  */
 
 #include "Graphics/Texture/TextureLoaderGX2.hpp"

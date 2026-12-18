@@ -3,7 +3,7 @@
 /**
  * @file AStarPathfinder.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de AStarPathfinder.
+ * @brief Buscador de rutas A* Zero-Alloc sobre grafos de navegación espacial.
  */
 
 #include "Core/AI/NavGraph.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file BehaviorTreeComponent.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de BehaviorTreeComponent.
+ * @brief Componente ECS de instancia de árbol de comportamiento en memoria POD plana.
  */
 
 #include "Core/AI/BehaviorTree.hpp"

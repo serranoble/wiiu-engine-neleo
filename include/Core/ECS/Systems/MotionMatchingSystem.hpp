@@ -3,7 +3,7 @@
 /**
  * @file MotionMatchingSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de MotionMatchingSystem.
+ * @brief Sistema ECS de evaluación de Motion Matching sobre AnimatorComponent.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

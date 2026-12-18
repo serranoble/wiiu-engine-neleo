@@ -3,7 +3,7 @@
 /**
  * @file IKRigComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de IKRigComponent.
+ * @brief Componente de cinemática inversa (Two-Bone IK y Look-At/Aim IK) Zero-Alloc.
  */
 
 #include "Graphics/Math3D.hpp"
@@ -105,6 +105,13 @@ struct IKRigComponent {
 
     /**
      * @brief Configura el solver Look-At / Aim IK de torso y cabeza.
+     * @param chestJoint Índice de la articulación del torso (-1 si no se usa).
+     * @param headJoint Índice de la articulación de la cabeza (-1 si no se usa).
+     * @param localForward Eje forward local de la cabeza/torso.
+     * @param chestWeight Peso de rotación aplicado al torso [0..1].
+     * @param headWeight Peso de rotación aplicado a la cabeza [0..1].
+     * @param maxAngleRad Ángulo máximo permitido en radianes.
+     * @param enabled Habilita o deshabilita el solver Look-At.
      */
     void ConfigureLookAt(int16_t chestJoint, int16_t headJoint,
                          const Point3D& localForward = Point3D{0.0f, 0.0f, 1.0f},
@@ -121,6 +128,11 @@ struct IKRigComponent {
 
     /**
      * @brief Configura la cadena multi-articulación FABRIK ordenada desde raíz hasta efector final.
+     * @param joints Arreglo con los índices de articulaciones desde la raíz al efector.
+     * @param count Cantidad de articulaciones en la cadena (mínimo 2).
+     * @param maxIters Número máximo de iteraciones del solver.
+     * @param tol Tolerancia de convergencia en metros.
+     * @param enabled Habilita o deshabilita la cadena FABRIK.
      */
     void ConfigureFABRIK(const int16_t* joints, uint32_t count,
                          uint32_t maxIters = 6, float tol = 0.002f, bool enabled = true) noexcept {

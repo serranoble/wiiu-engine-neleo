@@ -3,7 +3,7 @@
 /**
  * @file GameplayEventBus.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de GameplayEventBus.
+ * @brief Bus de eventos de gameplay desacoplado sin asignaciones dinámicas.
  */
 
 #include "Core/Containers/RingBuffer.hpp"

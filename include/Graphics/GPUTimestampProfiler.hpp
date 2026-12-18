@@ -3,7 +3,7 @@
 /**
  * @file GPUTimestampProfiler.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de GPUTimestampProfiler.
+ * @brief Profiler de tiempos GPU por pase con ring buffer de 2 frames y cero asignaciones.
  */
 
 #include <array>

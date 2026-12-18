@@ -3,7 +3,7 @@
 /**
  * @file AudioSelfTest.hpp
  * @ingroup engine_audio
- * @brief Declaraciones públicas de AudioSelfTest.
+ * @brief Batería de pruebas deterministas para el subsistema de audio del motor.
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"

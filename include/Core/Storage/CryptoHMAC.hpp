@@ -3,7 +3,7 @@
 /**
  * @file CryptoHMAC.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de CryptoHMAC.
+ * @brief Primitivas criptográficas SHA-256 (FIPS 180-4) y HMAC-SHA256 (RFC 2104) sin heap.
  */
 
 #include <array>

@@ -3,7 +3,7 @@
 /**
  * @file ShadowSystem.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de ShadowSystem.
+ * @brief Sistema de Cascaded Shadow Maps (CSM) con estabilización de texels.
  */
 
 #include "Core/Config/PlatformTier.hpp"

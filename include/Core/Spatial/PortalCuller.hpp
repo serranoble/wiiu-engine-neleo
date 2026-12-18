@@ -3,7 +3,7 @@
 /**
  * @file PortalCuller.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de PortalCuller.
+ * @brief Sistema de portal culling iterativo sin asignaciones dinámicas entre celdas.
  */
 
 #include "Core/Spatial/SpatialBVH.hpp"
@@ -39,6 +39,7 @@ struct PortalScreenRect {
     float maxY{1.0f};  ///< Límite superior en NDC.
 
     /// @brief Indica si el rectángulo tiene área positiva.
+    /// @return true si minX < maxX y minY < maxY.
     [[nodiscard]] bool IsValid() const noexcept {
         return (minX < maxX) && (minY < maxY);
     }
@@ -111,8 +112,10 @@ public:
                                                uint32_t maxCells = 0u) const noexcept;
 
     /// @brief Devuelve el número de celdas registradas.
+    /// @return Cantidad de celdas activas.
     [[nodiscard]] uint32_t GetCellCount() const noexcept { return m_cellCount; }
     /// @brief Devuelve el número de portales registrados.
+    /// @return Cantidad de portales activos.
     [[nodiscard]] uint32_t GetPortalCount() const noexcept { return m_portalCount; }
     /**
      * @brief Indica si un portal específico está abierto.

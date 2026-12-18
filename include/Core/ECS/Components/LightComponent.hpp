@@ -3,7 +3,7 @@
 /**
  * @file LightComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de LightComponent.
+ * @brief Componente de fuente de iluminación 3D (puntual, direccional o focal) orientado a datos.
  */
 
 #include "Graphics/Color.hpp"

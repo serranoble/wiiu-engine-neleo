@@ -3,7 +3,7 @@
 /**
  * @file CVarRegistry.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de CVarRegistry.
+ * @brief Registro de variables de consola (CVars) tipadas sin asignaciones dinámicas.
  */
 
 #include "Core/StackString.hpp"

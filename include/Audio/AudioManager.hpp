@@ -3,7 +3,7 @@
 /**
  * @file AudioManager.hpp
  * @ingroup engine_audio
- * @brief Declaraciones públicas de AudioManager.
+ * @brief Gestor centralizado de audio 2D, streaming BGM, volumen maestro y mezcla adaptativa.
  */
 
 #include <array>

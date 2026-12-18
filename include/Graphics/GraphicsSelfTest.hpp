@@ -3,7 +3,7 @@
 /**
  * @file GraphicsSelfTest.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de GraphicsSelfTest.
+ * @brief Batería de pruebas automatizadas de invariantes gráficos (GX2, RHI, Math3D y mallas).
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"
@@ -21,6 +21,7 @@ class GraphicsSelfTest {
 public:
     /**
      * @brief Ejecuta las 8 pruebas de invariantes gráficos y las agrega al reporte.
+     * @param outReport Reporte de autodiagnostico donde se registran los resultados.
      */
     static void RunAll(Diagnostics::EngineSelfTestReport& outReport);
 };

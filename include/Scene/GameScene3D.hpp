@@ -3,7 +3,7 @@
 /**
  * @file GameScene3D.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de GameScene3D.
+ * @brief Escena base 3D con mundo ECS, cámara orbital y ciclo de renderizado integrado.
  */
 
 #include "Scene/IScene.hpp"
@@ -115,7 +115,8 @@ public:
     }
 
     /**
-     * @brief GameScene3D ejecuta GX2ClearColor y GX2ClearDepthStencilEx directamente en __WIIU__.
+     * @brief Indica si la escena limpia el framebuffer directamente.
+     * @return true en Wii U (GX2ClearColor y GX2ClearDepthStencilEx), false en otros backends.
      */
     [[nodiscard]] bool ClearsFramebuffer() const noexcept override {
 #if defined(__WIIU__) || defined(__wiiu__)
@@ -175,31 +176,37 @@ public:
 
     /**
      * @brief Obtiene una referencia mutable al mundo Entity Component System (ECSWorld) de la escena.
+     * @return Referencia mutable a ECSWorld.
      */
     [[nodiscard]] ECSWorld& GetECSWorld() noexcept { return m_ecsWorld; }
 
     /**
      * @brief Obtiene una referencia de solo lectura al mundo ECSWorld de la escena.
+     * @return Referencia constante a ECSWorld.
      */
     [[nodiscard]] const ECSWorld& GetECSWorld() const noexcept { return m_ecsWorld; }
 
     /**
      * @brief Obtiene una referencia mutable al sistema de cámara orbital integrada.
+     * @return Referencia mutable a OrbitCameraSystem.
      */
     [[nodiscard]] OrbitCameraSystem& GetOrbitCamera() noexcept { return m_orbitCamera; }
 
     /**
      * @brief Obtiene una referencia de solo lectura a la cámara orbital.
+     * @return Referencia constante a OrbitCameraSystem.
      */
     [[nodiscard]] const OrbitCameraSystem& GetOrbitCamera() const noexcept { return m_orbitCamera; }
 
     /**
      * @brief Retorna la tasa actual de fotogramas por segundo filtrada temporalmente.
+     * @return FPS actuales.
      */
     [[nodiscard]] float GetFPS() const noexcept { return m_fps; }
 
     /**
      * @brief Retorna el tiempo de fotograma en milisegundos (~16.63 ms a 60 FPS).
+     * @return Tiempo de fotograma en ms.
      */
     [[nodiscard]] float GetFrameTimeMs() const noexcept { return m_frameTimeMs; }
 
@@ -211,6 +218,7 @@ public:
 
     /**
      * @brief Obtiene el color de borrado de pantalla actual.
+     * @return Color RGBA de borrado.
      */
     [[nodiscard]] ColorRGBA GetClearColor() const noexcept { return m_clearColor; }
 
@@ -229,6 +237,7 @@ public:
 
     /**
      * @brief Retorna la matriz de vista actual derivada de la cámara orbital.
+     * @return Matriz de vista 4x4.
      */
     [[nodiscard]] Matrix4x4 GetViewMatrix() const noexcept {
         if (DebugFreeCamera::Instance().IsActive()) {
@@ -239,6 +248,7 @@ public:
 
     /**
      * @brief Retorna la matriz de proyección en perspectiva actual.
+     * @return Matriz de proyección 4x4.
      */
     [[nodiscard]] Matrix4x4 GetProjectionMatrix() const noexcept;
 

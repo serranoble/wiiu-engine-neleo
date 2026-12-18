@@ -3,7 +3,7 @@
 /**
  * @file AISteeringSystem.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de AISteeringSystem.
+ * @brief Sistema ECS de navegación, comportamientos cinemáticos y FSM de agentes IA.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

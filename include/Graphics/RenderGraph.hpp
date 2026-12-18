@@ -3,7 +3,7 @@
 /**
  * @file RenderGraph.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de RenderGraph.
+ * @brief Render Graph declarativo ligero y sin asignaciones dinámicas para pases de render.
  */
 
 #include "Core/Diagnostics/EngineProfiler.hpp"

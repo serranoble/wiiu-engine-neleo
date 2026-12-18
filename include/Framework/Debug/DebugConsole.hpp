@@ -3,7 +3,7 @@
 /**
  * @file DebugConsole.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de DebugConsole.
+ * @brief Consola de depuración in-game Zero-Alloc conectada a CVarRegistry.
  */
 
 #include "Core/StackString.hpp"

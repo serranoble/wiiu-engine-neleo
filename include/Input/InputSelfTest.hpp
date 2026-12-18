@@ -3,7 +3,7 @@
 /**
  * @file InputSelfTest.hpp
  * @ingroup engine_input
- * @brief Declaraciones públicas de InputSelfTest.
+ * @brief Batería de pruebas deterministas para el subsistema de entrada del motor.
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"

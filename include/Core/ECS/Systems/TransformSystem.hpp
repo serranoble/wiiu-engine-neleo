@@ -3,7 +3,7 @@
 /**
  * @file TransformSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de TransformSystem.
+ * @brief Sistema ECS de recálculo de matrices TRS locales y mundiales con jerarquía plana.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file ComponentReflection.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ComponentReflection.
+ * @brief Reflexión estática en tiempo de compilación para inspección y serialización de componentes ECS.
  */
 
 #include <algorithm>
@@ -73,7 +73,11 @@ template <> struct PropertyTypeTraits<Quaternion> { static constexpr bool isSupp
 template <> struct PropertyTypeTraits<ColorRGBA>  { static constexpr bool isSupported = true; static constexpr PropertyType type = PropertyType::Color; };
 /// @endcond
 
-/** @brief Devuelve el `PropertyType` correspondiente al tipo C++ `T`. */
+/**
+ * @brief Devuelve el `PropertyType` correspondiente al tipo C++ `T`.
+ * @tparam T Tipo C++ soportado por ComponentReflection.
+ * @return Valor PropertyType correspondiente a T.
+ */
 template <typename T>
 [[nodiscard]] constexpr PropertyType PropertyTypeOf() noexcept {
     static_assert(PropertyTypeTraits<T>::isSupported, "Tipo no soportado por ComponentReflection");
@@ -209,7 +213,10 @@ struct ComponentReflector<TransformComponent> {
         kProperties.data(),
         kProperties.size()
     };
-    /** @brief Retorna el TypeDescriptor de TransformComponent. */
+    /**
+     * @brief Retorna el TypeDescriptor de TransformComponent.
+     * @return Referencia constante al descriptor estático.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
@@ -233,7 +240,10 @@ struct ComponentReflector<MeshComponent> {
         kProperties.data(),
         kProperties.size()
     };
-    /** @brief Retorna el TypeDescriptor de MeshComponent. */
+    /**
+     * @brief Retorna el TypeDescriptor de MeshComponent.
+     * @return Referencia constante al descriptor estático.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
@@ -263,7 +273,10 @@ struct ComponentReflector<MaterialComponent> {
         kProperties.data(),
         kProperties.size()
     };
-    /** @brief Retorna el TypeDescriptor de MaterialComponent. */
+    /**
+     * @brief Retorna el TypeDescriptor de MaterialComponent.
+     * @return Referencia constante al descriptor estático.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
@@ -289,7 +302,10 @@ struct ComponentReflector<LightComponent> {
         kProperties.data(),
         kProperties.size()
     };
-    /** @brief Retorna el TypeDescriptor de LightComponent. */
+    /**
+     * @brief Retorna el TypeDescriptor de LightComponent.
+     * @return Referencia constante al descriptor estático.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
@@ -317,7 +333,10 @@ struct ComponentReflector<ColliderComponent> {
         kProperties.data(),
         kProperties.size()
     };
-    /** @brief Retorna el TypeDescriptor de ColliderComponent. */
+    /**
+     * @brief Retorna el TypeDescriptor de ColliderComponent.
+     * @return Referencia constante al descriptor estático.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
@@ -344,7 +363,10 @@ struct ComponentReflector<RigidBodyComponent> {
         kProperties.data(),
         kProperties.size()
     };
-    /** @brief Retorna el TypeDescriptor de RigidBodyComponent. */
+    /**
+     * @brief Retorna el TypeDescriptor de RigidBodyComponent.
+     * @return Referencia constante al descriptor estático.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
@@ -362,7 +384,10 @@ struct ReflectionRegistry {
         &GetTypeDescriptor<RigidBodyComponent>()
     }};
 
-    /** @brief Retorna el número de tipos de componentes registrados. */
+    /**
+     * @brief Retorna el número de tipos de componentes registrados.
+     * @return Cantidad de tipos en el registro.
+     */
     [[nodiscard]] static constexpr size_t GetTypeCount() noexcept {
         return kTypes.size();
     }

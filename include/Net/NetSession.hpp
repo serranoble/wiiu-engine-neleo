@@ -3,7 +3,7 @@
 /**
  * @file NetSession.hpp
  * @ingroup engine_net
- * @brief Declaraciones públicas de NetSession.
+ * @brief Sesión de red cliente dual con canal UDP en tiempo real y TCP de control.
  */
 
 #include "Net/NetTypes.hpp"
@@ -117,17 +117,17 @@ public:
         m_tcpUserData = userData;
     }
 
-    /** @brief Obtiene el estado actual de la sesión. */
+    /** @brief Obtiene el estado actual de la sesión. @return Estado de conexión de la sesión. */
     [[nodiscard]] NetSessionState GetState() const noexcept { return m_state; }
-    /** @brief Indica si el canal TCP está conectado. */
+    /** @brief Indica si el canal TCP está conectado. @return true si la conexión TCP está activa. */
     [[nodiscard]] bool IsTcpConnected() const noexcept { return m_tcpSocket.IsConnected(); }
-    /** @brief Indica si el socket UDP está abierto. */
+    /** @brief Indica si el socket UDP está abierto. @return true si el socket UDP está abierto. */
     [[nodiscard]] bool IsUdpOpen() const noexcept { return m_udpSocket.IsOpen(); }
-    /** @brief Obtiene las estadísticas acumuladas de red. */
+    /** @brief Obtiene las estadísticas acumuladas de red. @return Referencia constante a las estadísticas. */
     [[nodiscard]] const NetStats& GetStats() const noexcept { return m_stats; }
-    /** @brief Obtiene el último número de secuencia local enviado. */
+    /** @brief Obtiene el último número de secuencia local enviado. @return Número de secuencia local. */
     [[nodiscard]] uint16_t GetLocalSequence() const noexcept { return m_localSequence; }
-    /** @brief Obtiene el último número de secuencia remoto recibido. */
+    /** @brief Obtiene el último número de secuencia remoto recibido. @return Número de secuencia remoto. */
     [[nodiscard]] uint16_t GetRemoteSequence() const noexcept { return m_remoteSequence; }
 
 private:

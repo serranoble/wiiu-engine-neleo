@@ -3,7 +3,7 @@
 /**
  * @file AnimatorComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de AnimatorComponent.
+ * @brief Componente de animación esquelética con máquina de estados, BlendSpace 1D y transiciones Zero-Alloc.
  */
 
 #include "Graphics/Animation/AnimationClip.hpp"
@@ -51,7 +51,10 @@ struct BlendSpace1D {
         enabled = (lowClip != nullptr);
     }
 
-    /** @brief Establece el parámetro de mezcla normalizado `u` en `[0, 1]`. */
+    /**
+     * @brief Establece el parámetro de mezcla normalizado `u` en `[0, 1]`.
+     * @param u Parámetro de mezcla normalizado.
+     */
     void SetParameter(float u) noexcept {
         if (std::isfinite(u)) {
             parameter = std::clamp(u, 0.0f, 1.0f);
@@ -72,7 +75,10 @@ struct BlendSpace1D {
         syncPhase = true;
     }
 
-    /** @brief Indica si el BlendSpace1D está habilitado y tiene al menos un clip válido. */
+    /**
+     * @brief Indica si el BlendSpace1D está habilitado y tiene al menos un clip válido.
+     * @return true si está activo y tiene un clip válido.
+     */
     [[nodiscard]] bool IsActive() const noexcept {
         return enabled && (clips[0] != nullptr);
     }
@@ -457,12 +463,18 @@ struct AnimationStateMachine {
         return true;
     }
 
-    /** @brief Indica si la máquina de estados está habilitada y su estado actual es válido. */
+    /**
+     * @brief Indica si la máquina de estados está habilitada y su estado actual es válido.
+     * @return true si la máquina de estados está activa.
+     */
     [[nodiscard]] bool IsActive() const noexcept {
         return enabled && currentState < stateCount && states[currentState].valid && states[currentState].clip != nullptr;
     }
 
-    /** @brief Retorna el índice del estado actualmente activo. */
+    /**
+     * @brief Retorna el índice del estado actualmente activo.
+     * @return Índice del estado activo.
+     */
     [[nodiscard]] uint8_t GetCurrentState() const noexcept {
         return currentState;
     }
@@ -645,12 +657,18 @@ struct AnimatorComponent {
         isPlaying = true;
     }
 
-    /** @brief Indica si hay una transición Cross-Fade en curso. */
+    /**
+     * @brief Indica si hay una transición Cross-Fade en curso.
+     * @return true si hay una transición activa.
+     */
     [[nodiscard]] bool IsCrossFading() const noexcept {
         return (nextClip != nullptr) && (crossFadeDuration > 0.0f);
     }
 
-    /** @brief Retorna el factor de mezcla suave (smoothstep) del Cross-Fade actual en [0, 1]. */
+    /**
+     * @brief Retorna el factor de mezcla suave (smoothstep) del Cross-Fade actual en [0, 1].
+     * @return Factor de mezcla en [0, 1].
+     */
     [[nodiscard]] float GetCrossFadeAlpha() const noexcept {
         if (!IsCrossFading()) return 0.0f;
         const float t = std::clamp(crossFadeElapsed / crossFadeDuration, 0.0f, 1.0f);

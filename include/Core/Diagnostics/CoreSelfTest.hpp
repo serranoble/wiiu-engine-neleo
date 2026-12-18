@@ -3,7 +3,7 @@
 /**
  * @file CoreSelfTest.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de CoreSelfTest.
+ * @brief Batería de pruebas deterministas de engine_core.
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"

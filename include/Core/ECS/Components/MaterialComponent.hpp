@@ -3,7 +3,7 @@
 /**
  * @file MaterialComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de MaterialComponent.
+ * @brief Componente de material PBR/Blinn-Phong y modos de mezcla para renderizado 3D.
  */
 
 #include "Graphics/Color.hpp"

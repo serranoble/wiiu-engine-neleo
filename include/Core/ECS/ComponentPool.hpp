@@ -3,7 +3,7 @@
 /**
  * @file ComponentPool.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ComponentPool.
+ * @brief Contenedor denso (Sparse Set) Zero-Alloc para almacenamiento contiguo de componentes ECS.
  */
 
 #include <cstddef>
@@ -85,7 +85,10 @@ public:
     ComponentPool& operator=(const ComponentPool&) = delete;
     /** @brief Constructor de movimiento por defecto. */
     ComponentPool(ComponentPool&&) noexcept = default;
-    /** @brief Operador de asignación por movimiento por defecto. */
+    /**
+     * @brief Operador de asignación por movimiento por defecto.
+     * @return Referencia a este pool.
+     */
     ComponentPool& operator=(ComponentPool&&) noexcept = default;
 
     /**
@@ -215,13 +218,25 @@ public:
      */
     [[nodiscard]] const Entity* Entities() const noexcept { return m_denseToEntity.data(); }
 
-    /** @brief Iterador inicial mutable para bucles basados en rango. */
+    /**
+     * @brief Iterador inicial mutable para bucles basados en rango.
+     * @return Puntero al primer componente del arreglo denso.
+     */
     [[nodiscard]] T* begin() noexcept { return m_denseData.data(); }
-    /** @brief Iterador final mutable para bucles basados en rango. */
+    /**
+     * @brief Iterador final mutable para bucles basados en rango.
+     * @return Puntero al final del arreglo denso.
+     */
     [[nodiscard]] T* end() noexcept { return m_denseData.data() + m_denseCount; }
-    /** @brief Iterador inicial constante para bucles basados en rango. */
+    /**
+     * @brief Iterador inicial constante para bucles basados en rango.
+     * @return Puntero constante al primer componente del arreglo denso.
+     */
     [[nodiscard]] const T* begin() const noexcept { return m_denseData.data(); }
-    /** @brief Iterador final constante para bucles basados en rango. */
+    /**
+     * @brief Iterador final constante para bucles basados en rango.
+     * @return Puntero constante al final del arreglo denso.
+     */
     [[nodiscard]] const T* end() const noexcept { return m_denseData.data() + m_denseCount; }
 
 private:

@@ -3,7 +3,7 @@
 /**
  * @file Render2DGL.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de Render2DGL.
+ * @brief Subsistema de renderizado 2D batcheado en OpenGL 3.3 Core.
  */
 
 #include "Graphics/Color.hpp"

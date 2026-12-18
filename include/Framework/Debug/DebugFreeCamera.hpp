@@ -3,7 +3,7 @@
 /**
  * @file DebugFreeCamera.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de DebugFreeCamera.
+ * @brief Cámara libre universal de depuración para escenas 3D.
  */
 
 #include "Graphics/Math3D.hpp"

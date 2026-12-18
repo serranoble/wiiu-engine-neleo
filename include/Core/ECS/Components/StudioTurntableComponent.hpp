@@ -3,7 +3,7 @@
 /**
  * @file StudioTurntableComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de StudioTurntableComponent.
+ * @brief Componente de plataforma giratoria y cámara orbital suavizada para visores 3D.
  */
 
 #include "Graphics/Math3D.hpp"

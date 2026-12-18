@@ -3,7 +3,7 @@
 /**
  * @file BehaviorTreeSystem.hpp
  * @ingroup engine_ai
- * @brief Declaraciones públicas de BehaviorTreeSystem.
+ * @brief Sistema ECS evaluador de árboles de comportamiento conectado a pizarras sensoriales.
  */
 
 #include "Core/AI/BehaviorTreeComponent.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file UIComponents.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de UIComponents.
+ * @brief Componentes ligeros de interfaz 2D (UIIntRect y UIButton) para entrada táctil o ratón.
  */
 
 #include "Graphics/Color.hpp"
@@ -196,6 +196,8 @@ public:
 
     /**
      * @brief Updates slider value when touch or mouse drags across the track.
+     * @param touch Estado actual del puntero tactil o raton.
+     * @param actionLabel Etiqueta opcional de la accion asociada para telemetria/depuracion.
      * @return true if value was modified this frame.
      */
     bool Update(const TouchState& touch, const char* actionLabel = nullptr);

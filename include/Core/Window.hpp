@@ -3,7 +3,7 @@
 /**
  * @file Window.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de Window.
+ * @brief Capa de abstracción de ventana y swapchain multiplataforma (PAL).
  */
 
 #include "Graphics/Color.hpp"

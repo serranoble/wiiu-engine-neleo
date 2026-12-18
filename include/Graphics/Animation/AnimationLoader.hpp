@@ -3,7 +3,7 @@
 /**
  * @file AnimationLoader.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de AnimationLoader.
+ * @brief Cargador de formatos binarios de esqueleto (.wskel) y animación (.wanim).
  */
 
 #include "Graphics/Animation/Skeleton.hpp"

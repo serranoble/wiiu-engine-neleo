@@ -3,7 +3,7 @@
 /**
  * @file JobSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de JobSystem.
+ * @brief Sistema de tareas multihilo y ejecución paralela por rangos.
  */
 
 #include <cstdint>

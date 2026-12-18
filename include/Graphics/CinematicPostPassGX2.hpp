@@ -3,7 +3,7 @@
 /**
  * @file CinematicPostPassGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de CinematicPostPassGX2.
+ * @brief Pases de post-procesado cinemático (Depth of Field y Motion Blur) sobre GX2 y OpenGL.
  */
 
 #include "Graphics/Math3D.hpp"

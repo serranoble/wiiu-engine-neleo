@@ -3,7 +3,7 @@
 /**
  * @file CullingSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de CullingSystem.
+ * @brief Sistema ECS de frustum culling y small-primitive culling sobre BoundingVolumeComponent.
  */
 
 #include "Core/Spatial/FrustumTypes.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file SceneBVH.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SceneBVH.
+ * @brief Estructura BVH de escena para frustum culling y raycasting sin heap.
  */
 
 #include "Core/Spatial/Frustum.hpp"
@@ -90,10 +90,13 @@ public:
                                 float& outHitDist) const noexcept;
 
     /// @brief Devuelve el número de objetos registrados.
+    /// @return Cantidad de objetos en la escena.
     [[nodiscard]] uint32_t GetObjectCount() const noexcept { return m_objectCount; }
     /// @brief Devuelve el número de nodos generados tras Build().
+    /// @return Cantidad de nodos del BVH.
     [[nodiscard]] uint32_t GetNodeCount() const noexcept { return m_nodeCount; }
     /// @brief Indica si el árbol BVH está construido y actualizado.
+    /// @return true si el BVH está construido.
     [[nodiscard]] bool IsBuilt() const noexcept { return m_built; }
 
 private:

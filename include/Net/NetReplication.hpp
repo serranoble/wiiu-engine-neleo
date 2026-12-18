@@ -3,7 +3,7 @@
 /**
  * @file NetReplication.hpp
  * @ingroup engine_net
- * @brief Declaraciones públicas de NetReplication.
+ * @brief Serialización compacta de instantáneas de transformación y predicción de red.
  */
 
 #include "Graphics/Math3D.hpp"
@@ -101,10 +101,10 @@ public:
      */
     [[nodiscard]] bool Sample(double renderTimeSec, NetTransformSnapshot& outPose) const noexcept;
 
-    /** @brief Obtiene la cantidad de instantáneas almacenadas actualmente. */
+    /** @brief Obtiene la cantidad de instantáneas almacenadas actualmente. @return Número de instantáneas en el búfer. */
     [[nodiscard]] size_t GetCount() const noexcept { return m_count; }
 
-    /** @brief Obtiene un puntero a la instantánea más reciente, o nullptr si está vacío. */
+    /** @brief Obtiene un puntero a la instantánea más reciente, o nullptr si está vacío. @return Puntero constante a la última instantánea o nullptr. */
     [[nodiscard]] const NetTransformSnapshot* GetLatest() const noexcept {
         return (m_count > 0) ? &m_snapshots[m_count - 1] : nullptr;
     }
@@ -257,15 +257,15 @@ public:
         return result;
     }
 
-    /** @brief Obtiene el número de entradas pendientes en el búfer. */
+    /** @brief Obtiene el número de entradas pendientes en el búfer. @return Cantidad de entradas almacenadas. */
     [[nodiscard]] size_t GetCount() const noexcept { return m_count; }
 
-    /** @brief Obtiene un puntero a la entrada más antigua pendiente, o nullptr si está vacío. */
+    /** @brief Obtiene un puntero a la entrada más antigua pendiente, o nullptr si está vacío. @return Puntero constante a la entrada más antigua o nullptr. */
     [[nodiscard]] const Entry* GetOldest() const noexcept {
         return (m_count > 0u) ? &m_entries[m_head] : nullptr;
     }
 
-    /** @brief Obtiene un puntero a la entrada más reciente registrada, o nullptr si está vacío. */
+    /** @brief Obtiene un puntero a la entrada más reciente registrada, o nullptr si está vacío. @return Puntero constante a la entrada más reciente o nullptr. */
     [[nodiscard]] const Entry* GetNewest() const noexcept {
         return (m_count > 0u) ? &m_entries[(m_head + m_count - 1u) & (Capacity - 1u)] : nullptr;
     }

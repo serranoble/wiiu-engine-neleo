@@ -3,7 +3,7 @@
 /**
  * @file SSAOPassGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de SSAOPassGX2.
+ * @brief Pase Screen-Space Ambient Occlusion (SSAO) a media resolución con blur bilateral.
  */
 
 #include "Graphics/RHI/RenderTargetGX2.hpp"

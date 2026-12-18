@@ -3,7 +3,7 @@
 /**
  * @file FrustumTypes.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de FrustumTypes.
+ * @brief Tipos geométricos de planos para evaluación de frustum 3D.
  */
 
 #include "Graphics/Math3D.hpp"

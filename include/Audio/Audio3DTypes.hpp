@@ -3,7 +3,7 @@
 /**
  * @file Audio3DTypes.hpp
  * @ingroup engine_audio
- * @brief Declaraciones públicas de Audio3DTypes.
+ * @brief Tipos fundamentales, handles generacionales y descriptores de audio espacial 3D.
  */
 
 #include "Graphics/Math3D.hpp"
@@ -21,16 +21,27 @@ struct SoundHandle {
     uint16_t voiceIndex{0xFFFF}; ///< Índice de ranura en el pool de voces (`0xFFFF` = inválido).
     uint16_t generation{0};      ///< Contador generacional para detectar reciclaje de voz.
 
-    /** @brief Indica si el handle apunta a una ranura válida. */
+    /**
+     * @brief Indica si el handle apunta a una ranura válida.
+     * @return true si el índice de voz es distinto de 0xFFFF; false en caso contrario.
+     */
     [[nodiscard]] constexpr bool IsValid() const noexcept {
         return voiceIndex != 0xFFFF;
     }
 
-    /** @brief Operador de igualdad. */
+    /**
+     * @brief Operador de igualdad.
+     * @param o Handle con el que comparar.
+     * @return true si ambos handles tienen el mismo índice y generación.
+     */
     constexpr bool operator==(const SoundHandle& o) const noexcept {
         return voiceIndex == o.voiceIndex && generation == o.generation;
     }
-    /** @brief Operador de desigualdad. */
+    /**
+     * @brief Operador de desigualdad.
+     * @param o Handle con el que comparar.
+     * @return true si los handles difieren en índice o generación.
+     */
     constexpr bool operator!=(const SoundHandle& o) const noexcept {
         return !(*this == o);
     }
@@ -45,7 +56,10 @@ struct SoundClip {
     int channels{1};               ///< 1 = mono (espacializable 3D), 2 = estéreo plano.
     int sampleRate{48000};         ///< Frecuencia de muestreo en Hz.
 
-    /** @brief Devuelve el número total de cuadros de audio (`samples.size() / channels`). */
+    /**
+     * @brief Devuelve el número total de cuadros de audio (`samples.size() / channels`).
+     * @return Número de cuadros de audio PCM en el clip.
+     */
     [[nodiscard]] size_t GetFrameCount() const noexcept {
         if (channels <= 0) return 0;
         return samples.size() / static_cast<size_t>(channels);

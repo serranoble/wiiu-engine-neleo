@@ -3,7 +3,7 @@
 /**
  * @file CameraRaycastHelper.hpp
  * @ingroup engine_physics
- * @brief Declaraciones públicas de CameraRaycastHelper.
+ * @brief Utilidad de raycast analítico contra esferas y AABBs para brazos de cámara.
  */
 
 #include "Graphics/Math3D.hpp"

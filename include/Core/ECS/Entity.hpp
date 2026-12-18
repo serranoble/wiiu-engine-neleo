@@ -3,7 +3,7 @@
 /**
  * @file Entity.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de Entity.
+ * @brief Identificadores tipados (StrongId) y tipo Entity generacional para el sistema ECS.
  */
 
 #include <compare>
@@ -43,14 +43,29 @@ struct StrongId {
      */
     [[nodiscard]] constexpr bool IsValid() const noexcept { return value != static_cast<Underlying>(~Underlying{0}); }
 
-    /** @brief Conversión explícita a booleano equivalente a IsValid(). */
+    /**
+     * @brief Conversión explícita a booleano equivalente a IsValid().
+     * @return true si el identificador es válido.
+     */
     constexpr explicit operator bool() const noexcept { return IsValid(); }
 
-    /** @brief Operador de igualdad por defecto. */
+    /**
+     * @brief Operador de igualdad por defecto.
+     * @param other Identificador con el cual comparar.
+     * @return true si ambos identificadores son iguales.
+     */
     constexpr bool operator==(const StrongId& other) const noexcept = default;
-    /** @brief Operador de desigualdad por defecto. */
+    /**
+     * @brief Operador de desigualdad por defecto.
+     * @param other Identificador con el cual comparar.
+     * @return true si ambos identificadores son distintos.
+     */
     constexpr bool operator!=(const StrongId& other) const noexcept = default;
-    /** @brief Operador de comparación de tres vías por defecto. */
+    /**
+     * @brief Operador de comparación de tres vías por defecto.
+     * @param other Identificador con el cual comparar.
+     * @return Resultado de la comparación de orden.
+     */
     constexpr auto operator<=>(const StrongId& other) const noexcept = default;
 
     /**
@@ -127,7 +142,10 @@ struct Entity {
         return (id >> GEN_SHIFT) & GEN_MASK;
     }
 
-    /** @brief Conversión explícita a booleano equivalente a IsValid(). */
+    /**
+     * @brief Conversión explícita a booleano equivalente a IsValid().
+     * @return true si la entidad es válida.
+     */
     constexpr explicit operator bool() const noexcept {
         return IsValid();
     }
@@ -149,9 +167,17 @@ struct Entity {
         return Entity{ strongId.Get() };
     }
 
-    /** @brief Operador de igualdad por defecto. */
+    /**
+     * @brief Operador de igualdad por defecto.
+     * @param other Entidad con la cual comparar.
+     * @return true si ambas entidades tienen el mismo identificador.
+     */
     constexpr bool operator==(const Entity& other) const noexcept = default;
-    /** @brief Operador de desigualdad por defecto. */
+    /**
+     * @brief Operador de desigualdad por defecto.
+     * @param other Entidad con la cual comparar.
+     * @return true si ambas entidades tienen distinto identificador.
+     */
     constexpr bool operator!=(const Entity& other) const noexcept = default;
 
     /**

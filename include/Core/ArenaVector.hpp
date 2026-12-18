@@ -3,7 +3,7 @@
 /**
  * @file ArenaVector.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ArenaVector.
+ * @brief Vector de capacidad fija asignado contiguamente en una arena de memoria.
  */
 
 #include <cstddef>

@@ -3,7 +3,7 @@
 /**
  * @file SpringArmComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SpringArmComponent.
+ * @brief Componente de brazo elástico y barrido de colisión de cámara (Spring-Arm).
  */
 
 #include "Graphics/Math3D.hpp"

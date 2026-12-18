@@ -99,6 +99,9 @@ struct RaycastHit2D {
 
 /**
  * @brief Prueba de intersección exacta entre dos AABB 2D.
+ * @param a Primer volumen AABB 2D.
+ * @param b Segundo volumen AABB 2D.
+ * @return Estructura ContactManifold2D con el resultado de la colisión y datos de contacto.
  */
 [[nodiscard]] inline ContactManifold2D TestAABB2D(const AABB2D& a, const AABB2D& b) noexcept {
     ContactManifold2D m{};
@@ -131,6 +134,9 @@ struct RaycastHit2D {
 
 /**
  * @brief Prueba de intersección exacta entre dos círculos 2D.
+ * @param a Primer círculo 2D.
+ * @param b Segundo círculo 2D.
+ * @return Estructura ContactManifold2D con el resultado de la colisión y datos de contacto.
  */
 [[nodiscard]] inline ContactManifold2D TestCircle2D(const Circle2D& a, const Circle2D& b) noexcept {
     ContactManifold2D m{};
@@ -158,6 +164,9 @@ struct RaycastHit2D {
 
 /**
  * @brief Prueba de intersección exacta entre un círculo 2D y un AABB 2D.
+ * @param c Círculo 2D a evaluar.
+ * @param b Volumen AABB 2D a evaluar.
+ * @return Estructura ContactManifold2D con el resultado de la colisión y datos de contacto.
  */
 [[nodiscard]] inline ContactManifold2D TestCircleAABB2D(const Circle2D& c, const AABB2D& b) noexcept {
     ContactManifold2D m{};
@@ -196,6 +205,9 @@ struct RaycastHit2D {
 
 /**
  * @brief Prueba de intersección 2D entre dos OBB mediante Separating Axis Theorem (SAT).
+ * @param a Primer volumen OBB 2D.
+ * @param b Segundo volumen OBB 2D.
+ * @return Estructura ContactManifold2D con el resultado de la colisión y datos de contacto.
  */
 [[nodiscard]] inline ContactManifold2D TestOBB2DSAT(const OBB2D& a, const OBB2D& b) noexcept {
     ContactManifold2D m{};
@@ -245,6 +257,13 @@ struct RaycastHit2D {
 
 /**
  * @brief Raycast exacto contra un AABB 2D mediante método de slabs.
+ * @param ox Coordenada X del origen del rayo.
+ * @param oy Coordenada Y del origen del rayo.
+ * @param dx Componente X de la dirección del rayo.
+ * @param dy Componente Y de la dirección del rayo.
+ * @param maxDist Distancia máxima de evaluación del rayo.
+ * @param box Volumen AABB 2D objetivo.
+ * @return Estructura RaycastHit2D con el resultado del impacto.
  */
 [[nodiscard]] inline RaycastHit2D RaycastAABB2D(float ox,
                                                 float oy,
@@ -294,6 +313,11 @@ struct RaycastHit2D {
 
 /**
  * @brief Swept AABB 2D (CCD) para detectar colisión continua en el intervalo t=[0..1].
+ * @param moving Volumen AABB 2D en movimiento.
+ * @param vx Desplazamiento en X durante el paso temporal.
+ * @param vy Desplazamiento en Y durante el paso temporal.
+ * @param target Volumen AABB 2D estático objetivo.
+ * @return Estructura RaycastHit2D con el tiempo normalizado y punto de impacto.
  */
 [[nodiscard]] inline RaycastHit2D SweptAABB2D(const AABB2D& moving,
                                               float vx,

@@ -3,7 +3,7 @@
 /**
  * @file NetSelfTest.hpp
  * @ingroup engine_net
- * @brief Declaraciones públicas de NetSelfTest.
+ * @brief Batería de pruebas deterministas para el subsistema de red del motor.
  */
 
 #include "Core/Diagnostics/SelfTestTypes.hpp"

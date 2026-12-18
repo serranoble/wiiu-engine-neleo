@@ -3,7 +3,7 @@
 /**
  * @file StacklessBVH.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de StacklessBVH.
+ * @brief Constructor Zero-Alloc de BVH stackless pre-order para trazado de rayos en GPU.
  */
 
 #include "Graphics/Math3D.hpp"

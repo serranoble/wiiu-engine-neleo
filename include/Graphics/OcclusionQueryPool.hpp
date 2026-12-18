@@ -3,7 +3,7 @@
 /**
  * @file OcclusionQueryPool.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de OcclusionQueryPool.
+ * @brief Pool de consultas de oclusión con doble buffer (GL_ANY_SAMPLES_PASSED y SW Z-Buffer).
  */
 
 #include "Core/Spatial/SpatialBVH.hpp"

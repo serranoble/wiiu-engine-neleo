@@ -3,7 +3,7 @@
 /**
  * @file SpatialBVH.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de SpatialBVH.
+ * @brief Árbol BVH espacial para aceleración de raycasting, frustum culling y empaquetado GPU.
  */
 
 #include "Graphics/Math3D.hpp"
@@ -112,6 +112,11 @@ struct SpatialAABB {
 
     /**
      * @brief Prueba de intersección Ray-AABB mediante el método de losas (Kay & Kajiya / Amy Williams).
+     * @param origin Origen del rayo en espacio mundo.
+     * @param invDir Inverso componente a componente de la dirección del rayo (1 / dir).
+     * @param maxDist Distancia máxima de intersección permitida.
+     * @param outTNear Distancia de entrada más cercana al AABB si hay intersección.
+     * @return true si el rayo interseca la caja dentro de [0, maxDist).
      */
     [[nodiscard]] bool IntersectsRay(const Point3D& origin, const Point3D& invDir, float maxDist, float& outTNear) const noexcept {
         float t1 = (min.x - origin.x) * invDir.x;
@@ -138,6 +143,8 @@ struct SpatialAABB {
 
     /**
      * @brief Prueba de intersección AABB-Frustum (p-vertex test contra los 6 planos).
+     * @param planes Arreglo de 6 planos normalizados del frustum.
+     * @return true si la caja AABB interseca o está dentro del frustum.
      */
     [[nodiscard]] bool IntersectsFrustum(const FrustumPlane planes[6]) const noexcept {
         for (int i = 0; i < 6; ++i) {
@@ -276,19 +283,26 @@ public:
      *   vec4[1] = (max.x, max.y, max.z, float(primCount))
      * En orden Pre-Order, el hijo izquierdo de todo nodo interno reside en `nodeIdx + 1`
      * y al fallar el AABB el shader salta sin pila directa o secuencialmente a `skipNodeIdx`.
+     * @param outVec4Buffer Búfer de salida con al menos `maxNodes * 8` floats.
+     * @param maxNodes Capacidad máxima de nodos a empaquetar en `outVec4Buffer`.
      * @return Número total de nodos empaquetados.
      */
     [[nodiscard]] size_t PackNodesForGPU(float* outVec4Buffer, size_t maxNodes) const noexcept;
 
     /// @brief Devuelve la lista constante de nodos del BVH.
+    /// @return Referencia constante al vector de nodos.
     [[nodiscard]] const std::vector<BVHNode>& GetNodes() const noexcept { return m_nodes; }
     /// @brief Devuelve el arreglo constante de índices de primitivas reordenados.
+    /// @return Referencia constante al vector de índices.
     [[nodiscard]] const std::vector<uint32_t>& GetPrimIndices() const noexcept { return m_primIndices; }
     /// @brief Devuelve el número total de nodos del árbol.
+    /// @return Cantidad de nodos en el BVH.
     [[nodiscard]] size_t GetNodeCount() const noexcept { return m_nodes.size(); }
     /// @brief Devuelve el número de primitivas indexadas.
+    /// @return Cantidad de primitivas.
     [[nodiscard]] size_t GetPrimitiveCount() const noexcept { return m_primCount; }
     /// @brief Indica si el árbol BVH está vacío.
+    /// @return true si no hay nodos o primitivas.
     [[nodiscard]] bool IsEmpty() const noexcept { return m_nodes.empty() || m_primCount == 0; }
 
 private:

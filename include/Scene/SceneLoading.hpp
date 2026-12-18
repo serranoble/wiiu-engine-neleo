@@ -3,7 +3,7 @@
 /**
  * @file SceneLoading.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de SceneLoading.
+ * @brief Escena inicial de carga de recursos y transición al menú principal.
  */
 
 #include "Scene/IScene.hpp"

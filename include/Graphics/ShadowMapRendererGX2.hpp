@@ -3,7 +3,7 @@
 /**
  * @file ShadowMapRendererGX2.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de ShadowMapRendererGX2.
+ * @brief Renderizador hardware de Shadow Map PCF 2x2 para AMD Latte GX2 y OpenGL.
  */
 
 #include "Core/Config/PlatformTier.hpp"

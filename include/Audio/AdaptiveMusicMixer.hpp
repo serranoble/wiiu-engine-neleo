@@ -3,7 +3,7 @@
 /**
  * @file AdaptiveMusicMixer.hpp
  * @ingroup engine_audio
- * @brief Declaraciones públicas de AdaptiveMusicMixer.
+ * @brief Mezclador lock-free de música adaptativa por capas (stems) con sincronización rítmica.
  */
 
 #include <array>

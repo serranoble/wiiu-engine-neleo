@@ -3,7 +3,7 @@
 /**
  * @file ResourceMonitor.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ResourceMonitor.
+ * @brief Telemetría de hardware, uso de memoria y presupuesto de frame.
  */
 
 #include <cstdint>

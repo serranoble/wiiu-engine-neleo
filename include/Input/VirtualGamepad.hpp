@@ -3,7 +3,7 @@
 /**
  * @file VirtualGamepad.hpp
  * @ingroup engine_input
- * @brief Declaraciones públicas de VirtualGamepad.
+ * @brief Abstracción canónica de mandos virtuales, botones y tipos de dispositivos HID.
  */
 
 #include <cstdint>

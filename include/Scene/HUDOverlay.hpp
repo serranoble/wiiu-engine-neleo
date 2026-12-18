@@ -3,7 +3,7 @@
 /**
  * @file HUDOverlay.hpp
  * @ingroup engine_framework
- * @brief Declaraciones públicas de HUDOverlay.
+ * @brief Superposición de HUD de telemetría e información de entrada.
  */
 
 #include "Input/InputManager.hpp"

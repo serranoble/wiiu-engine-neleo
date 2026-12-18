@@ -3,7 +3,7 @@
 /**
  * @file ColliderComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ColliderComponent.
+ * @brief Componente de colisión analítica con capas de filtrado por máscara de bits.
  */
 
 #include "Graphics/Math3D.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file ShaderVariantKey.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de ShaderVariantKey.
+ * @brief Claves bitmask e índices discretos para selección de variantes de shaders PBR.
  */
 
 #include "Graphics/Math3D.hpp"

@@ -3,7 +3,7 @@
 /**
  * @file TransformComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de TransformComponent.
+ * @brief Componente de transformación espacial 3D (posición, rotación Euler, escala y matriz mundial).
  */
 
 #include "Graphics/Math3D.hpp"

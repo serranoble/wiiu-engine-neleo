@@ -3,7 +3,7 @@
 /**
  * @file VirtualFileSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de VirtualFileSystem.
+ * @brief Sistema de archivos virtual (VFS) con lectura alineada síncrona y asíncrona en Core 2.
  */
 
 #include "Core/MemoryManager.hpp"
@@ -86,6 +86,11 @@ public:
 
     /**
      * @brief Resuelve una ruta virtual ("content:/...", "save:/...") hacia un bufer de salida fijo.
+     * @param virtualPath Ruta virtual de entrada.
+     * @param outPath Búfer de salida para la ruta física resuelta.
+     * @param maxLen Tamaño máximo de `outPath` en bytes.
+     * @param outFileSize Puntero opcional para recibir el tamaño del archivo si se conoce.
+     * @return true si la ruta virtual se resolvió correctamente.
      * @note Para rutas "save:/" opera 100% en pila; para "content:/" delega en AssetManager con proteccion noexcept.
      */
     static bool ResolveVirtualPath(std::string_view virtualPath, char* outPath, size_t maxLen,
@@ -93,6 +98,12 @@ public:
 
     /**
      * @brief Lectura sincrona Zero-Copy directamente hacia un bufer alineado a 256B.
+     * @param virtualPath Ruta virtual del archivo a leer.
+     * @param outBuffer Búfer alineado de salida que recibe los datos leídos.
+     * @param alignment Alineación requerida en bytes (por defecto DEFAULT_ALIGNMENT).
+     * @param tag Etiqueta de memoria para auditoría.
+     * @param label Etiqueta descriptiva de la asignación.
+     * @return true si el archivo se leyó completamente.
      */
     static bool ReadFileAligned(std::string_view virtualPath, VFSAlignedBuffer& outBuffer,
                                 size_t alignment = DEFAULT_ALIGNMENT,
@@ -101,11 +112,17 @@ public:
 
     /**
      * @brief Libera de forma simetrica un bufer asignado por VirtualFileSystem.
+     * @param buffer Búfer alineado a liberar.
      */
     static void FreeAlignedBuffer(VFSAlignedBuffer& buffer) noexcept;
 
     /**
      * @brief Despacha una lectura asincrona Zero-Copy en Core 2 mediante JobSystem.
+     * @param virtualPath Ruta virtual del archivo a leer.
+     * @param alignment Alineación requerida en bytes.
+     * @param tag Etiqueta de memoria para auditoría.
+     * @param label Etiqueta descriptiva de la asignación.
+     * @return Manejador de la solicitud asíncrona (inválido si la cola está llena).
      */
     [[nodiscard]] VFSRequestHandle ReadFileAsync(std::string_view virtualPath,
                                                  size_t alignment = DEFAULT_ALIGNMENT,
@@ -121,11 +138,15 @@ public:
 
     /**
      * @brief Transfiere la propiedad del bufer alineado cuando el estado es Completed y libera la ranura.
+     * @param handle Manejador de la solicitud completada.
+     * @param outBuffer Búfer de salida que recibe la propiedad de los datos.
+     * @return true si el búfer fue transferido con éxito.
      */
     bool TakeCompletedBuffer(VFSRequestHandle handle, VFSAlignedBuffer& outBuffer) noexcept;
 
     /**
      * @brief Cancela o descarta una solicitud completada/fallida liberando su memoria si no fue tomada.
+     * @param handle Manejador de la solicitud a liberar.
      */
     void ReleaseRequest(VFSRequestHandle handle) noexcept;
 

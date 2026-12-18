@@ -3,7 +3,7 @@
 /**
  * @file DebugDraw3D.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de DebugDraw3D.
+ * @brief Subsistema inmediato de renderizado wireframe 3D para depuración visual.
  */
 
 #include "Graphics/Color.hpp"

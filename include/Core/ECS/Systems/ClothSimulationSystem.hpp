@@ -3,7 +3,7 @@
 /**
  * @file ClothSimulationSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ClothSimulationSystem.
+ * @brief Sistema ECS de simulación de tela por restricciones XPBD Zero-Alloc.
  */
 
 #include "Core/ECS/ECSWorld.hpp"

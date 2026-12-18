@@ -3,7 +3,7 @@
 /**
  * @file RigidBodyPhysicsSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de RigidBodyPhysicsSystem.
+ * @brief Sistema ECS de simulación de cuerpos rígidos 3D con broadphase y solver secuencial.
  */
 
 #include <array>
@@ -70,6 +70,17 @@ struct PhysicsConstraint {
 
     /**
      * @brief Factoría para construir una restricción Hinge (bisagra) con ejes ortogonales de referencia.
+     * @param bodyA Primera entidad participante.
+     * @param bodyB Segunda entidad participante (o Entity::Invalid() para anclaje al mundo).
+     * @param anchorA Punto de anclaje local en bodyA.
+     * @param anchorB Punto de anclaje local en bodyB (o en mundo si bodyB es inválida).
+     * @param axisA Eje de giro local en bodyA.
+     * @param axisB Eje de giro local en bodyB.
+     * @param useLimits Habilita límites angulares de giro.
+     * @param minRad Ángulo mínimo permitido en radianes.
+     * @param maxRad Ángulo máximo permitido en radianes.
+     * @param constraintCompliance Elasticidad (compliance) de la restricción.
+     * @return Estructura PhysicsConstraint configurada como bisagra.
      */
     [[nodiscard]] static PhysicsConstraint MakeHinge(Entity bodyA,
                                                      Entity bodyB,
@@ -140,11 +151,16 @@ public:
     /**
      * @brief Avanza los personajes cinemáticos (KCC) sobre un plano de laboratorio en groundY
      *        antes del acoplamiento bidireccional con cuerpos rígidos.
+     * @param world Mundo ECS con los personajes cinemáticos.
+     * @param dt Paso de tiempo en segundos.
+     * @param groundY Altura del plano de suelo de laboratorio.
      */
     static void UpdateKinematicCharactersFlat(ECSWorld& world, float dt, float groundY = 0.0f) noexcept;
 
     /**
      * @brief Avanza la simulación física sobre el mundo ECS usando sub-stepping e impulsos secuenciales.
+     * @param world Mundo ECS con los cuerpos rígidos y colisionadores.
+     * @param dt Paso de tiempo en segundos.
      */
     void Update(ECSWorld& world, float dt) noexcept;
 
@@ -155,17 +171,24 @@ public:
 
     /**
      * @brief Registra una restricción (distancia, pivote esférico o muelle) en el buffer pre-alocado.
+     * @param constraint Restricción física a registrar.
      * @return Índice de restricción si se registró correctamente, o -1 si la capacidad está llena.
      */
     int32_t AddConstraint(const PhysicsConstraint& constraint) noexcept;
 
     /**
      * @brief Despierta todos los cuerpos rígidos dinámicos del mundo (útil al alterar gravedad o reiniciar).
+     * @param world Mundo ECS cuyos cuerpos se despertarán.
      */
     static void WakeAllBodies(ECSWorld& world) noexcept;
 
     /**
      * @brief Aplica una onda expansiva radial impulsiva sobre todos los cuerpos dinámicos dentro de un radio.
+     * @param world Mundo ECS sobre el que aplicar la explosión.
+     * @param center Centro de la explosión en espacio de mundo.
+     * @param radius Radio máximo de afectación en metros.
+     * @param peakImpulse Impulso máximo en el centro de la explosión.
+     * @param upwardBoost Impulso vertical adicional para elevar cuerpos.
      */
     static void ApplyRadialExplosion(ECSWorld& world,
                                      const Point3D& center,
@@ -175,6 +198,14 @@ public:
 
     /**
      * @brief Prueba estrecha AABB vs AABB (SAT 3 ejes de mínima penetración) con punto de contacto.
+     * @param centerA Centro del primer AABB.
+     * @param halfExtA Semiejes del primer AABB.
+     * @param centerB Centro del segundo AABB.
+     * @param halfExtB Semiejes del segundo AABB.
+     * @param outNormalAB Normal de separación desde A hacia B.
+     * @param outContactPoint Punto de contacto estimado en espacio de mundo.
+     * @param outPenetration Profundidad de penetración.
+     * @return true si existe intersección.
      */
     [[nodiscard]] static bool IntersectAABBAABB(const Point3D& centerA, const Point3D& halfExtA,
                                                 const Point3D& centerB, const Point3D& halfExtB,
@@ -184,6 +215,14 @@ public:
 
     /**
      * @brief Prueba estrecha Esfera vs Esfera con cálculo de punto de contacto.
+     * @param centerA Centro de la primera esfera.
+     * @param radiusA Radio de la primera esfera.
+     * @param centerB Centro de la segunda esfera.
+     * @param radiusB Radio de la segunda esfera.
+     * @param outNormalAB Normal de separación desde A hacia B.
+     * @param outContactPoint Punto de contacto estimado en espacio de mundo.
+     * @param outPenetration Profundidad de penetración.
+     * @return true si existe intersección.
      */
     [[nodiscard]] static bool IntersectSphereSphere(const Point3D& centerA, float radiusA,
                                                     const Point3D& centerB, float radiusB,
@@ -193,6 +232,14 @@ public:
 
     /**
      * @brief Prueba estrecha Esfera vs AABB con normal desde la esfera (A) hacia la caja (B).
+     * @param sphereCenter Centro de la esfera.
+     * @param sphereRadius Radio de la esfera.
+     * @param boxCenter Centro del AABB.
+     * @param boxHalfExtents Semiejes del AABB.
+     * @param outNormalAB Normal de separación desde la esfera hacia el AABB.
+     * @param outContactPoint Punto de contacto estimado en espacio de mundo.
+     * @param outPenetration Profundidad de penetración.
+     * @return true si existe intersección.
      */
     [[nodiscard]] static bool IntersectSphereAABB(const Point3D& sphereCenter, float sphereRadius,
                                                   const Point3D& boxCenter, const Point3D& boxHalfExtents,
@@ -202,6 +249,15 @@ public:
 
     /**
      * @brief Prueba estrecha Esfera vs OBB con normal desde la esfera (A) hacia el OBB (B).
+     * @param sphereCenter Centro de la esfera.
+     * @param sphereRadius Radio de la esfera.
+     * @param obbCenter Centro del OBB.
+     * @param obbHalfExtents Semiejes del OBB.
+     * @param obbOrientation Orientación del OBB.
+     * @param outNormalAB Normal de separación desde la esfera hacia el OBB.
+     * @param outContactPoint Punto de contacto estimado en espacio de mundo.
+     * @param outPenetration Profundidad de penetración.
+     * @return true si existe intersección.
      */
     [[nodiscard]] static bool IntersectSphereOBB(const Point3D& sphereCenter, float sphereRadius,
                                                  const Point3D& obbCenter, const Point3D& obbHalfExtents,
@@ -212,6 +268,16 @@ public:
 
     /**
      * @brief Prueba estrecha OBB vs OBB (SAT 15 ejes) con normal desde A hacia B.
+     * @param centerA Centro del primer OBB.
+     * @param halfExtA Semiejes del primer OBB.
+     * @param orientA Orientación del primer OBB.
+     * @param centerB Centro del segundo OBB.
+     * @param halfExtB Semiejes del segundo OBB.
+     * @param orientB Orientación del segundo OBB.
+     * @param outNormalAB Normal de separación desde A hacia B.
+     * @param outContactPoint Punto de contacto estimado en espacio de mundo.
+     * @param outPenetration Profundidad de penetración.
+     * @return true si existe intersección.
      */
     [[nodiscard]] static bool IntersectOBBOBB(const Point3D& centerA, const Point3D& halfExtA,
                                               const Quaternion& orientA,
@@ -223,6 +289,15 @@ public:
 
     /**
      * @brief Prueba estrecha OBB vs AABB con normal desde OBB (A) hacia AABB (B).
+     * @param obbCenter Centro del OBB.
+     * @param obbHalfExtents Semiejes del OBB.
+     * @param obbOrientation Orientación del OBB.
+     * @param aabbCenter Centro del AABB.
+     * @param aabbHalfExtents Semiejes del AABB.
+     * @param outNormalAB Normal de separación desde el OBB hacia el AABB.
+     * @param outContactPoint Punto de contacto estimado en espacio de mundo.
+     * @param outPenetration Profundidad de penetración.
+     * @return true si existe intersección.
      */
     [[nodiscard]] static bool IntersectOBBAABB(const Point3D& obbCenter, const Point3D& obbHalfExtents,
                                                const Quaternion& obbOrientation,

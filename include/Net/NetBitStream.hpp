@@ -3,7 +3,7 @@
 /**
  * @file NetBitStream.hpp
  * @ingroup engine_net
- * @brief Declaraciones públicas de NetBitStream.
+ * @brief Escritor y lector binario determinista en Network Byte Order (Big-Endian).
  */
 
 #include "Graphics/Math3D.hpp"
@@ -75,13 +75,13 @@ public:
      */
     bool WriteHeader(const NetPacketHeader& header) noexcept;
 
-    /** @brief Obtiene el número de bytes escritos hasta el momento. */
+    /** @brief Obtiene el número de bytes escritos hasta el momento. @return Cantidad de bytes escritos. */
     [[nodiscard]] size_t GetBytesWritten() const noexcept { return m_offset; }
-    /** @brief Obtiene los bytes disponibles restantes en el búfer. */
+    /** @brief Obtiene los bytes disponibles restantes en el búfer. @return Cantidad de bytes disponibles. */
     [[nodiscard]] size_t GetBytesRemaining() const noexcept { return (m_offset <= m_capacity) ? (m_capacity - m_offset) : 0u; }
-    /** @brief Indica si ocurrió un desbordamiento durante la escritura. */
+    /** @brief Indica si ocurrió un desbordamiento durante la escritura. @return true si hubo desbordamiento. */
     [[nodiscard]] bool HasOverflowed() const noexcept { return m_overflowed; }
-    /** @brief Obtiene el puntero al inicio del búfer de escritura. */
+    /** @brief Obtiene el puntero al inicio del búfer de escritura. @return Puntero constante al búfer de bytes. */
     [[nodiscard]] const uint8_t* GetData() const noexcept { return m_buffer; }
 
 private:
@@ -152,11 +152,11 @@ public:
      */
     bool ReadHeader(NetPacketHeader& outHeader) noexcept;
 
-    /** @brief Obtiene el número de bytes leídos hasta el momento. */
+    /** @brief Obtiene el número de bytes leídos hasta el momento. @return Cantidad de bytes leídos. */
     [[nodiscard]] size_t GetBytesRead() const noexcept { return m_offset; }
-    /** @brief Obtiene los bytes restantes por leer en el búfer. */
+    /** @brief Obtiene los bytes restantes por leer en el búfer. @return Cantidad de bytes por leer. */
     [[nodiscard]] size_t GetBytesRemaining() const noexcept { return (m_offset <= m_size) ? (m_size - m_offset) : 0u; }
-    /** @brief Indica si ocurrió un desbordamiento durante la lectura. */
+    /** @brief Indica si ocurrió un desbordamiento durante la lectura. @return true si hubo desbordamiento. */
     [[nodiscard]] bool HasOverflowed() const noexcept { return m_overflowed; }
 
 private:

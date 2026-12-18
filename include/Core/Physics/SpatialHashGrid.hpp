@@ -3,7 +3,7 @@
 /**
  * @file SpatialHashGrid.hpp
  * @ingroup engine_physics
- * @brief Declaraciones públicas de SpatialHashGrid.
+ * @brief Rejilla espacial hash 3D Zero-Alloc para consultas broadphase de física y raycasts.
  */
 
 #include "Graphics/Math3D.hpp"

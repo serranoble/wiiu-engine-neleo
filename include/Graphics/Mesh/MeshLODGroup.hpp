@@ -3,7 +3,7 @@
 /**
  * @file MeshLODGroup.hpp
  * @ingroup engine_graphics
- * @brief Declaraciones públicas de MeshLODGroup.
+ * @brief Selector O(1) de niveles de detalle (LOD0-LOD2) por distancia al cuadrado.
  */
 
 #include <cstdint>

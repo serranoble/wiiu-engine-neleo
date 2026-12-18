@@ -3,7 +3,7 @@
 /**
  * @file HierarchyComponent.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de HierarchyComponent.
+ * @brief Componente de jerarquía espacial padre-hijo orientado a datos (Flat Scene Graph).
  */
 
 #include "Core/ECS/Entity.hpp"

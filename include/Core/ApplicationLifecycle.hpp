@@ -3,7 +3,7 @@
 /**
  * @file ApplicationLifecycle.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de ApplicationLifecycle.
+ * @brief Máquina de estados y telemetría del ciclo de vida de la aplicación (ALSM).
  */
 
 #include <array>

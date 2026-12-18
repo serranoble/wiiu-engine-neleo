@@ -3,7 +3,7 @@
 /**
  * @file AnimationSystem.hpp
  * @ingroup engine_core
- * @brief Declaraciones públicas de AnimationSystem.
+ * @brief Sistema ECS de muestreo de animación y cálculo lineal de matrices de skinning.
  */
 
 #include "Core/ECS/ECSWorld.hpp"
