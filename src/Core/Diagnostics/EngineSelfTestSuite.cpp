@@ -15,9 +15,6 @@
 #include "Core/ECS/Components/RigidBody2DComponent.hpp"
 #include "Core/ECS/Systems/Physics2DSystem.hpp"
 #include "Core/ECS/Systems/CharacterController2D.hpp"
-#include "Graphics/2D/Light2DSystem.hpp"
-#include "Graphics/2D/ParticleSystem2D.hpp"
-#include "Audio/Audio2DHelper.hpp"
 #include "Core/Diagnostics/EngineSelfTestSuite.hpp"
 #include "Core/Diagnostics/CoreSelfTest.hpp"
 #include "Core/MemoryManager.hpp"
@@ -30,6 +27,9 @@
 #include "Graphics/GraphicsSelfTest.hpp"
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include "Graphics/UI/UIToolkit.hpp"
+#include "Graphics/UI/UIStyle.hpp"
+#include "Graphics/UI/UILayout.hpp"
+#include "Graphics/UI/UIContext.hpp"
 #include "Core/AI/AISelfTest.hpp"
 #include "Net/NetSocket.hpp"
 #include "Net/NetSelfTest.hpp"
@@ -96,6 +96,74 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
     {
         const bool ok = UI::UIToolkit::VerifyUIToolkitIntegrity();
         report.Record("GFX", "UI_TOOLKIT_INT", ok, ok ? "LAYOUT/WIDGETS OK" : "FALLO UI TOOLKIT");
+    }
+    {
+        UI::UILayoutStack layout;
+        layout.Reset(UI::UIRect(0.0f, 0.0f, 400.0f, 300.0f));
+        const UI::UIRect r1 = layout.Allocate(0.0f, 40.0f);
+        layout.Spacer(10.0f);
+        const UI::UIRect r2 = layout.Allocate(100.0f, 30.0f);
+        layout.PushGrid(UI::UIRect(0.0f, 0.0f, 208.0f, 100.0f), 2, 40.0f, 8.0f, 0.0f);
+        const UI::UIRect g0 = layout.Allocate(0.0f, 0.0f);
+        const UI::UIRect g1 = layout.Allocate(0.0f, 0.0f);
+        layout.Pop();
+        const bool ok = (r1.w == 400.0f && r1.h == 40.0f) &&
+                        (r2.y == 58.0f && r2.w == 100.0f) &&
+                        (g0.w == 100.0f && g1.x == 108.0f && g1.w == 100.0f);
+        report.Record("GFX", "UI_LAYOUT_STACK_AND_GRID", ok, ok ? "VSTACK/GRID/SPACER OK" : "FALLO UI LAYOUT");
+    }
+    {
+        UI::UIContext ctx;
+        UI::UIInputFrame in{};
+        ctx.BeginFrame(in);
+        const uint32_t idA = UI::HashId("btn_a");
+        const uint32_t idB = UI::HashId("btn_b");
+        ctx.RegisterFocusable(idA, UI::UIRect(100.0f, 100.0f, 200.0f, 40.0f), false);
+        ctx.RegisterFocusable(idB, UI::UIRect(100.0f, 160.0f, 200.0f, 40.0f), false);
+        ctx.EndFrame();
+
+        in.navDown = true;
+        ctx.BeginFrame(in);
+        const bool movedDown = (ctx.GetFocusedId() == idB);
+        ctx.RegisterFocusable(idA, UI::UIRect(100.0f, 100.0f, 200.0f, 40.0f), false);
+        ctx.RegisterFocusable(idB, UI::UIRect(100.0f, 160.0f, 200.0f, 40.0f), false);
+        ctx.EndFrame();
+
+        in.navDown = false;
+        in.navUp = true;
+        ctx.BeginFrame(in);
+        const bool movedUp = (ctx.GetFocusedId() == idA);
+        ctx.EndFrame();
+
+        const bool ok = movedDown && movedUp;
+        report.Record("GFX", "UI_CONTEXT_FOCUS_NAV", ok, ok ? "SPATIAL FOCUS NAV OK" : "FALLO UI FOCUS");
+    }
+    {
+        UI::UIContext ctx;
+        const std::string_view opts[] = {"OP1", "OP2", "OP3"};
+        ctx.OpenDropdown(42u, UI::UIRect(10.0f, 10.0f, 200.0f, 36.0f), opts, 3, 0);
+        UI::UIInputFrame in{};
+        in.navDown = true;
+        ctx.BeginFrame(in);
+        in.navDown = false;
+        in.confirmPressed = true;
+        ctx.BeginFrame(in);
+        int picked = -1;
+        const bool consumed = ctx.ConsumeDropdownResult(42u, picked);
+        ctx.PushToast("TEST TOAST", UI::UIVariant::Success, 2.0f);
+        const bool ok = consumed && (picked == 1) && !ctx.IsDropdownOpen(42u);
+        report.Record("GFX", "UI_DROPDOWN_AND_TOAST", ok, ok ? "DROPDOWN/TOAST OK" : "FALLO UI DROPDOWN");
+    }
+    {
+        const auto& dark = UI::GetPresetStyle(UI::UIThemePreset::DarkNeon);
+        const auto& light = UI::GetPresetStyle(UI::UIThemePreset::LightClean);
+        const auto& hc = UI::GetPresetStyle(UI::UIThemePreset::HighContrast);
+        const uint32_t h1 = UI::HashId("VIDEO");
+        const uint32_t h2 = UI::HashId("AUDIO");
+        const bool ok = (dark.surface.r != light.surface.r) &&
+                        (hc.focusBorderWidth >= 4.0f) &&
+                        (h1 != 0u && h2 != 0u && h1 != h2);
+        report.Record("GFX", "UI_THEME_PRESETS_HASH", ok, ok ? "3 PRESETS + FNV1A OK" : "FALLO UI PRESETS");
     }
 
     // 6. engine_ai (2 pruebas)
@@ -177,19 +245,19 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
                       ok ? "CONSOLE/TGA24/ZERO-ALLOC OK" : "FALLO DEBUG CONSOLE/CAPTURE");
     }
     {
-        // Validación de partición en 2 listas de GraphicsQAModal (G1-G8 y G9-G16) + claves de pestañas
+        // Validación de partición en 2 listas de GraphicsQAModal (G1-G8 y G9-G15) + claves de pestañas
         const bool pageCountOk = (GraphicsQAModal::PAGE_COUNT == 2u) &&
                                  (GraphicsQAModal::GetPageStart(0u) == 0u) &&
                                  (GraphicsQAModal::GetPageCount(0u) == 8u) &&
                                  (GraphicsQAModal::GetPageStart(1u) == 8u) &&
-                                 (GraphicsQAModal::GetPageCount(1u) == 8u) &&
+                                 (GraphicsQAModal::GetPageCount(1u) == 7u) &&
                                  ((GraphicsQAModal::GetPageCount(0u) + GraphicsQAModal::GetPageCount(1u)) ==
                                   GraphicsQAModal::SUITE_COUNT) &&
                                  (GraphicsQAModal::GetPageCount(2u) == 0u);
         const bool mappingOk = (GraphicsQAModal::GetPageForSuite(0u) == 0u) &&
                                (GraphicsQAModal::GetPageForSuite(7u) == 0u) &&
                                (GraphicsQAModal::GetPageForSuite(8u) == 1u) &&
-                               (GraphicsQAModal::GetPageForSuite(15u) == 1u);
+                               (GraphicsQAModal::GetPageForSuite(14u) == 1u);
         const auto& loc = LocalizationManager::Instance();
         const std::string_view tabCore = loc.Get("qa.tab.core");
         const std::string_view tabAdv  = loc.Get("qa.tab.advanced");
@@ -395,50 +463,6 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
         const bool ok = geomOk && gridOk && physOk && charOk && (allocsBefore == allocsAfter);
         report.Record("PHYS", "PHYSICS_2D_COLLISION_AND_SWEPT", ok,
                       ok ? "SAT/SWEPT/HASH2D/CHAR2D/ZERO-ALLOC OK" : "FALLO PHYSICS 2D");
-    }
-    {
-        // [2D Ola 4] Validación de Light2DSystem (Normal Mapping + Culling), ParticleSystem2D y Audio2DHelper
-        const size_t allocsBefore = MemoryManager::Instance().GetActiveAllocationCount();
-
-        Camera2D cam;
-        cam.SetViewport(640.0f, 360.0f);
-        cam.SetPosition(320.0f, 180.0f);
-
-        Light2DSystem lights;
-        lights.SetAmbient(0.1f, 0.1f, 0.1f);
-        lights.AddLight(PointLight2D{420.0f, 180.0f, 48.0f, 250.0f, 1.0f, 0.9f, 0.8f, 1.0f, true});
-        lights.AddLight(PointLight2D{5000.0f, 5000.0f, 48.0f, 150.0f, 1.0f, 1.0f, 1.0f, 1.0f, true}); // culled
-
-        Light2DUniformPack pack{};
-        lights.BuildUniformPack(cam, pack);
-        float rgbFacing[3]{}, rgbAway[3]{};
-        Light2DSystem::EvaluateLightingCPU(340.0f, 180.0f, 1.0f, 0.0f, 0.5f, pack, rgbFacing);
-        Light2DSystem::EvaluateLightingCPU(340.0f, 180.0f, -1.0f, 0.0f, 0.5f, pack, rgbAway);
-        const bool lightOk = (pack.activeCount == 1u) && (rgbFacing[0] > rgbAway[0]);
-
-        ParticleSystem2D particles;
-        ParticleEmitter2DConfig eCfg{};
-        eCfg.x = 320.0f; eCfg.y = 180.0f;
-        eCfg.minLife = 0.5f; eCfg.maxLife = 0.8f;
-        const uint32_t spawned = particles.EmitBurst(eCfg, 32u);
-        particles.Update(0.25f);
-        SpriteBatch2D& batch = SpriteBatch2D::Instance();
-        batch.Begin(cam);
-        const uint32_t drawnP = particles.Render(batch);
-        batch.BuildBatchesCPU();
-        batch.End();
-        particles.Update(2.0f);
-        const bool partOk = (spawned == 32u) && (drawnP == 32u) && (particles.GetActiveCount() == 0u);
-
-        const Audio2DMix mixL = ComputeStereoMix2D(320.0f, 180.0f, 100.0f, 180.0f);
-        const Audio2DMix mixR = ComputeStereoMix2D(320.0f, 180.0f, 540.0f, 180.0f);
-        const Audio2DMix mixFar = ComputeStereoMix2D(320.0f, 180.0f, 2000.0f, 180.0f);
-        const bool audioOk = (mixL.pan < 0.0f) && (mixR.pan > 0.0f) && (mixFar.gain == 0.0f);
-
-        const size_t allocsAfter = MemoryManager::Instance().GetActiveAllocationCount();
-        const bool ok = lightOk && partOk && audioOk && (allocsBefore == allocsAfter);
-        report.Record("GFX", "LIGHTING_AND_PARTICLES_2D", ok,
-                      ok ? "LIGHT2D/PARTICLES2D/AUDIO2D/ZERO-ALLOC OK" : "FALLO LIGHTING/PARTICLES 2D");
     }
 
     return report;

@@ -142,10 +142,6 @@
 #include "Core/ECS/Components/RigidBody2DComponent.hpp"
 #include "Core/ECS/Systems/Physics2DSystem.hpp"
 #include "Core/ECS/Systems/CharacterController2D.hpp"
-#include "Graphics/2D/Light2DSystem.hpp"
-#include "Graphics/2D/ParticleSystem2D.hpp"
-#include "Audio/Audio2DHelper.hpp"
-#include "Scene/GameScene2D.hpp"
 #include "Graphics/DebugDraw3D.hpp"
 #include "Graphics/MaterialSystem.hpp"
 #include "Graphics/LightProbeGrid.hpp"
@@ -167,6 +163,10 @@
 #include "Graphics/RHI/DisplayCompositor.hpp"
 #include "Graphics/UIComponents.hpp"
 #include "Graphics/UI/UIToolkit.hpp"
+#include "Graphics/UI/UIStyle.hpp"
+#include "Graphics/UI/UILayout.hpp"
+#include "Graphics/UI/UIContext.hpp"
+#include "Graphics/UI/UIWidgets.hpp"
 
 // 6. Redes y Multijugador (Cap. 20 Jason Gregory)
 #include "Net/NetTypes.hpp"
@@ -178,6 +178,8 @@
 // 7. Framework de Escenas y Juegos
 #include "Scene/IScene.hpp"
 #include "Scene/ModalStack.hpp"
+#include "Scene/UIInputBridge.hpp"
+#include "Scene/UIDialogOverlay.hpp"
 #include "Scene/SceneManager.hpp"
 #include "Scene/GameScene3D.hpp"
 #include "Scene/HUDOverlay.hpp"

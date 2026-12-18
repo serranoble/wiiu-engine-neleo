@@ -37,6 +37,30 @@ public:
     static void DrawShrinkingRing(int cx, int cy, float radius, const ColorRGBA& color);
     static void DrawBox(int x, int y, int w, int h, const ColorRGBA& fillColor, const ColorRGBA& borderColor);
 
+    /**
+     * @brief Apila un rectángulo de recorte por hardware en coordenadas virtuales 1280x720.
+     * @param x Coordenada X izquierda.
+     * @param y Coordenada Y superior.
+     * @param w Ancho en píxeles virtuales.
+     * @param h Alto en píxeles virtuales.
+     */
+    static void PushClipRect(int x, int y, int w, int h);
+
+    /**
+     * @brief Desapila el rectángulo de recorte activo y restaura el anterior o el lienzo completo.
+     */
+    static void PopClipRect();
+
+    /**
+     * @brief Dibuja un círculo relleno en coordenadas virtuales 1280x720.
+     * @param cx Coordenada X del centro.
+     * @param cy Coordenada Y del centro.
+     * @param radius Radio en píxeles virtuales.
+     * @param color Color RGBA de relleno.
+     * @param segments Número de segmentos de aproximación poligonal.
+     */
+    static void DrawCircle(float cx, float cy, float radius, const ColorRGBA& color, int segments = 16);
+
     // Aliases camelCase unificados
     static void getFont5x7(char c, uint8_t out[5]) { GetFont5x7(c, out); }
     static void drawRect(int x, int y, int w, int h, const ColorRGBA& color) {

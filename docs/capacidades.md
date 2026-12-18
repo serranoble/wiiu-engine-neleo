@@ -29,7 +29,8 @@
 - **PBR Split-Sum Especializado:** BRDF Cook-Torrance GGX, IBL con LUT 2D `128×128`, *Specular AA* y shaders especializados sin ramas `if (mode == ...)` (`pbr_clearcoat_gx2`, `pbr_cloth_sss_gx2`, `pbr_dir_pom_gx2`, `pbr_lightmap_gx2`, `LightProbeGrid` SH L2).
 - **Clustered Forward (64 Luces):** `ClusteredLightCuller` en Core 2 (`16×8×16 = 2048` clusters, hasta 8 luces por cluster) empaquetado en `128×32 RGBA8` y `64×2 RGBA32F`.
 - **Sombras, SSAO y Post-Procesado:** CSM 2-Cascadas con *Texel Snapping* y Poisson Disk rotado (IGN), `SSAOPassGX2` a media resolución con filtro bilateral, Bloom Dual-Kawase, *Tone Mapping* ACES, LUT 3D (`256×16`), **FXAA 3.11**, Depth of Field, Camera Motion Blur, God Rays y contornos Sobel NPR.
-- **Herramientas de Escena y UI:** `DecalSystem`, `MorphTargetMesh` (hasta 4 targets en VS), `SoftParticles`, `ObjectIdPicker` (`320×180`), `ProceduralMeshBuilder` (primitivas + `CreateSplineTube`/`Ribbon`), `Render2D` / `UIToolkit` con texto SDF/MSDF.
+- **Herramientas de Escena y UI:** `DecalSystem`, `MorphTargetMesh` (hasta 4 targets en VS), `SoftParticles`, `ObjectIdPicker` (`320×180`), `ProceduralMeshBuilder` (primitivas + `CreateSplineTube`/`Ribbon`), `Render2D` / `UIToolkit` con texto SDF/MSDF, `PushClipRect`/`PopClipRect` hardware y suite **`Neleo::UI`** Zero-Alloc (`UIContext`, `UILayoutStack`, `UIWidgets`, `UIStyle`, `UIDialogOverlay`).
+- **Distribución SDK y Releases:** Target exportable `Neleo::Engine` (`NeleoEngineConfig.cmake` + `neleo_configure_game_target`), plantilla `templates/starter_game/` y pipeline CI `.github/workflows/release.yml` para Wii U y Windows x64.
 
 ### Núcleo, ECS y Espacial (`engine_core`)
 - **ECS Data-Oriented (`ECSWorld`):** Hasta **2,048 entidades** y **64 tipos de componentes** en *Sparse-Sets* con validación generacional $O(1)$ y ejecución paralela (`ECSConcurrentScheduler`).

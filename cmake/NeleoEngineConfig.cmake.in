@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/NeleoEngineTargets.cmake")
+set_and_check(NELEO_ENGINE_SHADERS_DIR "@PACKAGE_NELEO_INSTALL_SHADERS_DIR@")
+include("${CMAKE_CURRENT_LIST_DIR}/NeleoGameHelpers.cmake")
+
+check_required_components(NeleoEngine)

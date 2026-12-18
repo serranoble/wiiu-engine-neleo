@@ -298,4 +298,28 @@ void Render2D::DrawBox(int x, int y, int w, int h, const ColorRGBA& fillColor, c
 #endif
 }
 
+void Render2D::PushClipRect(int x, int y, int w, int h) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    Render2DGX2::Instance().PushClipRect(x, y, w, h);
+#else
+    Render2DGL::Instance().PushClipRect(x, y, w, h);
+#endif
+}
+
+void Render2D::PopClipRect() {
+#if defined(__WIIU__) || defined(__wiiu__)
+    Render2DGX2::Instance().PopClipRect();
+#else
+    Render2DGL::Instance().PopClipRect();
+#endif
+}
+
+void Render2D::DrawCircle(float cx, float cy, float radius, const ColorRGBA& color, int segments) {
+#if defined(__WIIU__) || defined(__wiiu__)
+    Render2DGX2::Instance().DrawCircle(cx, cy, radius, color, color, segments);
+#else
+    Render2DGL::Instance().DrawCircle(cx, cy, radius, color, segments);
+#endif
+}
+
 } // namespace Neleo

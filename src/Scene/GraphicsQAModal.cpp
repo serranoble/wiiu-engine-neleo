@@ -14,7 +14,6 @@
 #include "Scene/SceneQA_RTR4_ShadowsSSAO.hpp"
 #include "Scene/SceneQA_RTR4_AtmoPostNPR.hpp"
 #include "Scene/SceneQA_RTR4_ClusteredDecals.hpp"
-#include "Scene/SceneQA_2DEngine.hpp"
 #include "Scene/SceneManager.hpp"
 #include "Core/Diagnostics/EngineSelfTestSuite.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
@@ -63,8 +62,7 @@ GraphicsQAModal::GraphicsQAModal()
         {"G12", "qa.suite.g12", "RTR4 5,6,8,9,10 (FXAA/LUT/IBL/POM/CC/Cloth/BC5)", true},
         {"G13", "qa.suite.g13", "RTR4 7,11 (CSM/SkinShadow/Poisson/SSAO/UV2)", true},
         {"G14", "qa.suite.g14", "RTR4 12-15 (Atmo/Karis/DoF/MBlur/GodRays/SoftPart/Sobel/SDF)", true},
-        {"G15", "qa.suite.g15", "RTR4 16-20,22 (Clustered48/BVH/Portal/Occ/GPUProf/Pick/Decals)", true},
-        {"G16", "2D Engine: Sprites, Tilemap, Phys2D", "GEA Cap.10-14 + RTR4 Cap.5-6/13/22", true}
+        {"G15", "qa.suite.g15", "RTR4 16-20,22 (Clustered48/BVH/Portal/Occ/GPUProf/Pick/Decals)", true}
     }};
 
     m_closeButton.SetColors(
@@ -182,10 +180,6 @@ void GraphicsQAModal::LaunchSelectedSuite() {
     }
     if (m_selectedIndex == 14u) {
         SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_RTR4_ClusteredDecals>());
-        return;
-    }
-    if (m_selectedIndex == 15u) {
-        SceneManager::Instance().ChangeScene(std::make_unique<SceneQA_2DEngine>());
         return;
     }
 }

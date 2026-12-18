@@ -1,5 +1,6 @@
 #include "Scene/SceneMenu.hpp"
 #include "Scene/SceneOptions.hpp"
+#include "Scene/SceneUIShowcase.hpp"
 #include "Scene/NetTestModal.hpp"
 #include "Scene/GraphicsQAModal.hpp"
 #include "Scene/SceneModelHouse.hpp"
@@ -64,6 +65,13 @@ void SceneMenu::InitMenuItems() {
                 "ABRIR MODAL PRUEBA RED", []() {
         SceneManager::Instance().GetModalStack().Push(std::make_unique<NetTestModal>());
     }, ColorRGBA{15, 35, 58, 230}, ColorRGBA{0, 175, 230, 240}, ColorRGBA::Cyan(), ColorRGBA::Yellow(), ColorRGBA::White());
+
+    // Botón 6: Catálogo y Menú de Configuración Neleo::UI
+    addMenuItem(516, "SUITE UI & CONFIGURACION (NELEO::UI)",
+                "Catalogo de componentes web-like, ScrollView, Dropdown y Temas",
+                "ABRIR SHOWCASE UI", []() {
+        SceneManager::Instance().ChangeScene(std::make_unique<SceneUIShowcase>());
+    }, ColorRGBA{22, 34, 56, 230}, ColorRGBA{45, 115, 210, 240}, ColorRGBA{90, 195, 255, 255}, ColorRGBA::Yellow(), ColorRGBA::White());
 }
 
 void SceneMenu::OnEnter() {

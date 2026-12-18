@@ -45,6 +45,9 @@ public:
                      const ColorRGBA& color,
                      const ColorRGBA& outlineColor = ColorRGBA{0, 0, 0, 0},
                      float outlineWidth = 0.0f) noexcept;
+    void DrawCircle(float cx, float cy, float radius, const ColorRGBA& color, int segments = 16) noexcept;
+    void PushClipRect(int x, int y, int w, int h) noexcept;
+    void PopClipRect() noexcept;
     void End() noexcept;
 
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
@@ -99,6 +102,20 @@ private:
     bool m_sdfReady{false};
     bool m_initialized{false};
     bool m_inBatch{false};
+
+    struct ClipRect {
+        int x{0};
+        int y{0};
+        int w{0};
+        int h{0};
+    };
+    static constexpr uint32_t MAX_CLIP_STACK = 16u;
+    std::array<int32_t, 4> m_savedViewport{0, 0, 1280, 720};
+    std::array<ClipRect, MAX_CLIP_STACK> m_clipStack{};
+    uint32_t m_clipDepth{0u};
+    bool m_clipEmpty{false};
+
+    void ApplyClipRect(const ClipRect& r) noexcept;
 };
 
 } // namespace Neleo

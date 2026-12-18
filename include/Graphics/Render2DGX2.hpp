@@ -8,6 +8,7 @@
 
 #include "Graphics/Color.hpp"
 #include "Graphics/Math3D.hpp"
+#include <array>
 #include <string_view>
 #include <vector>
 #include <cstdint>
@@ -106,6 +107,10 @@ public:
     // Dibuja una línea con grosor en espacio 2D
     void DrawLine(float x0, float y0, float x1, float y1, float width, const ColorRGBA& color);
 
+    // Apila y desapila rectángulos de recorte por hardware (1280x720)
+    void PushClipRect(int x, int y, int w, int h);
+    void PopClipRect();
+
     // Emite el lote completo de vértices acumulados a la GPU Latte
     void End();
 
@@ -149,6 +154,17 @@ private:
     ColorRGBA m_sdfOutlineColor{0, 0, 0, 0};
     float m_sdfOutlineWidth{0.0f};
     bool m_initialized{false};
+
+    struct ClipRect {
+        int x{0};
+        int y{0};
+        int w{0};
+        int h{0};
+    };
+    static constexpr uint32_t MAX_CLIP_STACK = 16u;
+    std::array<ClipRect, MAX_CLIP_STACK> m_clipStack{};
+    uint32_t m_clipDepth{0u};
+    bool m_clipEmpty{false};
 
 #if defined(__WIIU__) || defined(__wiiu__)
     GX2RBuffer m_vertexBuffers[BUFFER_SLOTS]{};

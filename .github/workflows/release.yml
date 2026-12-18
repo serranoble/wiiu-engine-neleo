@@ -1,0 +1,178 @@
+name: Build & Publish Neleo Engine SDK Releases
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag para empaquetado manual (ej. v0.1.0-dev)"
+        required: false
+        default: "v0.1.0-dev"
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Run Engine Harness Checks
+        run: python scripts/agent_harness.py check
+
+  sdk-wiiu:
+    needs: verify
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Configure & Build Wii U SDK
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ github.event.inputs.version }}"
+            VER="${VER#v}"
+          fi
+          /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S . -B build-sdk-wiiu \
+            -DWIIU_ENGINE_BUILD_DEMOS=OFF \
+            -DNELEO_ENGINE_VERSION="${VER}" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/dist/neleo-sdk-wiiu"
+          cmake --build build-sdk-wiiu -j"$(nproc)"
+          cmake --install build-sdk-wiiu
+      - name: Package Wii U SDK
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          fi
+          mkdir -p release-assets
+          tar -C dist -czf "release-assets/neleo-sdk-${TAG}-wiiu-wut.tar.gz" neleo-sdk-wiiu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-wiiu-wut
+          path: release-assets/neleo-sdk-*-wiiu-wut.tar.gz
+
+  sdk-win64:
+    needs: verify
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+      - name: Build Demos & Run EngineSelfTestSuite
+        run: |
+          cmake -S . -B build-win -G Ninja -DWIIU_ENGINE_BUILD_DEMOS=ON
+          cmake --build build-win -j"$(nproc)"
+          ./build-win/wiiu_demos.exe --selftest
+      - name: Install Windows x64 SDK
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ github.event.inputs.version }}"
+            VER="${VER#v}"
+          fi
+          cmake -S . -B build-sdk-win64 -G Ninja \
+            -DWIIU_ENGINE_BUILD_DEMOS=OFF \
+            -DNELEO_ENGINE_VERSION="${VER}" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/dist/neleo-sdk-win64"
+          cmake --build build-sdk-win64 -j"$(nproc)"
+          cmake --install build-sdk-win64
+      - name: Package Windows x64 SDK
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          fi
+          mkdir -p release-assets
+          cmake -E tar "cf" "release-assets/neleo-sdk-${TAG}-win64-mingw.zip" --format=zip -- dist/neleo-sdk-win64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-win64-mingw
+          path: release-assets/neleo-sdk-*-win64-mingw.zip
+
+  smoke-test-wiiu:
+    needs: sdk-wiiu
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-wiiu-wut
+          path: /tmp/sdk-pkg
+      - name: Build Starter Game against Wii U SDK
+        run: |
+          mkdir -p /tmp/neleo-sdk /tmp/starter_game
+          tar -xzf /tmp/sdk-pkg/neleo-sdk-*-wiiu-wut.tar.gz -C /tmp/neleo-sdk --strip-components=1
+          cp -r templates/starter_game/* /tmp/starter_game/
+          /opt/devkitpro/portlibs/wiiu/bin/powerpc-eabi-cmake -S /tmp/starter_game -B /tmp/starter_build \
+            -DCMAKE_PREFIX_PATH=/tmp/neleo-sdk
+          cmake --build /tmp/starter_build -j"$(nproc)"
+          test -s /tmp/starter_build/starter_game.rpx
+
+  smoke-test-win64:
+    needs: sdk-win64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-win64-mingw
+          path: /tmp/sdk-pkg
+      - name: Build Starter Game against Windows x64 SDK
+        run: |
+          mkdir -p /tmp/neleo-sdk /tmp/starter_game
+          cmake -E tar xf /tmp/sdk-pkg/neleo-sdk-*-win64-mingw.zip --format=zip
+          mv dist/neleo-sdk-win64/* /tmp/neleo-sdk/
+          cp -r templates/starter_game/* /tmp/starter_game/
+          cmake -S /tmp/starter_game -B /tmp/starter_build -G Ninja -DCMAKE_PREFIX_PATH=/tmp/neleo-sdk
+          cmake --build /tmp/starter_build -j"$(nproc)"
+          test -s /tmp/starter_build/starter_game.exe
+
+  publish-release:
+    needs: [smoke-test-wiiu, smoke-test-win64]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-bundle
+          merge-multiple: true
+      - name: Package Starter Template & Checksums
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          (cd templates && zip -r "../release-bundle/neleo-starter-template-${TAG}.zip" starter_game)
+          (cd release-bundle && sha256sum * > SHA256SUMS.txt)
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-bundle/* \
+            --title "Neleo Engine SDK ${GITHUB_REF_NAME}" \
+            --generate-notes

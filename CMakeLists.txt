@@ -1,5 +1,6 @@
-cmake_minimum_required(VERSION 3.14)
-project(wiiu_demos C CXX)
+cmake_minimum_required(VERSION 3.16)
+set(NELEO_ENGINE_VERSION "1.0.0" CACHE STRING "Neleo Engine SDK version")
+project(wiiu_demos VERSION ${NELEO_ENGINE_VERSION} LANGUAGES C CXX)
 
 # La aplicación usa C++20; estos flags de optimización se aplican a todas las configuraciones.
 set(CMAKE_CXX_STANDARD 20)
@@ -16,6 +17,7 @@ if(WUT)
 endif()
 
 option(WIIU_ENGINE_BUILD_DEMOS "Build the Wii U Demo Showcase executable (wiiu_demos)" ON)
+option(NELEO_ENGINE_ENABLE_INSTALL "Install Neleo Engine SDK (headers, static libs, shaders, CMake config)" ON)
 
 # Rutas de inclusión compartidas para todo el motor y librerías estáticas
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -84,7 +86,8 @@ add_library(engine_core STATIC
     src/Core/ECS/Systems/IKSystem.cpp
 )
 target_include_directories(engine_core PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
 )
 if(WUT)
     target_compile_definitions(engine_core PUBLIC __WIIU__)
@@ -191,6 +194,8 @@ add_library(engine_graphics STATIC
     src/Graphics/RHI/DisplayCompositor.cpp
     src/Graphics/UIComponents.cpp
     src/Graphics/UI/UIToolkit.cpp
+    src/Graphics/UI/UIContext.cpp
+    src/Graphics/UI/UIWidgets.cpp
     src/Core/ECS/Systems/MeshRenderSystem.cpp
 )
 target_link_libraries(engine_graphics PUBLIC engine_core)
@@ -213,9 +218,10 @@ add_library(engine_framework STATIC
     src/Input/SoftwareKeyboard.cpp
     ${ENGINE_FRAMEWORK_DEBUG_SOURCES}
     src/Scene/ModalStack.cpp
+    src/Scene/UIInputBridge.cpp
+    src/Scene/UIDialogOverlay.cpp
     src/Scene/SceneManager.cpp
     src/Scene/GameScene3D.cpp
-    src/Scene/GameScene2D.cpp
     src/Scene/HUDOverlay.cpp
     src/Scene/SceneLoading.cpp
     src/Scene/SceneAssetError.cpp
@@ -257,12 +263,96 @@ target_link_libraries(engine_framework PUBLIC
 )
 
 # ==============================================================================
+# TARGET UNIFICADO DEL SDK (Neleo::Engine) E INSTALACIÓN EXPORTABLE
+# ==============================================================================
+add_library(neleo_engine INTERFACE)
+add_library(Neleo::Engine ALIAS neleo_engine)
+set_target_properties(neleo_engine PROPERTIES EXPORT_NAME Engine)
+target_link_libraries(neleo_engine INTERFACE engine_framework)
+if(WUT)
+    target_link_libraries(neleo_engine INTERFACE wut m)
+elseif(WIN32)
+    target_link_libraries(neleo_engine INTERFACE opengl32 gdi32 user32 winmm ws2_32)
+    if(MINGW)
+        target_link_options(neleo_engine INTERFACE -static -static-libgcc -static-libstdc++)
+    endif()
+endif()
+
+set(NELEO_ENGINE_SHADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders" CACHE INTERNAL "")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/NeleoGameHelpers.cmake")
+
+if(NELEO_ENGINE_ENABLE_INSTALL)
+    include(GNUInstallDirs)
+    include(CMakePackageConfigHelpers)
+
+    set(NELEO_INSTALL_SHADERS_DIR "share/neleo/shaders")
+
+    install(TARGETS
+        engine_core
+        engine_physics
+        engine_audio
+        engine_input
+        engine_graphics
+        engine_ai
+        engine_net
+        engine_framework
+        neleo_engine
+        EXPORT NeleoEngineTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    )
+
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        PATTERN "Scene/SceneMenu.hpp" EXCLUDE
+        PATTERN "Scene/SceneOptions.hpp" EXCLUDE
+        PATTERN "Scene/SceneUIShowcase.hpp" EXCLUDE
+        PATTERN "Scene/SceneModel*.hpp" EXCLUDE
+        PATTERN "Scene/SceneQA_*.hpp" EXCLUDE
+        PATTERN "Scene/GraphicsQA*.hpp" EXCLUDE
+        PATTERN "Scene/NetTestModal.hpp" EXCLUDE
+        PATTERN "Scene/Starfield3D.hpp" EXCLUDE
+    )
+
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/"
+        DESTINATION "${NELEO_INSTALL_SHADERS_DIR}"
+        FILES_MATCHING PATTERN "*.gsh"
+    )
+
+    configure_package_config_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NeleoEngineConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/NeleoEngineConfig.cmake"
+        INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/NeleoEngine"
+        PATH_VARS NELEO_INSTALL_SHADERS_DIR
+    )
+
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/NeleoEngineConfigVersion.cmake"
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMajorVersion
+    )
+
+    install(EXPORT NeleoEngineTargets
+        FILE NeleoEngineTargets.cmake
+        NAMESPACE Neleo::
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/NeleoEngine"
+    )
+
+    install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/NeleoEngineConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/NeleoEngineConfigVersion.cmake"
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/NeleoGameHelpers.cmake"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/NeleoEngine"
+    )
+endif()
+
+# ==============================================================================
 # DEMOSTRADORES Y EJECUTABLE PRINCIPAL (wiiu_demos)
 # ==============================================================================
 set(DEMO_SOURCES
     src/main.cpp
     src/Scene/Starfield3D.cpp
     src/Scene/SceneMenu.cpp
+    src/Scene/SceneUIShowcase.cpp
     src/Scene/SceneOptions.cpp
     src/Scene/NetTestModal.cpp
     src/Scene/GraphicsQAModal.cpp
@@ -282,7 +372,6 @@ set(DEMO_SOURCES
     src/Scene/SceneQA_RTR4_ShadowsSSAO.cpp
     src/Scene/SceneQA_RTR4_AtmoPostNPR.cpp
     src/Scene/SceneQA_RTR4_ClusteredDecals.cpp
-    src/Scene/SceneQA_2DEngine.cpp
     src/Scene/SceneModelHouse.cpp
     src/Scene/SceneModelBird.cpp
 )

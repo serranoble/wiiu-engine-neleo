@@ -362,6 +362,8 @@ void Render2DGX2::Begin() {
 
     m_vertexBatch.clear();
     m_sdfBatch.clear();
+    m_clipDepth = 0u;
+    m_clipEmpty = false;
     m_sdfOutlineColor = ColorRGBA{0, 0, 0, 0};
     m_sdfOutlineWidth = 0.0f;
 
@@ -396,7 +398,7 @@ void Render2DGX2::Begin() {
 }
 
 void Render2DGX2::DrawRect(float x, float y, float w, float h, const ColorRGBA& color) {
-    if (w <= 0.0f || h <= 0.0f) return;
+    if (m_clipEmpty || w <= 0.0f || h <= 0.0f) return;
     if (m_vertexBatch.size() + 6 > MAX_VERTICES) return;
 
     const float r = static_cast<float>(color.r) * (1.0f / 255.0f);
@@ -444,7 +446,7 @@ void Render2DGX2::DrawBox(float x, float y, float w, float h, const ColorRGBA& f
 }
 
 void Render2DGX2::DrawText(std::string_view text, float x, float y, float scale, const ColorRGBA& color) {
-    if (text.empty() || scale <= 0.0f) return;
+    if (m_clipEmpty || text.empty() || scale <= 0.0f) return;
 
     // [OPT-313 / OPT-453] Escala entera + 1 único quad (2 triángulos) por glifo sobre el atlas 128x64
     scale = std::floor(scale + 0.5f);
@@ -502,7 +504,7 @@ void Render2DGX2::DrawTextSDF(std::string_view text,
                               const ColorRGBA& color,
                               const ColorRGBA& outlineColor,
                               float outlineWidth) {
-    if (scale <= 0.0f || text.empty()) return;
+    if (m_clipEmpty || scale <= 0.0f || text.empty()) return;
 
     const bool outlineChanged =
         (m_sdfOutlineColor.r != outlineColor.r) ||
@@ -601,7 +603,7 @@ void Render2DGX2::DrawButton(std::string_view label, float x, float y, float w, 
 void Render2DGX2::DrawTriangle(float x0, float y0, const ColorRGBA& c0,
                                float x1, float y1, const ColorRGBA& c1,
                                float x2, float y2, const ColorRGBA& c2) {
-    if (m_vertexBatch.size() + 3 > MAX_VERTICES) return;
+    if (m_clipEmpty || m_vertexBatch.size() + 3 > MAX_VERTICES) return;
 
     constexpr float inv255 = 1.0f / 255.0f;
     const Render2DVertexGX2 v0 = { {x0, y0}, {kSolidU, kSolidV},
@@ -722,11 +724,82 @@ void Render2DGX2::FlushSDFBatch() {
     m_sdfBatch.clear();
 }
 
+void Render2DGX2::PushClipRect(int x, int y, int w, int h) {
+    if (!m_initialized || m_clipDepth >= MAX_CLIP_STACK) return;
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_vertexBatch.empty()) {
+        FlushBatchToRing(m_vertexBatch);
+        m_vertexBatch.clear();
+    }
+    if (!m_sdfBatch.empty()) {
+        FlushSDFBatch();
+    }
+#endif
+    int x0 = std::max(0, x);
+    int y0 = std::max(0, y);
+    int x1 = std::min(1280, x + std::max(0, w));
+    int y1 = std::min(720, y + std::max(0, h));
+
+    if (m_clipDepth > 0u) {
+        const ClipRect& parent = m_clipStack[m_clipDepth - 1u];
+        x0 = std::max(x0, parent.x);
+        y0 = std::max(y0, parent.y);
+        x1 = std::min(x1, parent.x + parent.w);
+        y1 = std::min(y1, parent.y + parent.h);
+    }
+
+    const ClipRect clamped{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    m_clipStack[m_clipDepth++] = clamped;
+    m_clipEmpty = (clamped.w <= 0 || clamped.h <= 0);
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_clipEmpty) {
+        GX2SetScissor(static_cast<uint32_t>(clamped.x),
+                      static_cast<uint32_t>(clamped.y),
+                      static_cast<uint32_t>(clamped.w),
+                      static_cast<uint32_t>(clamped.h));
+    }
+#endif
+}
+
+void Render2DGX2::PopClipRect() {
+    if (!m_initialized || m_clipDepth == 0u) return;
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!m_vertexBatch.empty()) {
+        FlushBatchToRing(m_vertexBatch);
+        m_vertexBatch.clear();
+    }
+    if (!m_sdfBatch.empty()) {
+        FlushSDFBatch();
+    }
+#endif
+    --m_clipDepth;
+    if (m_clipDepth == 0u) {
+        m_clipEmpty = false;
+#if defined(__WIIU__) || defined(__wiiu__)
+        GX2SetScissor(0u, 0u, 1280u, 720u);
+#endif
+    } else {
+        const ClipRect& r = m_clipStack[m_clipDepth - 1u];
+        m_clipEmpty = (r.w <= 0 || r.h <= 0);
+#if defined(__WIIU__) || defined(__wiiu__)
+        if (!m_clipEmpty) {
+            GX2SetScissor(static_cast<uint32_t>(r.x),
+                          static_cast<uint32_t>(r.y),
+                          static_cast<uint32_t>(r.w),
+                          static_cast<uint32_t>(r.h));
+        }
+#endif
+    }
+}
+
 void Render2DGX2::End() {
 #if defined(__WIIU__) || defined(__wiiu__)
     if (!m_initialized || (m_vertexBatch.empty() && m_sdfBatch.empty())) {
         m_vertexBatch.clear();
         m_sdfBatch.clear();
+        m_clipDepth = 0u;
+        m_clipEmpty = false;
+        GX2SetScissor(0u, 0u, 1280u, 720u);
         RHIPipelineCache::Instance().Invalidate();
         return;
     }
@@ -740,7 +813,10 @@ void Render2DGX2::End() {
     }
 
     RHIPipelineCache::Instance().Invalidate();
+    GX2SetScissor(0u, 0u, 1280u, 720u);
 #endif
+    m_clipDepth = 0u;
+    m_clipEmpty = false;
     m_vertexBatch.clear();
     m_sdfBatch.clear();
 }

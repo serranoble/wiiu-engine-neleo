@@ -294,9 +294,18 @@ void Render2DGL::Begin() noexcept {
     m_sdfVertexCount = 0u;
     m_sdfOutlineColor = ColorRGBA{0, 0, 0, 0};
     m_sdfOutlineWidth = 0.0f;
+    m_clipDepth = 0u;
+    m_clipEmpty = false;
     m_inBatch = true;
 
     const auto& gl = Graphics::GL::GetFunctions();
+    m_savedViewport = {0, 0, 1280, 720};
+    if (gl.GetIntegerv) {
+        gl.GetIntegerv(Graphics::GL::GL_VIEWPORT_VAL, m_savedViewport.data());
+        if (m_savedViewport[2] <= 0 || m_savedViewport[3] <= 0) {
+            m_savedViewport = {0, 0, 1280, 720};
+        }
+    }
     if (gl.Disable) {
         gl.Disable(Graphics::GL::GL_DEPTH_TEST_VAL);
         gl.Disable(Graphics::GL::GL_CULL_FACE_VAL);
@@ -362,7 +371,7 @@ void Render2DGL::FlushSDF() noexcept {
 }
 
 void Render2DGL::AppendQuad(float x, float y, float w, float h, float r, float g, float b, float a) noexcept {
-    if (!m_initialized || w <= 0.0f || h <= 0.0f) return;
+    if (!m_initialized || m_clipEmpty || w <= 0.0f || h <= 0.0f) return;
     if (m_vertexCount + 6u > MAX_VERTICES) {
         Flush();
     }
@@ -403,7 +412,7 @@ void Render2DGL::DrawBox(float x, float y, float w, float h, const ColorRGBA& fi
 }
 
 void Render2DGL::DrawLine(float x0, float y0, float x1, float y1, float width, const ColorRGBA& color) noexcept {
-    if (color.a == 0u || !m_initialized) return;
+    if (color.a == 0u || !m_initialized || m_clipEmpty) return;
     const float dx = x1 - x0;
     const float dy = y1 - y0;
     const float lenSq = dx * dx + dy * dy;
@@ -473,7 +482,7 @@ void Render2DGL::DrawTextSDF(std::string_view text,
                              const ColorRGBA& color,
                              const ColorRGBA& outlineColor,
                              float outlineWidth) noexcept {
-    if (scale <= 0.0f || text.empty() || color.a == 0u || !m_initialized || !m_sdfReady) return;
+    if (scale <= 0.0f || text.empty() || color.a == 0u || !m_initialized || !m_sdfReady || m_clipEmpty) return;
 
     const bool outlineChanged =
         (m_sdfOutlineColor.r != outlineColor.r) ||
@@ -538,14 +547,105 @@ void Render2DGL::DrawTextSDF(std::string_view text,
     }
 }
 
+void Render2DGL::DrawCircle(float cx, float cy, float radius, const ColorRGBA& color, int segments) noexcept {
+    if (!m_initialized || m_clipEmpty || color.a == 0u || radius <= 0.0f || segments < 3) return;
+    if (segments > 64) segments = 64;
+
+    constexpr float kInv255 = 1.0f / 255.0f;
+    const float r = static_cast<float>(color.r) * kInv255;
+    const float g = static_cast<float>(color.g) * kInv255;
+    const float b = static_cast<float>(color.b) * kInv255;
+    const float a = static_cast<float>(color.a) * kInv255;
+    const float step = 6.283185307f / static_cast<float>(segments);
+
+    for (int i = 0; i < segments; ++i) {
+        if (m_vertexCount + 3u > MAX_VERTICES) {
+            Flush();
+        }
+        const float a0 = static_cast<float>(i) * step;
+        const float a1 = static_cast<float>(i + 1) * step;
+        Vertex2D* v = &m_vertices[m_vertexCount];
+        v[0] = {cx, cy, r, g, b, a};
+        v[1] = {cx + std::cos(a0) * radius, cy + std::sin(a0) * radius, r, g, b, a};
+        v[2] = {cx + std::cos(a1) * radius, cy + std::sin(a1) * radius, r, g, b, a};
+        m_vertexCount += 3u;
+    }
+}
+
+void Render2DGL::ApplyClipRect(const ClipRect& r) noexcept {
+    const auto& gl = Graphics::GL::GetFunctions();
+    if (r.w <= 0 || r.h <= 0) {
+        m_clipEmpty = true;
+        if (gl.Enable) gl.Enable(Graphics::GL::GL_SCISSOR_TEST_VAL);
+        if (gl.Scissor) gl.Scissor(0, 0, 0, 0);
+        return;
+    }
+    m_clipEmpty = false;
+    const int vpX = m_savedViewport[0];
+    const int vpY = m_savedViewport[1];
+    const int vpW = m_savedViewport[2];
+    const int vpH = m_savedViewport[3];
+    const float scaleX = static_cast<float>(vpW) / 1280.0f;
+    const float scaleY = static_cast<float>(vpH) / 720.0f;
+
+    const int sx = vpX + static_cast<int>(std::floor(static_cast<float>(r.x) * scaleX + 0.5f));
+    const int sw = std::max(0, static_cast<int>(std::floor(static_cast<float>(r.w) * scaleX + 0.5f)));
+    const int sh = std::max(0, static_cast<int>(std::floor(static_cast<float>(r.h) * scaleY + 0.5f)));
+    const int sy = vpY + (vpH - static_cast<int>(std::floor(static_cast<float>(r.y + r.h) * scaleY + 0.5f)));
+
+    if (gl.Enable) gl.Enable(Graphics::GL::GL_SCISSOR_TEST_VAL);
+    if (gl.Scissor) gl.Scissor(sx, sy, sw, sh);
+}
+
+void Render2DGL::PushClipRect(int x, int y, int w, int h) noexcept {
+    if (!m_initialized || m_clipDepth >= MAX_CLIP_STACK) return;
+    Flush();
+    FlushSDF();
+
+    int x0 = std::max(0, x);
+    int y0 = std::max(0, y);
+    int x1 = std::min(1280, x + std::max(0, w));
+    int y1 = std::min(720, y + std::max(0, h));
+
+    if (m_clipDepth > 0u) {
+        const ClipRect& parent = m_clipStack[m_clipDepth - 1u];
+        x0 = std::max(x0, parent.x);
+        y0 = std::max(y0, parent.y);
+        x1 = std::min(x1, parent.x + parent.w);
+        y1 = std::min(y1, parent.y + parent.h);
+    }
+
+    const ClipRect clamped{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    m_clipStack[m_clipDepth++] = clamped;
+    ApplyClipRect(clamped);
+}
+
+void Render2DGL::PopClipRect() noexcept {
+    if (!m_initialized || m_clipDepth == 0u) return;
+    Flush();
+    FlushSDF();
+
+    --m_clipDepth;
+    if (m_clipDepth == 0u) {
+        m_clipEmpty = false;
+        const auto& gl = Graphics::GL::GetFunctions();
+        if (gl.Disable) gl.Disable(Graphics::GL::GL_SCISSOR_TEST_VAL);
+    } else {
+        ApplyClipRect(m_clipStack[m_clipDepth - 1u]);
+    }
+}
+
 void Render2DGL::End() noexcept {
     if (!m_inBatch) return;
     Flush();
     FlushSDF();
+    m_clipDepth = 0u;
+    m_clipEmpty = false;
     m_inBatch = false;
 
     const auto& gl = Graphics::GL::GetFunctions();
     if (gl.Disable) {
+        gl.Disable(Graphics::GL::GL_SCISSOR_TEST_VAL);
         gl.Disable(Graphics::GL::GL_BLEND_VAL);
     }
     if (gl.Enable) {
