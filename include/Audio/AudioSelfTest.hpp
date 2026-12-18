@@ -15,6 +15,10 @@ namespace Neleo::Audio {
  */
 class AudioSelfTest {
 public:
+    /**
+     * @brief Ejecuta todas las pruebas deterministas del subsistema de audio.
+     * @param outReport Reporte donde se registran los resultados de cada prueba.
+     */
     static void RunAll(Diagnostics::EngineSelfTestReport& outReport);
 };
 

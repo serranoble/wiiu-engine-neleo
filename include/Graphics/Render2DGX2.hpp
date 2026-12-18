@@ -36,45 +36,83 @@ namespace Neleo {
  * Coincide 1:1 con el shader CafeGLSL `ui2d_gx2.gsh` y el atlas de fuente bitmap 5x7.
  */
 struct Render2DVertexGX2 {
-    float pos[2];   // Attribute 0: vec2 aPos (x, y en espacio virtual 1280x720)
-    float uv[2];    // Attribute 1: vec2 aTexCoord (atlas de fuente o celda blanca sólida)
-    float color[4]; // Attribute 2: vec4 aColor (r, g, b, a normalizados 0..1)
+    float pos[2];   ///< Atributo 0: posición 2D (x, y) en espacio virtual 1280x720.
+    float uv[2];    ///< Atributo 1: coordenadas UV en el atlas de fuente o celda blanca sólida.
+    float color[4]; ///< Atributo 2: color RGBA normalizado en el rango [0, 1].
 };
 static_assert(sizeof(Render2DVertexGX2) == 32u, "Render2DVertexGX2 must be 32 bytes (1 Espresso L1D line)");
 
 /**
- * @brief Subsistema de renderizado 2D 100% nativo sobre la GPU AMD Latte (GX2).
- * 
- * Diseñado específicamente para UI y HUD en escenas nativas 100% libres de librerías externas:
+ * @brief Subsistema de renderizado 2D nativo sobre la GPU AMD Latte (GX2).
+ *
+ * Diseñado específicamente para UI y HUD en escenas nativas libres de librerías externas:
  * - Dibuja rectángulos, bordes, botones y texto bitmap 5x7 directamente en silicio GX2.
  * - Proyección ortográfica automática en coordenadas de pantalla (1280x720).
- * - Agrupamiento por lotes (Batching) con emisión en 1 sola llamada GPU (GX2DrawEx).
+ * - Agrupamiento por lotes (Batching) con emisión en una sola llamada GPU (`GX2DrawEx`).
  * - Cero asignaciones de memoria en el bucle caliente a 60 FPS.
  */
 class Render2DGX2 {
 public:
+    /**
+     * @brief Obtiene la instancia singleton del renderizador 2D.
+     * @return Referencia única a Render2DGX2.
+     */
     static Render2DGX2& Instance() {
         static Render2DGX2 instance;
         return instance;
     }
 
+    /** @brief Inicializa shaders, buffers en anillo y atlas de fuentes. @return true si tuvo éxito. */
     bool Init();
+    /** @brief Libera todos los recursos gráficos del renderizador 2D. */
     void Shutdown();
 
-    // Inicia un nuevo lote de dibujo 2D (configura proyección ortográfica, shaders y estados)
+    /** @brief Inicia un nuevo lote de dibujo 2D configurando proyección ortográfica, shaders y estados. */
     void Begin();
 
-    // Dibuja un rectángulo sólido
+    /**
+     * @brief Dibuja un rectángulo sólido.
+     * @param x Coordenada X izquierda.
+     * @param y Coordenada Y superior.
+     * @param w Ancho en píxeles virtuales.
+     * @param h Alto en píxeles virtuales.
+     * @param color Color RGBA de relleno.
+     */
     void DrawRect(float x, float y, float w, float h, const ColorRGBA& color);
 
-    // Dibuja una caja con relleno y borde
+    /**
+     * @brief Dibuja una caja con relleno y borde configurable.
+     * @param x Coordenada X izquierda.
+     * @param y Coordenada Y superior.
+     * @param w Ancho en píxeles virtuales.
+     * @param h Alto en píxeles virtuales.
+     * @param fillColor Color RGBA de relleno.
+     * @param borderColor Color RGBA del borde.
+     * @param borderWidth Grosor del borde en píxeles.
+     */
     void DrawBox(float x, float y, float w, float h, const ColorRGBA& fillColor, 
                  const ColorRGBA& borderColor, float borderWidth = 2.0f);
 
-    // Dibuja texto pixel art 5x7 escalado
+    /**
+     * @brief Dibuja texto pixel art 5x7 escalado.
+     * @param text Cadena de texto a dibujar.
+     * @param x Coordenada X inicial.
+     * @param y Coordenada Y superior.
+     * @param scale Factor de escala.
+     * @param color Color RGBA del texto.
+     */
     void DrawText(std::string_view text, float x, float y, float scale, const ColorRGBA& color);
 
-    // [RTR4 Ola 3 - Cap. 15.5] Dibuja texto vectorial SDF suavizado por fwidth() con borde opcional
+    /**
+     * @brief Dibuja texto vectorial SDF suavizado con borde opcional.
+     * @param text Cadena de texto a dibujar.
+     * @param x Coordenada X inicial.
+     * @param y Coordenada Y superior.
+     * @param scale Factor de escala.
+     * @param color Color RGBA principal del texto.
+     * @param outlineColor Color RGBA del contorno exterior.
+     * @param outlineWidth Grosor del contorno en espacio normalizado SDF.
+     */
     void DrawTextSDF(std::string_view text,
                      float x,
                      float y,
@@ -83,41 +121,107 @@ public:
                      const ColorRGBA& outlineColor = ColorRGBA{0, 0, 0, 0},
                      float outlineWidth = 0.0f);
 
-    // Dibuja un botón interactivo estilizado
+    /**
+     * @brief Dibuja un botón interactivo estilizado.
+     * @param label Texto centrado en el botón.
+     * @param x Coordenada X izquierda.
+     * @param y Coordenada Y superior.
+     * @param w Ancho en píxeles virtuales.
+     * @param h Alto en píxeles virtuales.
+     * @param isHovered Indica si el botón está resaltado.
+     * @param normalFill Color de relleno normal.
+     * @param hoverFill Color de relleno resaltado.
+     * @param normalBorder Color de borde normal.
+     * @param hoverBorder Color de borde resaltado.
+     * @param textColor Color del texto.
+     * @param textScale Escala de la fuente.
+     */
     void DrawButton(std::string_view label, float x, float y, float w, float h, bool isHovered,
                     const ColorRGBA& normalFill, const ColorRGBA& hoverFill,
                     const ColorRGBA& normalBorder, const ColorRGBA& hoverBorder,
                     const ColorRGBA& textColor, float textScale = 2.0f);
 
-    // Dibuja un triángulo con colores individuales por vértice
+    /**
+     * @brief Dibuja un triángulo con colores individuales por vértice.
+     * @param x0 Coordenada X del primer vértice.
+     * @param y0 Coordenada Y del primer vértice.
+     * @param c0 Color del primer vértice.
+     * @param x1 Coordenada X del segundo vértice.
+     * @param y1 Coordenada Y del segundo vértice.
+     * @param c1 Color del segundo vértice.
+     * @param x2 Coordenada X del tercer vértice.
+     * @param y2 Coordenada Y del tercer vértice.
+     * @param c2 Color del tercer vértice.
+     */
     void DrawTriangle(float x0, float y0, const ColorRGBA& c0,
                       float x1, float y1, const ColorRGBA& c1,
                       float x2, float y2, const ColorRGBA& c2);
 
-    // Dibuja un cuadrilátero con colores individuales por vértice (para gradientes)
+    /**
+     * @brief Dibuja un cuadrilátero con colores individuales por vértice.
+     * @param x0 Coordenada X del vértice 0.
+     * @param y0 Coordenada Y del vértice 0.
+     * @param c0 Color del vértice 0.
+     * @param x1 Coordenada X del vértice 1.
+     * @param y1 Coordenada Y del vértice 1.
+     * @param c1 Color del vértice 1.
+     * @param x2 Coordenada X del vértice 2.
+     * @param y2 Coordenada Y del vértice 2.
+     * @param c2 Color del vértice 2.
+     * @param x3 Coordenada X del vértice 3.
+     * @param y3 Coordenada Y del vértice 3.
+     * @param c3 Color del vértice 3.
+     */
     void DrawQuad(float x0, float y0, const ColorRGBA& c0,
                   float x1, float y1, const ColorRGBA& c1,
                   float x2, float y2, const ColorRGBA& c2,
                   float x3, float y3, const ColorRGBA& c3);
 
-    // Dibuja un disco/círculo sólido o con gradiente radial (centro hacia borde)
+    /**
+     * @brief Dibuja un disco o círculo con gradiente radial del centro hacia el borde.
+     * @param cx Coordenada X del centro.
+     * @param cy Coordenada Y del centro.
+     * @param radius Radio en píxeles virtuales.
+     * @param centerColor Color en el centro del círculo.
+     * @param edgeColor Color en el perímetro del círculo.
+     * @param segments Número de segmentos de aproximación poligonal.
+     */
     void DrawCircle(float cx, float cy, float radius, const ColorRGBA& centerColor,
                     const ColorRGBA& edgeColor, int segments = 12);
 
-    // Dibuja una línea con grosor en espacio 2D
+    /**
+     * @brief Dibuja una línea con grosor en espacio 2D.
+     * @param x0 Coordenada X inicial.
+     * @param y0 Coordenada Y inicial.
+     * @param x1 Coordenada X final.
+     * @param y1 Coordenada Y final.
+     * @param width Grosor de la línea en píxeles.
+     * @param color Color RGBA de la línea.
+     */
     void DrawLine(float x0, float y0, float x1, float y1, float width, const ColorRGBA& color);
 
-    // Apila y desapila rectángulos de recorte por hardware (1280x720)
+    /**
+     * @brief Apila un rectángulo de recorte por hardware en coordenadas 1280x720.
+     * @param x Coordenada X izquierda.
+     * @param y Coordenada Y superior.
+     * @param w Ancho en píxeles.
+     * @param h Alto en píxeles.
+     */
     void PushClipRect(int x, int y, int w, int h);
+
+    /** @brief Desapila el rectángulo de recorte activo y restaura el anterior. */
     void PopClipRect();
 
-    // Emite el lote completo de vértices acumulados a la GPU Latte
+    /** @brief Emite el lote completo de vértices acumulados a la GPU Latte. */
     void End();
 
-    // Avanza el anillo de búferes VRAM al finalizar el fotograma completo
+    /** @brief Avanza el anillo de búferes VRAM al finalizar el fotograma completo. */
     void NextFrame() noexcept;
 
+    /** @brief Indica si el renderizador 2D está inicializado. @return true si está listo. */
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+
+    /** @brief Indica si el atlas de fuente bitmap 5x7 está listo. @return true si está disponible. */
     [[nodiscard]] bool IsFontAtlasReady() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_initialized && m_fontAtlasCreated;
@@ -125,6 +229,8 @@ public:
         return m_initialized;
 #endif
     }
+
+    /** @brief Indica si el shader y atlas de texto SDF están listos. @return true si están disponibles. */
     [[nodiscard]] bool IsSDFTextReady() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_initialized && m_sdfShaderLoaded && m_sdfAtlasCreated;
@@ -132,6 +238,8 @@ public:
         return m_initialized;
 #endif
     }
+
+    /** @brief Obtiene la cantidad de vértices actualmente en cola en el lote. @return Número de vértices. */
     [[nodiscard]] size_t GetQueuedVertices() const noexcept { return m_vertexBatch.size(); }
 
 private:

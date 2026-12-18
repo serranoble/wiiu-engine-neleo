@@ -15,6 +15,10 @@ namespace Neleo::Diagnostics {
  */
 class CoreSelfTest {
 public:
+    /**
+     * @brief Ejecuta todas las pruebas deterministas de engine_core y registra sus resultados.
+     * @param outReport Reporte de salida donde se acumulan los resultados de cada prueba.
+     */
     static void RunAll(EngineSelfTestReport& outReport);
 };
 

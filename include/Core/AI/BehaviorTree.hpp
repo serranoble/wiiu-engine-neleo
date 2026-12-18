@@ -17,60 +17,86 @@ namespace Neleo {
 class ECSWorld;
 
 /**
- * @brief [OPT-385] Estado de ejecucion de un nodo de Arbol de Comportamiento (Jason Gregory Cap. 19.2.3).
+ * @brief Estado de ejecución de un nodo de árbol de comportamiento.
  */
 enum class BTStatus : uint8_t {
-    Invalid = 0,
-    Success,
-    Failure,
-    Running
+    Invalid = 0, ///< Estado inválido o nodo no evaluado.
+    Success,     ///< El nodo completó su ejecución con éxito.
+    Failure,     ///< El nodo falló en su ejecución o condición.
+    Running      ///< El nodo sigue ejecutándose y requiere continuar en el siguiente tick.
 };
 
+/**
+ * @brief Tipo de nodo dentro de un árbol de comportamiento.
+ */
 enum class BTNodeType : uint8_t {
-    Sequence = 0,  // Ejecuta hijos en orden; falla al primer Failure
-    Selector,      // Ejecuta hijos en orden; tiene exito al primer Success
-    Parallel,      // Evalua todos los hijos; exito si >= paramInt tienen exito
-    Inverter,      // Decorador: invierte Success <-> Failure
-    Succeeder,     // Decorador: convierte Failure en Success (mantiene Running)
-    Cooldown,      // Decorador: bloquea re-ejecucion durante paramFloat segundos tras Success
-    Repeater,      // Decorador: repite hijo paramInt veces (0 = infinito)
-    Condition,     // Hoja de comprobacion booleana rapida
-    Action         // Hoja de accion con estado Running/Success/Failure
+    Sequence = 0, ///< Ejecuta hijos en orden; falla al primer `Failure`.
+    Selector,     ///< Ejecuta hijos en orden; tiene éxito al primer `Success`.
+    Parallel,     ///< Evalúa todos los hijos; éxito si al menos `paramInt` tienen éxito.
+    Inverter,     ///< Decorador: invierte `Success` <-> `Failure`.
+    Succeeder,    ///< Decorador: convierte `Failure` en `Success` (mantiene `Running`).
+    Cooldown,     ///< Decorador: bloquea re-ejecución durante `paramFloat` segundos tras `Success`.
+    Repeater,     ///< Decorador: repite el hijo `paramInt` veces (0 = infinito).
+    Condition,    ///< Hoja de comprobación booleana rápida.
+    Action        ///< Hoja de acción con estado `Running`, `Success` o `Failure`.
 };
 
+/**
+ * @brief Tipo de puntero a función para hojas (`Condition` o `Action`) de un árbol de comportamiento.
+ * @param world Mundo ECS propietario de la entidad.
+ * @param entity Entidad evaluada.
+ * @param blackboard Pizarra sensorial de la entidad.
+ * @param dt Delta de tiempo del frame en segundos.
+ * @param userData Datos de usuario opcionales del `BehaviorTreeComponent`.
+ * @return Estado resultante de la evaluación de la hoja.
+ */
 using BTLeafCallback = BTStatus (*)(ECSWorld& world, Entity entity,
                                     SensoryBlackboard& blackboard,
                                     float dt, void* userData);
 
+/**
+ * @brief Nodo individual dentro de un `BehaviorTreeAsset`.
+ */
 struct BTNode {
-    static constexpr size_t MAX_CHILDREN = 8;
+    static constexpr size_t MAX_CHILDREN = 8; ///< Número máximo de hijos por nodo compuesto.
 
-    BTNodeType type{BTNodeType::Action};
-    std::array<uint16_t, MAX_CHILDREN> children{};
-    uint8_t childCount{0};
-    float paramFloat{0.0f};
-    int32_t paramInt{0};
-    BTLeafCallback callback{nullptr};
+    BTNodeType type{BTNodeType::Action};             ///< Tipo de nodo (compuesto, decorador u hoja).
+    std::array<uint16_t, MAX_CHILDREN> children{};   ///< Índices de los nodos hijos.
+    uint8_t childCount{0};                           ///< Cantidad de hijos conectados.
+    float paramFloat{0.0f};                          ///< Parámetro flotante (ej. duración de cooldown).
+    int32_t paramInt{0};                             ///< Parámetro entero (ej. repeticiones o umbral paralelo).
+    BTLeafCallback callback{nullptr};                ///< Función callback para nodos hoja.
 };
 
 /**
- * @brief [OPT-385] Definicion inmutable Data-Driven de un Behavior Tree en arreglo contiguo (0 heap).
+ * @brief Definición inmutable orientada a datos de un árbol de comportamiento en arreglo contiguo (0 heap).
  *
- * Puede compartirse como recurso Flyweight entre decenas de agentes ECS simultaneos.
+ * Puede compartirse como recurso Flyweight entre decenas de agentes ECS simultáneos.
  */
 struct BehaviorTreeAsset {
-    static constexpr size_t MAX_NODES = 64;
-    static constexpr uint16_t INVALID_NODE = 0xFFFFu;
+    static constexpr size_t MAX_NODES = 64;          ///< Capacidad máxima de nodos del árbol.
+    static constexpr uint16_t INVALID_NODE = 0xFFFFu; ///< Índice centinela para nodo inválido.
 
-    std::array<BTNode, MAX_NODES> nodes{};
-    uint16_t nodeCount{0};
-    uint16_t rootIndex{INVALID_NODE};
+    std::array<BTNode, MAX_NODES> nodes{};           ///< Arreglo fijo de nodos del árbol.
+    uint16_t nodeCount{0};                           ///< Cantidad de nodos registrados.
+    uint16_t rootIndex{INVALID_NODE};                ///< Índice del nodo raíz del árbol.
 
+    /**
+     * @brief Reinicia el asset eliminando todos los nodos y el índice raíz.
+     */
     void Clear() noexcept {
         nodeCount = 0;
         rootIndex = INVALID_NODE;
     }
 
+    /**
+     * @brief Añade un nuevo nodo al árbol y lo asigna como raíz si es el primero.
+     * @param type Tipo de nodo a crear.
+     * @param cb Callback opcional para nodos hoja.
+     * @param paramF Parámetro flotante opcional.
+     * @param paramI Parámetro entero opcional.
+     * @return Índice del nodo creado, o `INVALID_NODE` si se alcanzó `MAX_NODES`.
+     */
     uint16_t AddNode(BTNodeType type, BTLeafCallback cb = nullptr,
                      float paramF = 0.0f, int32_t paramI = 0) noexcept {
         if (nodeCount >= MAX_NODES) return INVALID_NODE;
@@ -86,6 +112,12 @@ struct BehaviorTreeAsset {
         return idx;
     }
 
+    /**
+     * @brief Conecta un nodo hijo a un nodo padre existente.
+     * @param parentIdx Índice del nodo padre.
+     * @param childIdx Índice del nodo hijo.
+     * @return `true` si la conexión se realizó con éxito.
+     */
     bool AttachChild(uint16_t parentIdx, uint16_t childIdx) noexcept {
         if (parentIdx >= nodeCount || childIdx >= nodeCount || parentIdx == childIdx) return false;
         BTNode& parent = nodes[parentIdx];
@@ -94,6 +126,10 @@ struct BehaviorTreeAsset {
         return true;
     }
 
+    /**
+     * @brief Comprueba si el árbol tiene un nodo raíz válido.
+     * @return `true` si el árbol es válido para evaluación.
+     */
     [[nodiscard]] bool IsValid() const noexcept {
         return rootIndex != INVALID_NODE && rootIndex < nodeCount;
     }

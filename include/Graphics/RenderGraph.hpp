@@ -14,42 +14,63 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-465] Nodo declarativo de pase en el RenderGraph (Frostbite GDC 2017 / RTR4 Cap. 20).
- * Usa puntero a funcion plano + void* userData (Zero-Alloc, 0 std::function, 0 heap).
+ * @brief Nodo declarativo de pase en el RenderGraph sin asignaciones dinámicas.
+ * Usa puntero a función plano y `void* userData`.
  */
 struct RenderPassNode {
+    /** @brief Firma del callback de ejecución de un pase. */
     using ExecuteFn = void (*)(void* userData);
 
-    const char* name{nullptr};
-    ProfileZone profileZone{ProfileZone::Render3D};
-    ExecuteFn executeFn{nullptr};
-    void* userData{nullptr};
-    bool enabled{true};
+    const char* name{nullptr};                        ///< Nombre descriptivo del pase.
+    ProfileZone profileZone{ProfileZone::Render3D};   ///< Zona de perfilado asociada en EngineProfiler.
+    ExecuteFn executeFn{nullptr};                     ///< Función de ejecución del pase.
+    void* userData{nullptr};                          ///< Puntero opaco de datos de usuario.
+    bool enabled{true};                               ///< Indica si el pase está habilitado para ejecutarse.
 };
 
 /**
- * @brief [OPT-465] Render Graph / Frame Graph declarativo ligero y Zero-Alloc.
+ * @brief Render Graph declarativo ligero y sin asignaciones dinámicas.
  * Orquesta secuencias multi-pass (ShadowPass, RTT Planar, HDR Scene, PostFX)
- * con perfilado automatico por zona en EngineProfiler.
+ * con perfilado automático por zona en EngineProfiler.
+ * @tparam MaxPasses Capacidad máxima de pases en el grafo.
  */
 template <uint32_t MaxPasses = 16u>
 class BasicRenderGraph {
     static_assert(MaxPasses > 0u, "BasicRenderGraph requiere MaxPasses > 0");
 public:
-    static constexpr uint32_t MAX_PASSES = MaxPasses;
+    static constexpr uint32_t MAX_PASSES = MaxPasses; ///< Capacidad máxima de pases soportados.
+    /** @brief Firma de hooks de inicio/fin de pase para perfilado de GPU. */
     using GpuPassHookFn = void (*)(uint32_t passIdx, const char* name, void* userData);
 
+    /**
+     * @brief Reinicia el grafo eliminando todos los pases registrados.
+     */
     void Reset() noexcept {
         m_passCount = 0u;
         m_executedCount = 0u;
     }
 
+    /**
+     * @brief Configura los hooks opcionales de inicio y fin de pase para perfilado GPU.
+     * @param beginFn Callback invocado antes de ejecutar cada pase.
+     * @param endFn Callback invocado después de ejecutar cada pase.
+     * @param userData Puntero de contexto pasado a ambos callbacks.
+     */
     void SetGpuProfilerHooks(GpuPassHookFn beginFn, GpuPassHookFn endFn, void* userData = nullptr) noexcept {
         m_gpuBeginFn = beginFn;
         m_gpuEndFn = endFn;
         m_gpuHookUserData = userData;
     }
 
+    /**
+     * @brief Agrega un nuevo pase al grafo de renderizado.
+     * @param name Nombre descriptivo del pase.
+     * @param zone Zona de perfilado en EngineProfiler.
+     * @param fn Función de ejecución del pase.
+     * @param userData Datos de usuario pasados a `fn`.
+     * @param enabled Indica si el pase se ejecutará en `Execute()`.
+     * @return true si el pase se registró; false si el grafo está lleno o `fn` es nulo.
+     */
     [[nodiscard]] bool AddPass(const char* name,
                                ProfileZone zone,
                                RenderPassNode::ExecuteFn fn,
@@ -67,6 +88,9 @@ public:
         return true;
     }
 
+    /**
+     * @brief Ejecuta secuencialmente todos los pases habilitados midiendo tiempos de CPU y GPU.
+     */
     void Execute() noexcept {
         m_executedCount = 0u;
         auto& profiler = EngineProfiler::Instance();
@@ -91,8 +115,23 @@ public:
         }
     }
 
+    /**
+     * @brief Obtiene el número total de pases registrados en el grafo.
+     * @return Cantidad de pases registrados.
+     */
     [[nodiscard]] uint32_t GetPassCount() const noexcept { return m_passCount; }
+
+    /**
+     * @brief Obtiene el número de pases habilitados ejecutados en la última llamada a `Execute()`.
+     * @return Cantidad de pases ejecutados.
+     */
     [[nodiscard]] uint32_t GetExecutedCount() const noexcept { return m_executedCount; }
+
+    /**
+     * @brief Obtiene una referencia constante al nodo del pase en el índice indicado.
+     * @param idx Índice del pase en el rango [0, GetPassCount()).
+     * @return Referencia constante a RenderPassNode.
+     */
     [[nodiscard]] const RenderPassNode& GetPass(uint32_t idx) const noexcept {
         static constexpr RenderPassNode kEmpty{};
         return (idx < m_passCount) ? m_passes[idx] : kEmpty;
@@ -107,6 +146,7 @@ private:
     void* m_gpuHookUserData{nullptr};
 };
 
+/// Alias de grafo de render estándar con capacidad para hasta 16 pases por frame.
 using RenderGraph = BasicRenderGraph<16u>;
 static_assert(sizeof(RenderGraph) <= 1024u, "RenderGraph debe ser ultra-ligero en stack (<= 1 KB)");
 

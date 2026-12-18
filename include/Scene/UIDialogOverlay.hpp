@@ -40,10 +40,26 @@ public:
         std::function<void()> onCancel = nullptr,
         bool dangerConfirm = false);
 
+    /**
+     * @brief Inicializa el contexto de UI del diálogo al apilarse en ModalStack.
+     */
     void OnAttach() override;
+
+    /**
+     * @brief Actualiza la entrada del usuario y la interacción con los botones del diálogo.
+     * @param dt Delta de tiempo en segundos.
+     */
     void Update(float dt) override;
+
+    /**
+     * @brief Renderiza el cuadro de diálogo modal y sus botones.
+     */
     void Render() override;
 
+    /**
+     * @brief Retorna el nombre identificador del overlay de diálogo.
+     * @return Cadena con el nombre del overlay.
+     */
     [[nodiscard]] const char* GetOverlayName() const noexcept override { return "UIDialogOverlay"; }
 
 private:

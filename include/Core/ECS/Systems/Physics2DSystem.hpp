@@ -23,10 +23,10 @@ namespace Neleo {
  * @brief Configuración global del paso de simulación física 2D.
  */
 struct Physics2DConfig {
-    float gravityX{0.0f};
-    float gravityY{980.0f};
-    float baumgarteSlop{0.01f};
-    float baumgartePercent{0.6f};
+    float gravityX{0.0f};          ///< Aceleración gravitacional en el eje X.
+    float gravityY{980.0f};        ///< Aceleración gravitacional en el eje Y.
+    float baumgarteSlop{0.01f};    ///< Margen de penetración tolerado antes de aplicar corrección posicional.
+    float baumgartePercent{0.6f};  ///< Fracción de corrección posicional aplicada por paso (estabilización Baumgarte).
 };
 
 /**
@@ -34,7 +34,7 @@ struct Physics2DConfig {
  */
 class Physics2DSystem {
 public:
-    static constexpr uint32_t MAX_BODIES = 256u;
+    static constexpr uint32_t MAX_BODIES = 256u; ///< Número máximo de cuerpos 2D procesados por paso.
 
     /**
      * @brief Ejecuta un paso de integración y resolución de colisiones 2D.

@@ -13,7 +13,7 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-246] Sistema de Audio Espacial 3D orientado a datos (AudioSpatialSystem).
+ * @brief Sistema de audio espacial 3D orientado a datos (AudioSpatialSystem).
  * 
  * Itera mediante Sparse-Set View conjunta sobre (TransformComponent, AudioEmitterComponent).
  * Sincroniza la posición espacial 3D física de los emisores acústicos con AudioEngine3D
@@ -21,7 +21,17 @@ namespace Neleo {
  */
 class AudioSpatialSystem {
 public:
+    /**
+     * @brief Sincroniza los emisores espaciales con AudioEngine3D usando paso de tiempo por defecto.
+     * @param world Mundo ECS activo.
+     */
     static void Update(ECSWorld& world);
+
+    /**
+     * @brief Sincroniza los emisores espaciales y actualiza el estado de reproducción.
+     * @param world Mundo ECS activo.
+     * @param dt Delta de tiempo del frame en segundos.
+     */
     static void Update(ECSWorld& world, float dt);
 };
 

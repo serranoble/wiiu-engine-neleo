@@ -16,13 +16,19 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-337] Cargador de Formatos Binarios de Esqueleto (.wskel) y Animación (.wanim).
- * 
+ * @brief Cargador de formatos binarios de esqueleto (.wskel) y animación (.wanim).
+ *
  * Implementa lectura branchless con decodificación big-endian nativa,
  * sin alocaciones dinámicas en caliente y con verificación de magia de 32 bits.
  */
 class AnimationLoader {
 public:
+    /**
+     * @brief Carga un esqueleto binario (.wskel) desde disco.
+     * @param path Ruta al archivo .wskel.
+     * @param outSkeleton Estructura Skeleton donde se almacenan las articulaciones cargadas.
+     * @return true si el archivo es válido y se cargó correctamente.
+     */
     static bool LoadSkeleton(const char* path, Skeleton& outSkeleton) {
         std::vector<uint8_t> buffer;
         if (!AssetManager::LoadBinaryFile(path, buffer) || buffer.size() < 32) {
@@ -84,6 +90,12 @@ public:
         return true;
     }
 
+    /**
+     * @brief Carga uno o más clips de animación binarios (.wanim) desde disco.
+     * @param path Ruta al archivo .wanim.
+     * @param outClips Vector de salida donde se almacenan los clips cargados.
+     * @return true si el archivo es válido y se cargaron los clips correctamente.
+     */
     static bool LoadClips(const char* path, std::vector<AnimationClip>& outClips) {
         std::vector<uint8_t> buffer;
         if (!AssetManager::LoadBinaryFile(path, buffer) || buffer.size() < 32) {

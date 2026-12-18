@@ -15,6 +15,10 @@ namespace Neleo::Input {
  */
 class InputSelfTest {
 public:
+    /**
+     * @brief Ejecuta todas las pruebas deterministas del subsistema de entrada.
+     * @param outReport Reporte donde se registran los resultados de cada prueba.
+     */
     static void RunAll(Diagnostics::EngineSelfTestReport& outReport);
 };
 

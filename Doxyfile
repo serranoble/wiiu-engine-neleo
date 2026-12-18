@@ -20,7 +20,8 @@ EXCLUDE_PATTERNS       = */Scene/SceneMenu.hpp \
                          */Scene/SceneQA_*.hpp \
                          */Scene/GraphicsQA*.hpp \
                          */Scene/NetTestModal.hpp \
-                         */Scene/Starfield3D.hpp
+                         */Scene/Starfield3D.hpp \
+                         */Graphics/*ShaderBinary.hpp
 
 EXTRACT_ALL            = NO
 EXTRACT_PRIVATE        = NO

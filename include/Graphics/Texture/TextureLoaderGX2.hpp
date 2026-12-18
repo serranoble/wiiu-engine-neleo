@@ -18,22 +18,28 @@
 #if defined(__WIIU__) || defined(__wiiu__)
 #include <gx2/texture.h>
 #else
+/**
+ * @brief Representación opaca de textura GPU en plataformas de escritorio (OpenGL 3.3).
+ */
 struct GX2Texture {
-    uint32_t glTextureId{0u};
-    uint32_t width{0u};
-    uint32_t height{0u};
-    uint32_t mipLevels{1u};
-    bool isCubeAtlas{false};
+    uint32_t glTextureId{0u}; ///< Identificador de textura OpenGL.
+    uint32_t width{0u};       ///< Ancho en píxeles.
+    uint32_t height{0u};      ///< Alto en píxeles.
+    uint32_t mipLevels{1u};   ///< Niveles de mipmap asignados.
+    bool isCubeAtlas{false};  ///< Indica si la textura almacena un atlas cúbico.
 };
 #endif
 
 namespace Neleo::Graphics {
 
+/**
+ * @brief Presets de gradación cromática (Color LUT 3D 16x16x16).
+ */
 enum class ColorLUTPreset : uint8_t {
-    Neutral       = 0u,
-    WarmCinematic = 1u,
-    CoolNoir      = 2u,
-    Vivid         = 3u
+    Neutral       = 0u, ///< Identidad sin alteración cromática.
+    WarmCinematic = 1u, ///< Tonos cálidos cinematográficos con contraste suave.
+    CoolNoir      = 2u, ///< Desaturación parcial y sombras frías.
+    Vivid         = 3u  ///< Saturación y contraste realzados.
 };
 
 } // namespace Neleo::Graphics

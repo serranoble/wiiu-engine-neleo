@@ -17,14 +17,24 @@
 namespace Neleo {
 
 /**
- * @brief [Hito 133] Utilidad compartida de raycast analitico para brazos de camara (Cap. 17).
+ * @brief Utilidad compartida de raycast analítico para brazos de cámara.
  *
- * Evita duplicacion de logica geometrica entre `SpringArmSystem` y `OrbitCameraSystem`:
- * - Interseccion Ray-Sphere analitica.
- * - Interseccion Ray-AABB por algoritmo de slabs de Kay-Kajiya.
+ * Evita duplicación de lógica geométrica entre `SpringArmSystem` y `OrbitCameraSystem`:
+ * - Intersección Ray-Sphere analítica.
+ * - Intersección Ray-AABB por algoritmo de slabs de Kay-Kajiya.
  * - Barrido unificado sobre `ColliderComponent` (`Layer_StaticWorld`) y `BoundingVolumeComponent`.
  */
 struct CameraRaycastHelper {
+    /**
+     * @brief Calcula la intersección analítica entre un rayo y una esfera.
+     * @param origin Origen del rayo en espacio de mundo.
+     * @param dirNorm Dirección normalizada del rayo.
+     * @param center Centro de la esfera.
+     * @param radius Radio de la esfera.
+     * @param maxDist Distancia máxima de evaluación.
+     * @param outHitDist Distancia de impacto resultante si hay intersección.
+     * @return `true` si el rayo impacta la esfera dentro de `(0, maxDist)`.
+     */
     static inline bool IntersectRaySphere(const Point3D& origin,
                                           const Point3D& dirNorm,
                                           const Point3D& center,
@@ -57,6 +67,16 @@ struct CameraRaycastHelper {
         return false;
     }
 
+    /**
+     * @brief Calcula la intersección entre un rayo y una caja delimitadora alineada a ejes (AABB).
+     * @param origin Origen del rayo en espacio de mundo.
+     * @param dirNorm Dirección normalizada del rayo.
+     * @param boxMin Esquina mínima del AABB.
+     * @param boxMax Esquina máxima del AABB.
+     * @param maxDist Distancia máxima de evaluación.
+     * @param outHitDist Distancia de impacto resultante si hay intersección.
+     * @return `true` si el rayo impacta el AABB dentro de `(0, maxDist)`.
+     */
     static inline bool IntersectRayAABB(const Point3D& origin,
                                         const Point3D& dirNorm,
                                         const Point3D& boxMin,
@@ -99,6 +119,19 @@ struct CameraRaycastHelper {
         return false;
     }
 
+    /**
+     * @brief Realiza un barrido desde un pivote hacia la cámara contra el mundo estático.
+     * @param world Mundo ECS con los colliders y volúmenes delimitadores.
+     * @param ignoreEntity Entidad a ignorar durante el barrido (normalmente el objetivo de la cámara).
+     * @param pivot Punto pivote de origen del rayo.
+     * @param rayDirNorm Dirección normalizada desde el pivote hacia la cámara.
+     * @param targetDist Distancia objetivo deseada.
+     * @param minDist Distancia mínima permitida.
+     * @param probeRadius Radio de la sonda de colisión.
+     * @param minGroundY Altura mínima de suelo permitida.
+     * @param includeBoundingVolumes Si es `true`, incluye `BoundingVolumeComponent` en el barrido.
+     * @return Distancia máxima segura sin colisión en `[minDist, targetDist]`.
+     */
     static inline float SweepWorld(ECSWorld& world,
                                    Entity ignoreEntity,
                                    const Point3D& pivot,

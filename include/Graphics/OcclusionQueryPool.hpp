@@ -14,20 +14,22 @@
 namespace Neleo::Graphics {
 
 /**
- * @brief [RTR4 Ola 5 - Cap. 19.7] Pool de Occlusion Culling con doble buffer (1 frame de latencia, Zero-Alloc).
+ * @brief Pool de Occlusion Culling con doble buffer (1 frame de latencia, sin asignaciones dinámicas).
  *
- * - Windows OpenGL 3.3 Core: GL_ANY_SAMPLES_PASSED hardware occlusion queries.
+ * - Windows OpenGL 3.3 Core: consultas de oclusión por hardware (`GL_ANY_SAMPLES_PASSED`).
  * - Wii U GX2: Conservative Software Z-Buffer Occlusion (64x36) con 1 frame de latencia
- *   (WUT no expone GX2BeginOcclusionQuery) y guarda ProcUI/Foreground.
+ *   y guarda ProcUI/Foreground.
  */
 class OcclusionQueryPool {
 public:
-    static constexpr uint32_t MAX_QUERIES = 64u;
-    static constexpr uint32_t RING_FRAMES = 2u;
-    static constexpr uint32_t SW_ZBUF_W = 64u;
-    static constexpr uint32_t SW_ZBUF_H = 36u;
+    static constexpr uint32_t MAX_QUERIES = 64u; ///< Número máximo de consultas de oclusión simultáneas.
+    static constexpr uint32_t RING_FRAMES = 2u;  ///< Cantidad de frames en el doble buffer.
+    static constexpr uint32_t SW_ZBUF_W = 64u;   ///< Ancho del Z-buffer por software en Wii U.
+    static constexpr uint32_t SW_ZBUF_H = 36u;   ///< Alto del Z-buffer por software en Wii U.
 
+    /** @brief Constructor por defecto. */
     OcclusionQueryPool() noexcept = default;
+    /** @brief Destructor que libera las consultas de oclusión. */
     ~OcclusionQueryPool() { Shutdown(); }
 
     OcclusionQueryPool(const OcclusionQueryPool&) = delete;
@@ -35,20 +37,78 @@ public:
     OcclusionQueryPool(OcclusionQueryPool&&) = delete;
     OcclusionQueryPool& operator=(OcclusionQueryPool&&) = delete;
 
+    /**
+     * @brief Inicializa el pool de consultas de oclusión en GPU o software.
+     * @return true si la inicialización tuvo éxito; false en caso contrario.
+     */
     bool Initialize() noexcept;
+
+    /**
+     * @brief Libera las consultas de hardware y restablece el estado interno.
+     */
     void Shutdown() noexcept;
 
+    /**
+     * @brief Inicia un nuevo frame de oclusión y recopila resultados del frame anterior.
+     */
     void BeginFrame() noexcept;
+
+    /**
+     * @brief Inicia una consulta de oclusión en el slot indicado.
+     * @param slot Índice del slot en el rango [0, MAX_QUERIES).
+     */
     void BeginQuery(uint32_t slot) noexcept;
+
+    /**
+     * @brief Finaliza la consulta de oclusión activa en el slot indicado.
+     * @param slot Índice del slot en el rango [0, MAX_QUERIES).
+     */
     void EndQuery(uint32_t slot) noexcept;
 
+    /**
+     * @brief Envía una caja oclusora al Z-buffer conservador por software.
+     * @param worldBounds Caja envolvente AABB en espacio mundo.
+     * @param viewProj Matriz combinada View-Projection.
+     */
     void SubmitOccluderBox(const SpatialAABB& worldBounds, const Matrix4x4& viewProj) noexcept;
+
+    /**
+     * @brief Evalúa si una caja AABB es potencialmente visible contra el Z-buffer por software.
+     * @param slot Índice del slot de consulta.
+     * @param worldBounds Caja envolvente AABB en espacio mundo.
+     * @param viewProj Matriz combinada View-Projection.
+     */
     void TestQueryBox(uint32_t slot, const SpatialAABB& worldBounds, const Matrix4x4& viewProj) noexcept;
+
+    /**
+     * @brief Marca un slot como visible de forma conservadora para el frame actual.
+     * @param slot Índice del slot de consulta.
+     */
     void MarkConservativeVisible(uint32_t slot) noexcept;
 
+    /**
+     * @brief Consulta si el slot resultó visible en el último frame completado.
+     * @param slot Índice del slot de consulta.
+     * @return true si fue visible o no hay resultado previo; false si quedó ocluido.
+     */
     [[nodiscard]] bool IsVisibleLastFrame(uint32_t slot) const noexcept;
+
+    /**
+     * @brief Obtiene el número de consultas descartadas por oclusión en el último frame.
+     * @return Cantidad de objetos ocluidos.
+     */
     [[nodiscard]] uint32_t GetCulledCount() const noexcept;
+
+    /**
+     * @brief Obtiene el número de consultas activas evaluadas en el último frame.
+     * @return Cantidad de consultas activas.
+     */
     [[nodiscard]] uint32_t GetActiveQueryCount() const noexcept { return m_activeQueriesLastFrame; }
+
+    /**
+     * @brief Indica si el pool de oclusión está inicializado.
+     * @return true si está inicializado; false en caso contrario.
+     */
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
 
 private:

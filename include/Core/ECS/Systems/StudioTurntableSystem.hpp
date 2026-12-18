@@ -12,7 +12,7 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-302] Sistema ECS para actualización desacoplada de plataformas de estudio (StudioTurntableSystem).
+ * @brief Sistema ECS para actualización desacoplada de plataformas de estudio (StudioTurntableSystem).
  * 
  * Gestiona la integración temporal de rotación turntable continua,
  * el amortiguamiento exponencial hacia los ángulos objetivos y la renormalización acoplada
@@ -20,6 +20,11 @@ namespace Neleo {
  */
 class StudioTurntableSystem {
 public:
+    /**
+     * @brief Integra la rotación y amortiguamiento de las plataformas turntable activas.
+     * @param world Mundo ECS activo.
+     * @param dt Delta de tiempo del frame en segundos.
+     */
     static void Update(ECSWorld& world, float dt);
 };
 

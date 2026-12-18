@@ -23,38 +23,38 @@ enum class RigidBodyMotionType : uint8_t {
 };
 
 /**
- * @brief [Hito 131] Componente de Cuerpo Rígido 3D para Simulación Física (Cap. 14).
+ * @brief Componente de cuerpo rígido 3D para simulación física.
  *
  * Almacena estado inercial (masa e inversa de tensor de inercia local), orientación
  * en SO(3) mediante cuaternión, velocidades lineal/angular, acumuladores de fuerza/torque,
  * propiedades de material (restitución y fricción de Coulomb) e hibernación (sleeping).
  */
 struct RigidBodyComponent {
-    RigidBodyMotionType motionType{RigidBodyMotionType::Dynamic};
+    RigidBodyMotionType motionType{RigidBodyMotionType::Dynamic}; ///< Clasificación cinemática del cuerpo.
 
-    float mass{1.0f};
-    float invMass{1.0f};
-    Point3D invInertiaLocal{1.0f, 1.0f, 1.0f};
+    float mass{1.0f};                             ///< Masa en kilogramos.
+    float invMass{1.0f};                          ///< Inversa de la masa (0.0 para Static/Kinematic).
+    Point3D invInertiaLocal{1.0f, 1.0f, 1.0f};    ///< Diagonal inversa del tensor de inercia en espacio local.
 
-    Quaternion orientation{Quaternion::Identity()};
+    Quaternion orientation{Quaternion::Identity()}; ///< Orientación actual en SO(3).
 
-    Point3D linearVelocity{0.0f, 0.0f, 0.0f};
-    Point3D angularVelocity{0.0f, 0.0f, 0.0f};
+    Point3D linearVelocity{0.0f, 0.0f, 0.0f};     ///< Velocidad lineal en m/s.
+    Point3D angularVelocity{0.0f, 0.0f, 0.0f};    ///< Velocidad angular en rad/s.
 
-    Point3D forceAccum{0.0f, 0.0f, 0.0f};
-    Point3D torqueAccum{0.0f, 0.0f, 0.0f};
+    Point3D forceAccum{0.0f, 0.0f, 0.0f};         ///< Acumulador de fuerza lineal en Newtons.
+    Point3D torqueAccum{0.0f, 0.0f, 0.0f};        ///< Acumulador de torque en N*m.
 
-    float restitution{0.35f};
-    float friction{0.55f};
-    float linearDamping{0.12f};
-    float angularDamping{0.25f};
-    float gravityScale{1.0f};
+    float restitution{0.35f};                     ///< Coeficiente de restitución elástica [0.0, 1.0].
+    float friction{0.55f};                        ///< Coeficiente de fricción de Coulomb.
+    float linearDamping{0.12f};                   ///< Amortiguamiento lineal.
+    float angularDamping{0.25f};                  ///< Amortiguamiento angular.
+    float gravityScale{1.0f};                     ///< Factor multiplicador de gravedad.
 
-    float sleepTimer{0.0f};
-    bool isSleeping{false};
-    bool canSleep{true};
-    bool enableCCD{false};
-    float ccdMotionThreshold{0.25f};
+    float sleepTimer{0.0f};                       ///< Tiempo acumulado en reposo antes de hibernar.
+    bool isSleeping{false};                       ///< true si el cuerpo está hibernando.
+    bool canSleep{true};                          ///< true si se permite la hibernación automática.
+    bool enableCCD{false};                        ///< true para habilitar detección continua de colisiones.
+    float ccdMotionThreshold{0.25f};              ///< Umbral de desplazamiento para activar CCD.
 
     /**
      * @brief Despierta el cuerpo rígido e invalida el contador de hibernación.

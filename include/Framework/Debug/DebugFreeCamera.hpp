@@ -14,7 +14,7 @@
 namespace Neleo {
 
 /**
- * @brief [Fase 4a - Jason Gregory Cap. 10.5] Camara Libre Universal de Depuracion (Zero-Alloc).
+ * @brief Cámara libre universal de depuración (Zero-Alloc).
  *
  * Permite volar libremente por cualquier escena 3D (`GameScene3D` o `GraphicsQASceneBase`)
  * independientemente de si la simulacion principal esta pausada mediante `GameClock`.
@@ -27,16 +27,20 @@ namespace Neleo {
  */
 class DebugFreeCamera {
 public:
-    static constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
-    static constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f;
+    static constexpr float kDegToRad = 3.14159265358979323846f / 180.0f; ///< Factor de conversión de grados a radianes.
+    static constexpr float kRadToDeg = 180.0f / 3.14159265358979323846f; ///< Factor de conversión de radianes a grados.
 
-    Point3D position{0.0f, 3.0f, 10.0f};
-    float yawDeg{0.0f};
-    float pitchDeg{-10.0f};
-    float moveSpeed{12.0f};
-    float lookSpeedDeg{110.0f};
-    bool active{false};
+    Point3D position{0.0f, 3.0f, 10.0f}; ///< Posición actual de la cámara en el mundo.
+    float yawDeg{0.0f};                  ///< Ángulo de guiñada (yaw) en grados.
+    float pitchDeg{-10.0f};              ///< Ángulo de cabeceo (pitch) en grados.
+    float moveSpeed{12.0f};              ///< Velocidad base de desplazamiento en unidades por segundo.
+    float lookSpeedDeg{110.0f};          ///< Velocidad de rotación en grados por segundo.
+    bool active{false};                  ///< Indica si la cámara libre está activa.
 
+    /**
+     * @brief Obtiene la instancia única de la cámara libre de depuración.
+     * @return Referencia al singleton DebugFreeCamera.
+     */
     static DebugFreeCamera& Instance() noexcept {
         static DebugFreeCamera s_instance;
         return s_instance;
@@ -47,6 +51,9 @@ public:
     DebugFreeCamera(DebugFreeCamera&&) = delete;
     DebugFreeCamera& operator=(DebugFreeCamera&&) = delete;
 
+    /**
+     * @brief Restaura la posición, orientación y velocidades a sus valores por defecto.
+     */
     void Reset() noexcept {
         position = Point3D{0.0f, 3.0f, 10.0f};
         yawDeg = 0.0f;
@@ -56,17 +63,27 @@ public:
         active = false;
     }
 
+    /**
+     * @brief Activa o desactiva la cámara libre.
+     * @param enabled true para activar la cámara libre, false para desactivarla.
+     */
     void SetActive(bool enabled) noexcept {
         active = enabled;
     }
 
+    /**
+     * @brief Indica si la cámara libre está activa.
+     * @return true si está activa.
+     */
     [[nodiscard]] bool IsActive() const noexcept {
         return active;
     }
 
     /**
-     * @brief Sincroniza la posicion/orientacion de espera mientras la camara libre esta inactiva,
+     * @brief Sincroniza la posición y orientación de espera mientras la cámara libre está inactiva,
      *        evitando saltos abruptos al activar `cam.free`.
+     * @param camPos Posición actual de la cámara de la escena.
+     * @param lookDir Vector de dirección hacia donde mira la cámara.
      */
     void SetStandbyPoseFromLookDir(const Point3D& camPos, const Point3D& lookDir) noexcept {
         if (active) return;
@@ -77,6 +94,12 @@ public:
         yawDeg = std::atan2(dir.x, -dir.z) * kRadToDeg;
     }
 
+    /**
+     * @brief Sincroniza la posición y ángulos de espera mientras la cámara libre está inactiva.
+     * @param camPos Posición de la cámara en el mundo.
+     * @param inYawDeg Ángulo de guiñada (yaw) en grados.
+     * @param inPitchDeg Ángulo de cabeceo (pitch) en grados.
+     */
     void SetStandbyPoseAngles(const Point3D& camPos, float inYawDeg, float inPitchDeg) noexcept {
         if (active) return;
         position = camPos;
@@ -84,6 +107,11 @@ public:
         pitchDeg = std::clamp(inPitchDeg, -85.0f, 85.0f);
     }
 
+    /**
+     * @brief Actualiza la posición y orientación de la cámara según la entrada del mando.
+     * @param dt Delta de tiempo en segundos.
+     * @param pad Estado actual del mando virtual.
+     */
     void Update(float dt, const VirtualGamepad& pad) noexcept {
         if (!active || dt <= 0.0f) return;
 
@@ -123,6 +151,10 @@ public:
         }
     }
 
+    /**
+     * @brief Calcula el vector unitario frontal según los ángulos actuales de yaw y pitch.
+     * @return Vector de dirección frontal.
+     */
     [[nodiscard]] Point3D GetForwardVector() const noexcept {
         const float radYaw = yawDeg * kDegToRad;
         const float radPitch = pitchDeg * kDegToRad;
@@ -133,10 +165,18 @@ public:
         return Point3D{sinY * cosP, sinP, -cosY * cosP};
     }
 
+    /**
+     * @brief Obtiene la posición actual de la cámara libre.
+     * @return Posición en coordenadas del mundo.
+     */
     [[nodiscard]] Point3D GetPosition() const noexcept {
         return position;
     }
 
+    /**
+     * @brief Construye la matriz de vista correspondiente a la pose actual de la cámara libre.
+     * @return Matriz de vista 4x4.
+     */
     [[nodiscard]] Matrix4x4 GetViewMatrix() const noexcept {
         const Point3D forward = GetForwardVector();
         return Matrix4x4::LookAt(position, position + forward, Point3D{0.0f, 1.0f, 0.0f});

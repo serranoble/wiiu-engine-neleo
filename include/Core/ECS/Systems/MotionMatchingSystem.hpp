@@ -11,10 +11,15 @@
 namespace Neleo {
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.12] Sistema ECS que evalua MotionMatchingComponent sobre AnimatorComponent.
+ * @brief Sistema ECS que evalúa MotionMatchingComponent sobre AnimatorComponent.
  */
 class MotionMatchingSystem {
 public:
+    /**
+     * @brief Evalúa los componentes de motion matching y selecciona los clips o transiciones óptimas.
+     * @param world Mundo ECS activo.
+     * @param dt Delta de tiempo del frame en segundos.
+     */
     static void Update(ECSWorld& world, float dt) noexcept;
 };
 

@@ -13,7 +13,7 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-253] Sistema de Cálculo de Cámaras 3D orientado a datos (CameraSystem).
+ * @brief Sistema de cálculo de cámaras 3D orientado a datos (CameraSystem).
  * 
  * Itera linealmente sobre (TransformComponent, CameraComponent).
  * Calcula matrices View, Projection y View-Projection en columna-mayor,
@@ -21,6 +21,10 @@ namespace Neleo {
  */
 class CameraSystem {
 public:
+    /**
+     * @brief Recalcula las matrices View, Projection y View-Projection de todas las cámaras activas.
+     * @param world Mundo ECS activo.
+     */
     static void Update(ECSWorld& world);
 };
 

@@ -52,14 +52,31 @@ enum class VirtualButton : uint32_t {
     Touch       = (1u << 17)   // Contacto en pantalla táctil resistiva
 };
 
+/**
+ * @brief Operador OR bit a bit para combinar máscaras de botones virtuales.
+ * @param a Primera máscara de botones.
+ * @param b Segunda máscara de botones.
+ * @return Máscara combinada.
+ */
 inline constexpr VirtualButton operator|(VirtualButton a, VirtualButton b) noexcept {
     return static_cast<VirtualButton>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
 }
 
+/**
+ * @brief Operador AND bit a bit para filtrar máscaras de botones virtuales.
+ * @param a Primera máscara de botones.
+ * @param b Segunda máscara de botones.
+ * @return Máscara resultante de la intersección.
+ */
 inline constexpr VirtualButton operator&(VirtualButton a, VirtualButton b) noexcept {
     return static_cast<VirtualButton>(static_cast<uint32_t>(a) & static_cast<uint32_t>(b));
 }
 
+/**
+ * @brief Operador NOT bit a bit para invertir una máscara de botones virtuales.
+ * @param a Máscara de botones a invertir.
+ * @return Máscara invertida.
+ */
 inline constexpr VirtualButton operator~(VirtualButton a) noexcept {
     return static_cast<VirtualButton>(~static_cast<uint32_t>(a));
 }
@@ -68,47 +85,53 @@ inline constexpr VirtualButton operator~(VirtualButton a) noexcept {
  * @brief Estado de stick analógico con zona muerta radial procesada.
  */
 struct AnalogStick {
-    float x{0.0f};          // [-1.0f, 1.0f] (Negativo = Izquierda, Positivo = Derecha)
-    float y{0.0f};          // [-1.0f, 1.0f] (Negativo = Abajo, Positivo = Arriba)
-    float magnitude{0.0f};  // [0.0f, 1.0f]  (Magnitud euclidiana filtrada)
+    float x{0.0f};          ///< Eje horizontal normalizado `[-1.0, 1.0]` (negativo = izquierda).
+    float y{0.0f};          ///< Eje vertical normalizado `[-1.0, 1.0]` (negativo = abajo).
+    float magnitude{0.0f};  ///< Magnitud euclidiana filtrada `[0.0, 1.0]`.
 };
 
 /**
  * @brief Gatillos analógicos normalizados.
  */
 struct AnalogTriggers {
-    float left{0.0f};   // [0.0f, 1.0f] (Gatillo L analógico de Classic Controller o XInput)
-    float right{0.0f};  // [0.0f, 1.0f] (Gatillo R analógico de Classic Controller o XInput)
+    float left{0.0f};   ///< Gatillo izquierdo analógico `[0.0, 1.0]`.
+    float right{0.0f};  ///< Gatillo derecho analógico `[0.0, 1.0]`.
 };
 
 /**
  * @brief Datos de orientación y aceleración de sensores inerciales (IMU).
  */
 struct MotionState {
-    float accX{0.0f};
-    float accY{0.0f};
-    float accZ{0.0f};
-    float pitch{0.0f};
-    float roll{0.0f};
-    float yaw{0.0f};
-    bool hasMotion{false};
+    float accX{0.0f};      ///< Aceleración lineal en eje X.
+    float accY{0.0f};      ///< Aceleración lineal en eje Y.
+    float accZ{0.0f};      ///< Aceleración lineal en eje Z.
+    float pitch{0.0f};     ///< Inclinación (cabeceo) en radianes.
+    float roll{0.0f};      ///< Alabeo (balanceo) en radianes.
+    float yaw{0.0f};       ///< Guiñada (orientación horizontal) en radianes.
+    bool hasMotion{false}; ///< Indica si el dispositivo reporta datos IMU válidos.
 };
 
 /**
  * @brief Estado de la pantalla táctil resistiva del GamePad DRC o ratón PC.
  */
 struct TouchState {
-    bool active{false};
-    bool justPressed{false};
-    float x{0.0f}; // Coordenadas virtuales normalizadas a 1280x720
-    float y{0.0f};
+    bool active{false};      ///< Indica si hay contacto táctil o clic izquierdo activo.
+    bool justPressed{false}; ///< true únicamente en el fotograma en que inicia el contacto.
+    float x{0.0f};           ///< Coordenada X virtual normalizada a resolución 1280x720.
+    float y{0.0f};           ///< Coordenada Y virtual normalizada a resolución 1280x720.
 };
 
 /**
- * @brief [Jason Gregory Cap. 8.2: "Input Processing - Radial Deadzone"]
- * Aplica zona muerta radial continua con remapeo suave de magnitud.
+ * @brief Aplica zona muerta radial continua con remapeo suave de magnitud.
+ *
  * Evita la truncación diagonal de la zona muerta axial tradicional,
  * preservando la trayectoria circular y la fluidez analógica de los potenciómetros.
+ *
+ * @param rawX Lectura cruda del eje X.
+ * @param rawY Lectura cruda del eje Y.
+ * @param deadzone Radio de la zona muerta radial.
+ * @param maxVal Valor máximo esperado de lectura cruda.
+ * @return Estructura AnalogStick normalizada y filtrada.
  */
 inline AnalogStick ApplyRadialDeadzone(float rawX, float rawY, float deadzone = 0.18f, float maxVal = 1.0f) noexcept {
     float mag = std::sqrt(rawX * rawX + rawY * rawY);
@@ -129,34 +152,57 @@ inline AnalogStick ApplyRadialDeadzone(float rawX, float rawY, float deadzone = 
  * Representación canónica de un controlador virtual por jugador.
  */
 struct VirtualGamepad {
-    ControllerType type{ControllerType::Disconnected};
-    bool isConnected{false};
-    uint8_t batteryLevel{100};  // 0 a 100%
-    uint32_t buttonsHold{0};    // Botones actualmente presionados
-    uint32_t buttonsTrigger{0}; // Flanco de subida (presionados en este fotograma)
-    uint32_t buttonsRelease{0}; // Flanco de bajada (liberados en este fotograma)
-    AnalogStick leftStick;
-    AnalogStick rightStick;
-    AnalogTriggers triggers;
-    MotionState motion;
-    TouchState touch;
+    ControllerType type{ControllerType::Disconnected}; ///< Tipo de controlador físico conectado.
+    bool isConnected{false};                           ///< Indica si el mando está conectado.
+    uint8_t batteryLevel{100};                         ///< Nivel de batería en porcentaje `[0, 100]`.
+    uint32_t buttonsHold{0};                           ///< Máscara de botones mantenidos en este fotograma.
+    uint32_t buttonsTrigger{0};                        ///< Máscara de botones presionados en este fotograma (flanco de subida).
+    uint32_t buttonsRelease{0};                        ///< Máscara de botones liberados en este fotograma (flanco de bajada).
+    AnalogStick leftStick;                             ///< Estado del stick analógico izquierdo.
+    AnalogStick rightStick;                            ///< Estado del stick analógico derecho.
+    AnalogTriggers triggers;                           ///< Estado de los gatillos analógicos.
+    MotionState motion;                                ///< Estado de los sensores inerciales (IMU).
+    TouchState touch;                                  ///< Estado de la pantalla táctil o puntero.
 
+    /**
+     * @brief Indica si un botón virtual se mantiene presionado.
+     * @param btn Botón virtual a consultar.
+     * @return true si el botón está presionado.
+     */
     [[nodiscard]] constexpr bool IsHeld(VirtualButton btn) const noexcept {
         return (buttonsHold & static_cast<uint32_t>(btn)) != 0;
     }
 
+    /**
+     * @brief Indica si un botón virtual fue presionado en el fotograma actual.
+     * @param btn Botón virtual a consultar.
+     * @return true si ocurrió un flanco de subida en este fotograma.
+     */
     [[nodiscard]] constexpr bool WasJustPressed(VirtualButton btn) const noexcept {
         return (buttonsTrigger & static_cast<uint32_t>(btn)) != 0;
     }
 
+    /**
+     * @brief Indica si un botón virtual fue liberado en el fotograma actual.
+     * @param btn Botón virtual a consultar.
+     * @return true si ocurrió un flanco de bajada en este fotograma.
+     */
     [[nodiscard]] constexpr bool WasJustReleased(VirtualButton btn) const noexcept {
         return (buttonsRelease & static_cast<uint32_t>(btn)) != 0;
     }
 
+    /**
+     * @brief Indica si hay al menos un botón mantenido actualmente.
+     * @return true si cualquier botón está presionado.
+     */
     [[nodiscard]] constexpr bool IsAnyButtonHeld() const noexcept {
         return buttonsHold != 0;
     }
 
+    /**
+     * @brief Indica si algún botón fue disparado en el fotograma actual.
+     * @return true si al menos un botón tuvo flanco de subida.
+     */
     [[nodiscard]] constexpr bool IsAnyButtonTriggered() const noexcept {
         return buttonsTrigger != 0;
     }

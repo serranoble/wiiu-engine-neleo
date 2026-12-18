@@ -17,54 +17,60 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-30 / OPT-184 / OPT-308 / OPT-399] Estado de una solicitud de lectura VFS asincrona.
+ * @brief Estado de una solicitud de lectura VFS asíncrona.
  */
 enum class VFSRequestStatus : uint8_t {
-    Free = 0,
-    Pending,
-    Completed,
-    Failed
+    Free = 0,  ///< Ranura libre disponible.
+    Pending,   ///< Lectura en curso o encolada en trabajador.
+    Completed, ///< Lectura completada con éxito.
+    Failed     ///< Error durante la resolución o lectura del archivo.
 };
 
 /**
- * @brief Bloque alineado a 256 bytes para carga Zero-Copy en MEM2 / superficies GPU GX2.
+ * @brief Bloque alineado a 256 bytes para carga Zero-Copy en MEM2 o superficies GPU GX2.
  */
 struct VFSAlignedBuffer {
-    void* data{nullptr};
-    size_t size{0};
-    size_t alignment{256};
-    MemoryTag tag{MemoryTag::General};
+    void* data{nullptr};                ///< Puntero al bloque de memoria alineado.
+    size_t size{0};                     ///< Tamaño útil de los datos en bytes.
+    size_t alignment{256};              ///< Alineación aplicada al bloque en bytes.
+    MemoryTag tag{MemoryTag::General};  ///< Categoría de memoria registrada.
 
+    /// @brief Indica si el búfer contiene memoria válida asignada.
+    /// @return true si data != nullptr y size > 0.
     [[nodiscard]] bool IsValid() const noexcept { return data != nullptr && size > 0; }
 };
 
 /**
- * @brief Handle generacional ligero para solicitudes de E/S asincrona en Core 2.
+ * @brief Handle generacional ligero para solicitudes de E/S asíncrona en Core 2.
  */
 struct VFSRequestHandle {
-    uint16_t slot{0xFFFFu};
-    uint16_t generation{0};
+    uint16_t slot{0xFFFFu};   ///< Índice de ranura en el pool de solicitudes.
+    uint16_t generation{0};   ///< Contador de generación para evitar colisiones.
 
+    /// @brief Indica si el handle referencia una ranura válida.
+    /// @return true si slot != 0xFFFFu.
     [[nodiscard]] bool IsValid() const noexcept { return slot != 0xFFFFu; }
 };
 
 /**
- * @brief [OPT-30 / OPT-184 / OPT-308 / OPT-399] Virtual File System (VFS) Asincrono Zero-Copy.
+ * @brief Virtual File System (VFS) asíncrono Zero-Copy.
  *
- * Unifica los puntos de montaje logicos del motor:
- * - "content:/" -> Assets empaquetados (resueltos via AssetManager con cache O(1))
- * - "save:/"    -> Espacio de guardado persistente (resuelto via StorageManager)
+ * Unifica los puntos de montaje lógicos del motor:
+ * - `"content:/"` -> Assets empaquetados (resueltos vía AssetManager con caché O(1))
+ * - `"save:/"`    -> Espacio de guardado persistente (resuelto vía StorageManager)
  *
- * Permite streaming asincrono en Core 2 (via JobSystem) directamente hacia memoria
- * alineada a 256 bytes (MemoryManager::AllocAligned), evitando copias intermedias
+ * Permite streaming asíncrono en Core 2 (vía JobSystem) directamente hacia memoria
+ * alineada a 256 bytes (`MemoryManager::AllocAligned`), evitando copias intermedias
  * y bloqueos del hilo principal (Core 1) a 60 FPS.
  */
 class VirtualFileSystem {
 public:
-    static constexpr size_t MAX_ASYNC_REQUESTS = 16;
-    static constexpr size_t DEFAULT_ALIGNMENT  = 256;
-    static constexpr size_t STREAM_CHUNK_SIZE  = 256 * 1024;
+    static constexpr size_t MAX_ASYNC_REQUESTS = 16;          ///< Máximo de solicitudes asíncronas simultáneas.
+    static constexpr size_t DEFAULT_ALIGNMENT  = 256;         ///< Alineación por defecto en bytes (256 B).
+    static constexpr size_t STREAM_CHUNK_SIZE  = 256 * 1024;  ///< Tamaño de ráfaga de lectura en bytes (256 KB).
 
+    /// @brief Obtiene la instancia singleton del sistema de archivos virtual.
+    /// @return Referencia a la instancia única de VirtualFileSystem.
     static VirtualFileSystem& Instance() noexcept;
 
     VirtualFileSystem(const VirtualFileSystem&) = delete;
@@ -72,7 +78,10 @@ public:
     VirtualFileSystem(VirtualFileSystem&&) = delete;
     VirtualFileSystem& operator=(VirtualFileSystem&&) = delete;
 
+    /// @brief Inicializa el pool de solicitudes asíncronas del VFS.
     void Initialize() noexcept;
+
+    /// @brief Espera o cancela solicitudes pendientes y finaliza el VFS.
     void Shutdown() noexcept;
 
     /**
@@ -103,6 +112,11 @@ public:
                                                  MemoryTag tag = MemoryTag::General,
                                                  const char* label = "VFS_Async") noexcept;
 
+    /**
+     * @brief Consulta el estado actual de una solicitud de lectura asíncrona.
+     * @param handle Manejador de la solicitud.
+     * @return Estado de la solicitud.
+     */
     [[nodiscard]] VFSRequestStatus GetRequestStatus(VFSRequestHandle handle) const noexcept;
 
     /**
@@ -120,6 +134,10 @@ public:
      */
     void WaitAll() noexcept;
 
+    /**
+     * @brief Retorna el número de solicitudes asíncronas actualmente en vuelo.
+     * @return Cantidad de solicitudes activas.
+     */
     [[nodiscard]] uint32_t GetActiveRequestCount() const noexcept;
 
 private:

@@ -23,6 +23,7 @@ namespace Neleo {
  */
 class Render2DGL {
 public:
+    /** @brief Devuelve la instancia singleton de Render2DGL. @return Referencia al singleton. */
     static Render2DGL& Instance() noexcept;
 
     Render2DGL(const Render2DGL&) = delete;
@@ -30,14 +31,22 @@ public:
     Render2DGL(Render2DGL&&) = delete;
     Render2DGL& operator=(Render2DGL&&) = delete;
 
+    /** @brief Inicializa los shaders, VAOs, VBOs y atlas SDF en OpenGL 3.3. @return true si tuvo éxito. */
     bool Init() noexcept;
+    /** @brief Libera todos los recursos OpenGL del renderizador 2D. */
     void Shutdown() noexcept;
 
+    /** @brief Inicia un lote de dibujo 2D en espacio lógico 1280x720. */
     void Begin() noexcept;
+    /** @brief Dibuja un rectángulo relleno. @param x Posición X. @param y Posición Y. @param w Ancho. @param h Alto. @param color Color RGBA. */
     void DrawRect(float x, float y, float w, float h, const ColorRGBA& color) noexcept;
+    /** @brief Dibuja una caja con relleno y borde. @param x Posición X. @param y Posición Y. @param w Ancho. @param h Alto. @param fillColor Color de relleno. @param borderColor Color de borde. @param borderThickness Grosor del borde en píxeles. */
     void DrawBox(float x, float y, float w, float h, const ColorRGBA& fillColor, const ColorRGBA& borderColor, float borderThickness = 2.0f) noexcept;
+    /** @brief Dibuja una línea entre dos puntos. @param x0 X inicial. @param y0 Y inicial. @param x1 X final. @param y1 Y final. @param width Grosor de línea. @param color Color RGBA. */
     void DrawLine(float x0, float y0, float x1, float y1, float width, const ColorRGBA& color) noexcept;
+    /** @brief Dibuja texto bitmap 5x7. @param text Cadena de texto. @param x Posición X. @param y Posición Y. @param scale Factor de escala. @param color Color RGBA. */
     void DrawText(std::string_view text, float x, float y, float scale, const ColorRGBA& color) noexcept;
+    /** @brief Dibuja texto suavizado mediante atlas SDF. @param text Cadena de texto. @param x Posición X. @param y Posición Y. @param scale Factor de escala. @param color Color principal. @param outlineColor Color de contorno. @param outlineWidth Grosor del contorno. */
     void DrawTextSDF(std::string_view text,
                      float x,
                      float y,
@@ -45,12 +54,18 @@ public:
                      const ColorRGBA& color,
                      const ColorRGBA& outlineColor = ColorRGBA{0, 0, 0, 0},
                      float outlineWidth = 0.0f) noexcept;
+    /** @brief Dibuja un círculo relleno aproximado por segmentos. @param cx Centro X. @param cy Centro Y. @param radius Radio. @param color Color RGBA. @param segments Número de segmentos. */
     void DrawCircle(float cx, float cy, float radius, const ColorRGBA& color, int segments = 16) noexcept;
+    /** @brief Activa un rectángulo de recorte (scissor) en coordenadas lógicas. @param x Posición X. @param y Posición Y. @param w Ancho. @param h Alto. */
     void PushClipRect(int x, int y, int w, int h) noexcept;
+    /** @brief Restaura el estado de recorte previo. */
     void PopClipRect() noexcept;
+    /** @brief Finaliza el lote y emite los draw calls pendientes a la GPU. */
     void End() noexcept;
 
+    /** @brief Indica si el renderizador 2D fue inicializado. @return true si está listo. */
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+    /** @brief Indica si el renderizado de texto SDF está disponible. @return true si el atlas SDF está listo. */
     [[nodiscard]] bool IsSDFTextReady() const noexcept { return m_initialized && m_sdfReady; }
 
 private:

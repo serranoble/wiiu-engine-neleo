@@ -32,7 +32,7 @@ struct GX2ContextState;
 namespace Neleo {
 
 /**
- * @brief [Hito 119] Clase Base Reusable para Escenas y Videojuegos 3D en la Arquitectura del Motor.
+ * @brief Clase base reusable para escenas y videojuegos 3D en la arquitectura del motor.
  * 
  * @author Wii U Game Engine Architecture Team
  * @date Noviembre 2026 (Hito 119)
@@ -243,7 +243,8 @@ public:
     [[nodiscard]] Matrix4x4 GetProjectionMatrix() const noexcept;
 
     /**
-     * @brief Retorna la matriz combinada View-Projection ($M = \text{Proj} \times \text{View}$).
+     * @brief Retorna la matriz combinada View-Projection (M = Proj × View).
+     * @return Matriz 4x4 View-Projection.
      */
     [[nodiscard]] Matrix4x4 GetViewProjectionMatrix() const noexcept;
 
@@ -276,40 +277,90 @@ protected:
      */
     void DestroyGX2Pipeline();
 
-    // Helpers reutilizables para texturas (.wtex), CubeMaps (.wcube) y limpieza RAII
+    /**
+     * @brief Carga una textura `.wtex` desde disco y la registra en el pool de la escena.
+     * @param filepath Ruta del archivo de textura.
+     * @param debugLabel Etiqueta de depuración para el recurso.
+     * @return Handle al recurso de textura cargado.
+     */
     ResourceHandle<GX2Texture> LoadSceneTexture(std::string_view filepath, const char* debugLabel = "SceneTex");
+
+    /**
+     * @brief Carga una textura `.wtex` desde memoria y la registra en el pool de la escena.
+     * @param data Puntero al búfer en memoria.
+     * @param size Tamaño del búfer en bytes.
+     * @param debugLabel Etiqueta de depuración para el recurso.
+     * @return Handle al recurso de textura cargado.
+     */
     ResourceHandle<GX2Texture> LoadSceneTextureFromMemory(const uint8_t* data, size_t size, const char* debugLabel = "SceneTex");
+
+    /**
+     * @brief Crea una textura sólida 1x1 con el color RGBA8 indicado.
+     * @param rgba8Color Color empaquetado en formato RGBA8.
+     * @param debugLabel Etiqueta de depuración para el recurso.
+     * @return Handle al recurso de textura creado.
+     */
     ResourceHandle<GX2Texture> CreateSceneSolidTexture(uint32_t rgba8Color = 0xFFFFFFFFu, const char* debugLabel = "SceneWhiteTex");
+
+    /**
+     * @brief Carga un CubeMap `.wcube` desde disco para iluminación o skybox de la escena.
+     * @param filepath Ruta del archivo CubeMap.
+     * @param debugLabel Etiqueta de depuración para el recurso.
+     * @return true si el CubeMap se cargó correctamente.
+     */
     bool LoadSceneCubeMap(std::string_view filepath, const char* debugLabel = "SceneCubeMap");
+
+    /**
+     * @brief Carga un CubeMap `.wcube` desde memoria.
+     * @param data Puntero al búfer en memoria.
+     * @param size Tamaño del búfer en bytes.
+     * @param debugLabel Etiqueta de depuración para el recurso.
+     * @return true si el CubeMap se cargó correctamente.
+     */
     bool LoadSceneCubeMapFromMemory(const uint8_t* data, size_t size, const char* debugLabel = "SceneCubeMap");
+
+    /**
+     * @brief Obtiene el puntero nativo a una textura registrada en el pool de la escena.
+     * @param handle Handle de la textura.
+     * @return Puntero a GX2Texture o nullptr si el handle no es válido.
+     */
     [[nodiscard]] GX2Texture* GetSceneTexture(ResourceHandle<GX2Texture> handle) noexcept;
+
+    /**
+     * @brief Obtiene el puntero nativo al CubeMap activo de la escena.
+     * @return Puntero a GX2Texture del CubeMap o nullptr si no se ha creado.
+     */
     [[nodiscard]] GX2Texture* GetSceneCubeMap() noexcept;
+
+    /**
+     * @brief Libera todas las texturas y el CubeMap asociados a la escena.
+     */
     void ReleaseSceneTextures() noexcept;
 
-    ECSWorld m_ecsWorld;
-    OrbitCameraSystem m_orbitCamera;
+    ECSWorld m_ecsWorld;             ///< Mundo ECS local de la escena.
+    OrbitCameraSystem m_orbitCamera; ///< Sistema de cámara orbital integrada.
 
-    ColorRGBA m_clearColor{132, 191, 232, 255}; // Azul cielo por defecto
-    float m_fovYRad{55.0f * (3.14159265358979323846f / 180.0f)};
-    float m_aspectRatio{1280.0f / 720.0f};
-    float m_nearPlane{0.20f};
-    float m_farPlane{1000.0f};
+    ColorRGBA m_clearColor{132, 191, 232, 255}; ///< Color de borrado del búfer de color (azul cielo por defecto).
+    float m_fovYRad{55.0f * (3.14159265358979323846f / 180.0f)}; ///< Campo de visión vertical en radianes.
+    float m_aspectRatio{1280.0f / 720.0f}; ///< Relación de aspecto de la proyección.
+    float m_nearPlane{0.20f};  ///< Distancia al plano cercano.
+    float m_farPlane{1000.0f}; ///< Distancia al plano lejano.
 
-    float m_fps{60.0f};
-    float m_frameTimeMs{16.6f};
-    float m_fpsTimer{0.0f};
-    int m_frameCount{0};
+    float m_fps{60.0f};          ///< Tasa de cuadros por segundo suavizada.
+    float m_frameTimeMs{16.6f};  ///< Tiempo de cuadro en milisegundos.
+    float m_fpsTimer{0.0f};      ///< Acumulador temporal para cálculo de FPS.
+    int m_frameCount{0};         ///< Contador de cuadros en la ventana de muestreo.
 
-    ResourcePool<GX2Texture, 16> m_sceneTexturePool{};
-    GX2Texture m_sceneCubeMap{};
-    bool m_sceneCubeMapCreated{false};
+    ResourcePool<GX2Texture, 16> m_sceneTexturePool{}; ///< Pool de texturas locales de la escena.
+    GX2Texture m_sceneCubeMap{};                       ///< Textura CubeMap de la escena.
+    bool m_sceneCubeMapCreated{false};                 ///< Indica si el CubeMap de la escena fue creado.
 
 #if defined(__WIIU__) || defined(__wiiu__)
-    GX2ContextState* m_nativeContextState{nullptr};
-    GX2ColorBuffer* m_pColorBuffer{nullptr};
-    GX2DepthBuffer* m_pDepthBuffer{nullptr};
+    GX2ContextState* m_nativeContextState{nullptr}; ///< Estado de contexto GX2 alineado a 256 bytes.
+    GX2ColorBuffer* m_pColorBuffer{nullptr};        ///< Puntero al ColorBuffer principal activo.
+    GX2DepthBuffer* m_pDepthBuffer{nullptr};        ///< Puntero al DepthBuffer principal en eDRAM/MEM1.
 #else
-    void* m_pColorBuffer{nullptr};
+    void* m_pColorBuffer{nullptr}; ///< Marcador de ColorBuffer en compilaciones no Wii U.
 #endif
 };
 

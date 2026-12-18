@@ -16,46 +16,59 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-213] Handle de índice generacional compacto de 32 bits (Generational Index Handle).
- * 
+ * @brief Handle de índice generacional compacto de 32 bits.
+ *
  * Estructura de 32 bits:
- * - Bits 0..15:  Índice de ranura en el pool (hasta 65,535 ranuras).
+ * - Bits 0..15: Índice de ranura en el pool (hasta 65 535 ranuras).
  * - Bits 16..31: Contador de generación (evita punteros colgantes y uso tras liberación).
- * 
- * Si un recurso se destruye, la generación de su ranura se incrementa. Cualquier copia antigua
- * del handle detectará la desincronización de generación en O(1) y retornará nullptr con total
- * seguridad, erradicando al 100% las vulnerabilidades de Use-After-Free y Dangling Pointers.
+ *
+ * @tparam T Tipo del recurso referenciado.
  */
 template <typename T>
 struct ResourceHandle {
-    uint32_t id{0}; // 0 = handle nulo / inválido
+    uint32_t id{0}; ///< Identificador empaquetado (0 representa un handle nulo o inválido).
 
-    static constexpr uint32_t INDEX_MASK = 0x0000FFFF;
-    static constexpr uint32_t GEN_SHIFT  = 16;
-    static constexpr uint32_t GEN_MASK   = 0xFFFF0000;
+    static constexpr uint32_t INDEX_MASK = 0x0000FFFF; ///< Máscara de bits para el índice de ranura.
+    static constexpr uint32_t GEN_SHIFT  = 16;         ///< Desplazamiento de bits para la generación.
+    static constexpr uint32_t GEN_MASK   = 0xFFFF0000; ///< Máscara de bits para la generación.
 
+    /// @brief Construye un handle nulo inválido.
     constexpr ResourceHandle() noexcept = default;
     
+    /**
+     * @brief Construye un handle a partir de un índice de ranura y una generación.
+     * @param index Índice de ranura en el pool.
+     * @param generation Contador de generación de la ranura.
+     */
     constexpr explicit ResourceHandle(uint16_t index, uint16_t generation) noexcept
         : id(static_cast<uint32_t>(index) | (static_cast<uint32_t>(generation) << GEN_SHIFT)) {}
 
+    /// @brief Indica si el handle es distinto de nulo.
+    /// @return true si el handle es válido.
     [[nodiscard]] constexpr bool IsValid() const noexcept {
         return id != 0;
     }
 
+    /// @brief Extrae el índice de ranura del handle.
+    /// @return Índice de 16 bits.
     [[nodiscard]] constexpr uint16_t GetIndex() const noexcept {
         return static_cast<uint16_t>(id & INDEX_MASK);
     }
 
+    /// @brief Extrae el contador de generación del handle.
+    /// @return Generación de 16 bits.
     [[nodiscard]] constexpr uint16_t GetGeneration() const noexcept {
         return static_cast<uint16_t>(id >> GEN_SHIFT);
     }
 
+    /// @brief Conversión explícita a booleano equivalente a IsValid().
     constexpr explicit operator bool() const noexcept {
         return IsValid();
     }
 
+    /// @brief Operador de igualdad por valor empaquetado.
     constexpr bool operator==(const ResourceHandle& other) const noexcept = default;
+    /// @brief Operador de desigualdad por valor empaquetado.
     constexpr bool operator!=(const ResourceHandle& other) const noexcept = default;
 };
 
@@ -73,6 +86,7 @@ public:
     static_assert(Capacity <= 0xFFFF, "ResourcePool Capacity no puede exceder 65535 ranuras (16 bits).");
     static_assert(Capacity > 0, "ResourcePool Capacity debe ser mayor que cero.");
 
+    /// @brief Construye el pool inicializando la lista libre y las generaciones en 1.
     ResourcePool() noexcept {
         for (size_t i = 0; i < Capacity; ++i) {
             // Empezamos las generaciones en 1 para que id = 0 nunca colisione con un handle válido
@@ -83,6 +97,7 @@ public:
         m_freeCount = Capacity;
     }
 
+    /// @brief Destruye todos los recursos activos del pool.
     ~ResourcePool() {
         Clear();
     }
@@ -215,11 +230,18 @@ public:
         m_activeCount = 0;
     }
 
+    /// @brief Devuelve el número de recursos activos actualmente en el pool.
+    /// @return Conteo de ranuras vivas.
     [[nodiscard]] size_t GetActiveCount() const noexcept {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_activeCount;
     }
 
+    /**
+     * @brief Itera sobre todos los recursos activos ejecutando una función sobre cada uno.
+     * @tparam Fn Tipo invocable que acepta T&.
+     * @param fn Función a ejecutar por cada recurso activo.
+     */
     template <typename Fn>
     void ForEachActive(Fn&& fn) noexcept {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -230,6 +252,8 @@ public:
         }
     }
 
+    /// @brief Devuelve la capacidad máxima del pool en número de ranuras.
+    /// @return Capacidad fija del pool.
     [[nodiscard]] constexpr size_t GetCapacity() const noexcept {
         return Capacity;
     }

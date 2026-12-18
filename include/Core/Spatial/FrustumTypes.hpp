@@ -12,12 +12,13 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-256] Ecuación analítica de plano 3D (Ax + By + Cz + D = 0).
+ * @brief Ecuación analítica de plano 3D (Ax + By + Cz + D = 0).
  */
 struct FrustumPlane {
-    Point3D normal{0.0f, 0.0f, 0.0f};
-    float distance{0.0f};
+    Point3D normal{0.0f, 0.0f, 0.0f}; ///< Vector normal del plano.
+    float distance{0.0f};             ///< Término independiente D del plano.
 
+    /// @brief Normaliza el vector normal y escala la distancia proporcionalmente.
     void Normalize() noexcept {
         const float lenSq = normal.x * normal.x + normal.y * normal.y + normal.z * normal.z;
         if (lenSq > 1e-12f) {
@@ -29,6 +30,11 @@ struct FrustumPlane {
         }
     }
 
+    /**
+     * @brief Calcula la distancia con signo desde un punto hasta el plano.
+     * @param point Punto 3D en espacio mundo.
+     * @return Distancia con signo (positiva en el semiespacio de la normal).
+     */
     [[nodiscard]] float SignedDistance(const Point3D& point) const noexcept {
         return normal.x * point.x + normal.y * point.y + normal.z * point.z + distance;
     }

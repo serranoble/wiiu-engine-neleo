@@ -17,33 +17,33 @@ namespace Neleo::UI {
  * @brief Tipo de contenedor de layout activo en la pila.
  */
 enum class UILayoutKind : uint8_t {
-    VStack     = 0,
-    HStack     = 1,
-    Grid       = 2,
-    Panel      = 3,
-    ScrollView = 4
+    VStack     = 0, ///< Apilamiento vertical descendente.
+    HStack     = 1, ///< Apilamiento horizontal hacia la derecha.
+    Grid       = 2, ///< Rejilla uniforme de columnas fijas.
+    Panel      = 3, ///< Contenedor de panel con relleno interno.
+    ScrollView = 4  ///< Contenedor vertical con desplazamiento y recorte.
 };
 
 /**
  * @brief Estado de un contenedor apilado en UILayoutStack.
  */
 struct UILayoutContainer {
-    UILayoutKind kind{UILayoutKind::VStack};
-    UIRect bounds{};
-    UIRect contentRect{};
-    float cursorX{0.0f};
-    float cursorY{0.0f};
-    float gap{8.0f};
-    float padding{0.0f};
-    int columns{1};
-    int cellIndex{0};
-    float cellWidth{0.0f};
-    float cellHeight{0.0f};
-    float maxLineExtent{0.0f};
-    float scrollOffsetY{0.0f};
-    float contentHeight{0.0f};
-    uint32_t scrollId{0u};
-    bool clipped{false};
+    UILayoutKind kind{UILayoutKind::VStack}; ///< Tipo de contenedor activo.
+    UIRect bounds{};                         ///< Rectángulo exterior del contenedor.
+    UIRect contentRect{};                    ///< Rectángulo interior tras aplicar padding.
+    float cursorX{0.0f};                     ///< Posición X actual del cursor de layout.
+    float cursorY{0.0f};                     ///< Posición Y actual del cursor de layout.
+    float gap{8.0f};                         ///< Separación en píxeles entre elementos.
+    float padding{0.0f};                     ///< Relleno interno en píxeles.
+    int columns{1};                          ///< Número de columnas (usado en Grid).
+    int cellIndex{0};                        ///< Índice de celda actual (usado en Grid).
+    float cellWidth{0.0f};                   ///< Ancho calculado por celda en Grid.
+    float cellHeight{0.0f};                  ///< Alto fijo por celda en Grid.
+    float maxLineExtent{0.0f};               ///< Extensión máxima de la fila/columna actual.
+    float scrollOffsetY{0.0f};               ///< Desplazamiento vertical acumulado en ScrollView.
+    float contentHeight{0.0f};               ///< Altura total consumida por los hijos.
+    uint32_t scrollId{0u};                   ///< Identificador del ScrollView asociado.
+    bool clipped{false};                     ///< Indica si el contenedor activó recorte (scissor).
 };
 
 /**
@@ -51,7 +51,7 @@ struct UILayoutContainer {
  */
 class UILayoutStack {
 public:
-    static constexpr uint32_t MAX_DEPTH = 16u;
+    static constexpr uint32_t MAX_DEPTH = 16u; ///< Profundidad máxima de anidamiento de contenedores.
 
     /**
      * @brief Reinicia la pila con un lienzo raíz vertical.
@@ -192,7 +192,9 @@ public:
         return (m_depth > 0u) ? &m_containers[m_depth - 1u] : nullptr;
     }
 
+    /** @brief Devuelve la profundidad actual de la pila de contenedores. @return Nivel de anidamiento actual. */
     [[nodiscard]] uint32_t GetDepth() const noexcept { return m_depth; }
+    /** @brief Indica si la pila de contenedores está vacía. @return true si no hay contenedores activos. */
     [[nodiscard]] bool IsEmpty() const noexcept { return m_depth == 0u; }
 
 private:

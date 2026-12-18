@@ -19,8 +19,20 @@ public:
     SceneUIShowcase();
     ~SceneUIShowcase() override = default;
 
+    /**
+     * @brief Inicializa el contexto de UI y los valores de demostración al entrar en la escena.
+     */
     void OnEnter() override;
+
+    /**
+     * @brief Actualiza la entrada del usuario y el estado de los controles UI.
+     * @param dt Delta de tiempo en segundos.
+     */
     void Update(float dt) override;
+
+    /**
+     * @brief Renderiza las pestañas y componentes interactivos de Neleo::UI.
+     */
     void Render() override;
 
 private:

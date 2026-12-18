@@ -95,6 +95,18 @@ struct PropertyDescriptor {
     bool isSerializable{true}; ///< Indica si se incluye en serialización.
 };
 
+/**
+ * @brief Construye un PropertyDescriptor en tiempo de compilación.
+ * @param name Nombre de la propiedad.
+ * @param type Tipo de propiedad.
+ * @param offset Desplazamiento en bytes dentro del componente.
+ * @param size Tamaño en bytes del campo.
+ * @param serializable Indica si la propiedad se serializa.
+ * @param hasRange Indica si la propiedad posee rango acotado.
+ * @param minVal Valor mínimo permitido cuando hasRange es true.
+ * @param maxVal Valor máximo permitido cuando hasRange es true.
+ * @return Descriptor de propiedad inicializado.
+ */
 [[nodiscard]] constexpr PropertyDescriptor MakeProp(
     std::string_view name,
     PropertyType type,
@@ -121,13 +133,18 @@ struct PropertyDescriptor {
  * @brief Descriptor inmutable de tipo para componentes ECS standard-layout.
  */
 struct TypeDescriptor {
-    std::string_view name{};
-    uint32_t typeHash{0};
-    size_t byteSize{0};
-    size_t alignment{0};
-    const PropertyDescriptor* properties{nullptr};
-    size_t propertyCount{0};
+    std::string_view name{};                 ///< Nombre simbólico del componente.
+    uint32_t typeHash{0};                    ///< Hash FNV-1a del nombre del componente.
+    size_t byteSize{0};                      ///< Tamaño total en bytes del componente.
+    size_t alignment{0};                     ///< Alineación en bytes del componente.
+    const PropertyDescriptor* properties{nullptr}; ///< Puntero al arreglo estático de propiedades.
+    size_t propertyCount{0};                 ///< Número de propiedades reflejadas.
 
+    /**
+     * @brief Busca una propiedad por su nombre exacto.
+     * @param propName Nombre de la propiedad a buscar.
+     * @return Puntero al descriptor si existe, o nullptr.
+     */
     [[nodiscard]] constexpr const PropertyDescriptor* FindProperty(std::string_view propName) const noexcept {
         const uint32_t h = HashTypeName(propName);
         for (size_t i = 0; i < propertyCount; ++i) {
@@ -138,6 +155,11 @@ struct TypeDescriptor {
         return nullptr;
     }
 
+    /**
+     * @brief Busca una propiedad por su hash FNV-1a.
+     * @param hash Hash FNV-1a del nombre de la propiedad.
+     * @return Puntero al descriptor si existe, o nullptr.
+     */
     [[nodiscard]] constexpr const PropertyDescriptor* FindPropertyByHash(uint32_t hash) const noexcept {
         for (size_t i = 0; i < propertyCount; ++i) {
             if (properties[i].nameHash == hash) {
@@ -148,9 +170,18 @@ struct TypeDescriptor {
     }
 };
 
+/**
+ * @brief Plantilla de rasgo de reflexión estática para componentes ECS.
+ * @tparam T Tipo de componente ECS.
+ */
 template <typename T>
 struct ComponentReflector;
 
+/**
+ * @brief Obtiene el TypeDescriptor estático asociado al componente T.
+ * @tparam T Tipo de componente ECS.
+ * @return Referencia constante al TypeDescriptor de T.
+ */
 template <typename T>
 [[nodiscard]] constexpr const TypeDescriptor& GetTypeDescriptor() noexcept {
     return ComponentReflector<T>::GetDescriptor();
@@ -160,15 +191,17 @@ template <typename T>
 // Especializaciones constexpr para los 6 componentes núcleo del motor
 // -----------------------------------------------------------------------------
 
+/** @brief Especialización de reflexión estática para TransformComponent. */
 template <>
 struct ComponentReflector<TransformComponent> {
     static_assert(std::is_standard_layout_v<TransformComponent>, "TransformComponent debe ser standard-layout");
+    /// @brief Arreglo de propiedades reflejadas.
     static constexpr std::array<PropertyDescriptor, 3> kProperties = {{
         MakeProp("position", PropertyType::Vec3, offsetof(TransformComponent, position), sizeof(Point3D)),
         MakeProp("rotation", PropertyType::Vec3, offsetof(TransformComponent, rotation), sizeof(Point3D)),
         MakeProp("scale",    PropertyType::Vec3, offsetof(TransformComponent, scale),    sizeof(Point3D))
     }};
-    static constexpr TypeDescriptor kDesc{
+    static constexpr TypeDescriptor kDesc{ ///< Descriptor de tipo estático.
         "Transform",
         HashTypeName("Transform"),
         sizeof(TransformComponent),
@@ -176,12 +209,15 @@ struct ComponentReflector<TransformComponent> {
         kProperties.data(),
         kProperties.size()
     };
+    /** @brief Retorna el TypeDescriptor de TransformComponent. */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
+/** @brief Especialización de reflexión estática para MeshComponent. */
 template <>
 struct ComponentReflector<MeshComponent> {
     static_assert(std::is_standard_layout_v<MeshComponent>, "MeshComponent debe ser standard-layout");
+    /// @brief Arreglo de propiedades reflejadas.
     static constexpr std::array<PropertyDescriptor, 5> kProperties = {{
         MakeProp("primitiveMode", PropertyType::UInt32, offsetof(MeshComponent, primitiveMode), sizeof(uint32_t)),
         MakeProp("vertexStride",  PropertyType::UInt16, offsetof(MeshComponent, vertexStride),  sizeof(uint16_t)),
@@ -189,7 +225,7 @@ struct ComponentReflector<MeshComponent> {
         MakeProp("isVisible",     PropertyType::Bool,   offsetof(MeshComponent, isVisible),     sizeof(bool)),
         MakeProp("castShadows",   PropertyType::Bool,   offsetof(MeshComponent, castShadows),   sizeof(bool))
     }};
-    static constexpr TypeDescriptor kDesc{
+    static constexpr TypeDescriptor kDesc{ ///< Descriptor de tipo estático.
         "Mesh",
         HashTypeName("Mesh"),
         sizeof(MeshComponent),
@@ -197,12 +233,15 @@ struct ComponentReflector<MeshComponent> {
         kProperties.data(),
         kProperties.size()
     };
+    /** @brief Retorna el TypeDescriptor de MeshComponent. */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
+/** @brief Especialización de reflexión estática para MaterialComponent. */
 template <>
 struct ComponentReflector<MaterialComponent> {
     static_assert(std::is_standard_layout_v<MaterialComponent>, "MaterialComponent debe ser standard-layout");
+    /// @brief Arreglo de propiedades reflejadas.
     static constexpr std::array<PropertyDescriptor, 11> kProperties = {{
         MakeProp("baseColor",    PropertyType::Color,  offsetof(MaterialComponent, baseColor),    sizeof(ColorRGBA)),
         MakeProp("roughness",    PropertyType::Float,  offsetof(MaterialComponent, roughness),    sizeof(float), true, true, 0.0f, 1.0f),
@@ -216,7 +255,7 @@ struct ComponentReflector<MaterialComponent> {
         MakeProp("depthWrite",   PropertyType::Bool,   offsetof(MaterialComponent, depthWrite),   sizeof(bool)),
         MakeProp("isVisible",    PropertyType::Bool,   offsetof(MaterialComponent, isVisible),    sizeof(bool))
     }};
-    static constexpr TypeDescriptor kDesc{
+    static constexpr TypeDescriptor kDesc{ ///< Descriptor de tipo estático.
         "Material",
         HashTypeName("Material"),
         sizeof(MaterialComponent),
@@ -224,12 +263,15 @@ struct ComponentReflector<MaterialComponent> {
         kProperties.data(),
         kProperties.size()
     };
+    /** @brief Retorna el TypeDescriptor de MaterialComponent. */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
+/** @brief Especialización de reflexión estática para LightComponent. */
 template <>
 struct ComponentReflector<LightComponent> {
     static_assert(std::is_standard_layout_v<LightComponent>, "LightComponent debe ser standard-layout");
+    /// @brief Arreglo de propiedades reflejadas.
     static constexpr std::array<PropertyDescriptor, 7> kProperties = {{
         MakeProp("color",       PropertyType::Color, offsetof(LightComponent, color),       sizeof(ColorRGBA)),
         MakeProp("intensity",   PropertyType::Float, offsetof(LightComponent, intensity),   sizeof(float), true, true, 0.0f, 1000.0f),
@@ -239,7 +281,7 @@ struct ComponentReflector<LightComponent> {
         MakeProp("castShadows", PropertyType::Bool,  offsetof(LightComponent, castShadows), sizeof(bool)),
         MakeProp("isEnabled",   PropertyType::Bool,  offsetof(LightComponent, isEnabled),   sizeof(bool))
     }};
-    static constexpr TypeDescriptor kDesc{
+    static constexpr TypeDescriptor kDesc{ ///< Descriptor de tipo estático.
         "Light",
         HashTypeName("Light"),
         sizeof(LightComponent),
@@ -247,12 +289,15 @@ struct ComponentReflector<LightComponent> {
         kProperties.data(),
         kProperties.size()
     };
+    /** @brief Retorna el TypeDescriptor de LightComponent. */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
+/** @brief Especialización de reflexión estática para ColliderComponent. */
 template <>
 struct ComponentReflector<ColliderComponent> {
     static_assert(std::is_standard_layout_v<ColliderComponent>, "ColliderComponent debe ser standard-layout");
+    /// @brief Arreglo de propiedades reflejadas.
     static constexpr std::array<PropertyDescriptor, 9> kProperties = {{
         MakeProp("localOffset",   PropertyType::Vec3,   offsetof(ColliderComponent, localOffset),   sizeof(Point3D)),
         MakeProp("halfExtents",   PropertyType::Vec3,   offsetof(ColliderComponent, halfExtents),   sizeof(Point3D)),
@@ -264,7 +309,7 @@ struct ComponentReflector<ColliderComponent> {
         MakeProp("layer",         PropertyType::UInt16, offsetof(ColliderComponent, layer),         sizeof(uint16_t)),
         MakeProp("collisionMask", PropertyType::UInt16, offsetof(ColliderComponent, collisionMask), sizeof(uint16_t))
     }};
-    static constexpr TypeDescriptor kDesc{
+    static constexpr TypeDescriptor kDesc{ ///< Descriptor de tipo estático.
         "Collider",
         HashTypeName("Collider"),
         sizeof(ColliderComponent),
@@ -272,12 +317,15 @@ struct ComponentReflector<ColliderComponent> {
         kProperties.data(),
         kProperties.size()
     };
+    /** @brief Retorna el TypeDescriptor de ColliderComponent. */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
+/** @brief Especialización de reflexión estática para RigidBodyComponent. */
 template <>
 struct ComponentReflector<RigidBodyComponent> {
     static_assert(std::is_standard_layout_v<RigidBodyComponent>, "RigidBodyComponent debe ser standard-layout");
+    /// @brief Arreglo de propiedades reflejadas.
     static constexpr std::array<PropertyDescriptor, 8> kProperties = {{
         MakeProp("motionType",     PropertyType::UInt8, offsetof(RigidBodyComponent, motionType),     sizeof(RigidBodyMotionType), true, true, 0.0f, 2.0f),
         MakeProp("mass",           PropertyType::Float, offsetof(RigidBodyComponent, mass),           sizeof(float), true, true, 0.0f, 100000.0f),
@@ -288,7 +336,7 @@ struct ComponentReflector<RigidBodyComponent> {
         MakeProp("gravityScale",   PropertyType::Float, offsetof(RigidBodyComponent, gravityScale),   sizeof(float), true, true, -10.0f, 10.0f),
         MakeProp("canSleep",       PropertyType::Bool,  offsetof(RigidBodyComponent, canSleep),       sizeof(bool))
     }};
-    static constexpr TypeDescriptor kDesc{
+    static constexpr TypeDescriptor kDesc{ ///< Descriptor de tipo estático.
         "RigidBody",
         HashTypeName("RigidBody"),
         sizeof(RigidBodyComponent),
@@ -296,6 +344,7 @@ struct ComponentReflector<RigidBodyComponent> {
         kProperties.data(),
         kProperties.size()
     };
+    /** @brief Retorna el TypeDescriptor de RigidBodyComponent. */
     [[nodiscard]] static constexpr const TypeDescriptor& GetDescriptor() noexcept { return kDesc; }
 };
 
@@ -303,6 +352,7 @@ struct ComponentReflector<RigidBodyComponent> {
  * @brief Registro estático global de todos los componentes reflejados en tiempo de compilación.
  */
 struct ReflectionRegistry {
+    /// @brief Arreglo estático de descriptores registrados.
     static constexpr std::array<const TypeDescriptor*, 6> kTypes = {{
         &GetTypeDescriptor<TransformComponent>(),
         &GetTypeDescriptor<MeshComponent>(),
@@ -312,14 +362,25 @@ struct ReflectionRegistry {
         &GetTypeDescriptor<RigidBodyComponent>()
     }};
 
+    /** @brief Retorna el número de tipos de componentes registrados. */
     [[nodiscard]] static constexpr size_t GetTypeCount() noexcept {
         return kTypes.size();
     }
 
+    /**
+     * @brief Obtiene un descriptor de tipo por índice.
+     * @param idx Índice en el registro.
+     * @return Puntero al TypeDescriptor o nullptr si está fuera de rango.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor* GetTypeByIndex(size_t idx) noexcept {
         return (idx < kTypes.size()) ? kTypes[idx] : nullptr;
     }
 
+    /**
+     * @brief Busca un descriptor de tipo por su nombre exacto.
+     * @param name Nombre del componente.
+     * @return Puntero al TypeDescriptor o nullptr si no se encuentra.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor* FindType(std::string_view name) noexcept {
         const uint32_t h = HashTypeName(name);
         for (const TypeDescriptor* desc : kTypes) {
@@ -330,6 +391,11 @@ struct ReflectionRegistry {
         return nullptr;
     }
 
+    /**
+     * @brief Busca un descriptor de tipo por su hash FNV-1a.
+     * @param hash Hash FNV-1a del nombre del componente.
+     * @return Puntero al descriptor o nullptr si no se encuentra.
+     */
     [[nodiscard]] static constexpr const TypeDescriptor* FindTypeByHash(uint32_t hash) noexcept {
         for (const TypeDescriptor* desc : kTypes) {
             if (desc && desc->typeHash == hash) {
@@ -344,6 +410,15 @@ struct ReflectionRegistry {
 // Helpers seguros de lectura/escritura por reflexión (Zero-Alloc, std::memcpy)
 // -----------------------------------------------------------------------------
 
+/**
+ * @brief Lee de forma segura el valor de una propiedad reflejada mediante std::memcpy.
+ * @tparam ValueT Tipo C++ esperado de la propiedad.
+ * @param desc Descriptor de tipo del componente.
+ * @param instance Puntero a la instancia del componente.
+ * @param prop Descriptor de la propiedad a leer.
+ * @param outVal Variable de salida donde se copiará el valor.
+ * @return true si la lectura fue válida y segura; false en caso contrario.
+ */
 template <typename ValueT>
 [[nodiscard]] inline bool ReadProperty(const TypeDescriptor& desc, const void* instance,
                                        const PropertyDescriptor& prop, ValueT& outVal) noexcept {
@@ -357,6 +432,15 @@ template <typename ValueT>
     return true;
 }
 
+/**
+ * @brief Escribe de forma segura el valor de una propiedad reflejada aplicando saneamiento y clamping.
+ * @tparam ValueT Tipo C++ esperado de la propiedad.
+ * @param desc Descriptor de tipo del componente.
+ * @param instance Puntero mutable a la instancia del componente.
+ * @param prop Descriptor de la propiedad a escribir.
+ * @param inVal Valor de entrada a validar y copiar.
+ * @return true si la escritura fue válida; false en caso contrario.
+ */
 template <typename ValueT>
 [[nodiscard]] inline bool WriteProperty(const TypeDescriptor& desc, void* instance,
                                         const PropertyDescriptor& prop, const ValueT& inVal) noexcept {

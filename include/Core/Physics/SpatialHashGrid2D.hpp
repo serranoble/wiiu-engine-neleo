@@ -18,8 +18,8 @@ namespace Neleo {
  */
 class SpatialHashGrid2D {
 public:
-    static constexpr uint32_t CELL_BUCKETS           = 256u;
-    static constexpr uint32_t MAX_ENTRIES_PER_BUCKET = 16u;
+    static constexpr uint32_t CELL_BUCKETS           = 256u; ///< Número de cubetas de la tabla hash espacial (potencia de dos).
+    static constexpr uint32_t MAX_ENTRIES_PER_BUCKET = 16u;  ///< Máximo de identificadores almacenados por cubeta.
 
     /**
      * @brief Configura el tamaño de celda en unidades de mundo.

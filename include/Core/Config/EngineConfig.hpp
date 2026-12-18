@@ -14,42 +14,53 @@
 namespace Neleo {
 
 /**
- * @brief [Hito 124 - Jason Gregory Cap. 5.3] Modos de filtrado de textura en hardware GX2.
+ * @brief Modos de filtrado de textura en hardware gráfico.
  */
 enum class TextureFilterMode : uint8_t {
-    Point = 0,
-    Bilinear = 1,
-    Aniso2x = 2,
-    Aniso4x = 3,
-    Aniso8x = 4,
-    Aniso16x = 5
+    Point = 0,    ///< Filtrado por vecino más cercano (sin interpolación).
+    Bilinear = 1, ///< Filtrado bilineal estándar.
+    Aniso2x = 2,  ///< Filtrado anisotrópico 2x.
+    Aniso4x = 3,  ///< Filtrado anisotrópico 4x.
+    Aniso8x = 4,  ///< Filtrado anisotrópico 8x.
+    Aniso16x = 5  ///< Filtrado anisotrópico 16x.
 };
 
 /**
  * @brief Resolución nativa canónica del motor.
  */
 enum class ResolutionMode : uint8_t {
-    Res720p = 0,    // 1280x720 (Nativo estándar Wii U)
-    Res1080p = 1,   // 1920x1080 (Full HD Scanbuffer)
-    Res480p = 2,    // 854x480 (GamePad DRC)
-    Res648p = 3     // 1152x648 (Modo intermedio)
+    Res720p = 0,  ///< 1280x720 (nativo estándar Wii U).
+    Res1080p = 1, ///< 1920x1080 (Full HD Scanbuffer).
+    Res480p = 2,  ///< 854x480 (GamePad DRC).
+    Res648p = 3   ///< 1152x648 (modo intermedio).
 };
 
 /**
  * @brief Parámetros de renderizado y silicio gráfico del motor.
  */
 struct GraphicsConfig {
-    ResolutionMode resolution{ResolutionMode::Res720p};
-    TextureFilterMode textureFilter{TextureFilterMode::Aniso4x};
-    QualityTier qualityTier{PlatformCapabilities::GetNativeDefaultTier()};
-    bool vsyncEnabled{true};
-    bool showOSDTelemetry{true};
+    ResolutionMode resolution{ResolutionMode::Res720p};                          ///< Resolución de salida activa.
+    TextureFilterMode textureFilter{TextureFilterMode::Aniso4x};                 ///< Modo de filtrado de texturas.
+    QualityTier qualityTier{PlatformCapabilities::GetNativeDefaultTier()};       ///< Nivel de calidad gráfico activo.
+    bool vsyncEnabled{true};                                                     ///< Sincronización vertical activada.
+    bool showOSDTelemetry{true};                                                 ///< Visibilidad inicial de telemetría OSD.
 
+    /// @brief Obtiene el nombre legible del modo de filtrado actual.
+    /// @return Cadena constante con el nombre del filtro.
     [[nodiscard]] const char* GetFilterName() const noexcept;
+
+    /// @brief Obtiene el nombre legible de la resolución actual.
+    /// @return Cadena constante con la resolución.
     [[nodiscard]] const char* GetResolutionName() const noexcept;
+
+    /// @brief Obtiene el perfil de presupuestos asociado al Tier activo.
+    /// @return Estructura TierBudgetProfile correspondiente.
     [[nodiscard]] TierBudgetProfile GetActiveTierProfile() const noexcept {
         return PlatformCapabilities::GetProfile(qualityTier);
     }
+
+    /// @brief Obtiene el nombre legible del Tier de calidad activo.
+    /// @return Cadena constante con el nombre del Tier.
     [[nodiscard]] const char* GetQualityTierName() const noexcept {
         return GetActiveTierProfile().tierName;
     }
@@ -59,58 +70,63 @@ struct GraphicsConfig {
  * @brief Parámetros de audio y canales de sonido.
  */
 struct AudioConfig {
-    float masterVolume{0.80f};  // 0.0f a 1.0f
-    bool bgmEnabled{true};
-    float bgmVolume{0.65f};
-    bool sfxEnabled{true};
-    float sfxVolume{1.00f};
+    float masterVolume{0.80f}; ///< Volumen maestro en el rango [0.0, 1.0].
+    bool bgmEnabled{true};     ///< Habilita la reproducción de música de fondo.
+    float bgmVolume{0.65f};    ///< Volumen de música de fondo en [0.0, 1.0].
+    bool sfxEnabled{true};     ///< Habilita la reproducción de efectos de sonido.
+    float sfxVolume{1.00f};    ///< Volumen de efectos de sonido en [0.0, 1.0].
 };
 
 /**
- * @brief Parámetros de periféricos, hápticos y vibración (Jason Gregory Cap. 8).
+ * @brief Parámetros de periféricos, hápticos y vibración.
  */
 struct ControlsConfig {
-    bool rumbleEnabled{true};
-    float rumbleIntensity{1.0f};  // 0.3f, 0.7f, 1.0f
-    float deadzoneRadius{0.18f};  // 0.10f, 0.18f, 0.25f (Jason Gregory Cap. 8.2)
+    bool rumbleEnabled{true};      ///< Habilita la vibración háptica de mandos.
+    float rumbleIntensity{1.0f};   ///< Intensidad de vibración (0.3f, 0.7f o 1.0f).
+    float deadzoneRadius{0.18f};   ///< Radio de zona muerta de sticks analógicos.
 };
 
 /**
  * @brief Parámetros generales y de localización del motor.
  */
 struct GeneralConfig {
-    char language[16]{"es"};
+    char language[16]{"es"}; ///< Código de idioma activo (ej. "es", "en").
 };
 
 /**
- * @brief Parámetros de red y servidor local/LAN (Jason Gregory Cap. 20).
+ * @brief Parámetros de red y servidor local/LAN.
  */
 struct NetConfig {
-    char serverIp[48]{"127.0.0.1"};
-    uint16_t tcpPort{7777u};
-    uint16_t udpPort{7778u};
+    char serverIp[48]{"127.0.0.1"}; ///< Dirección IP del servidor destino.
+    uint16_t tcpPort{7777u};        ///< Puerto TCP de control.
+    uint16_t udpPort{7778u};        ///< Puerto UDP de datos en tiempo real.
 };
 
 /**
  * @brief Callback de notificación de cambios sin asignación dinámica en heap.
+ * @param config Referencia constante a la configuración actualizada.
+ * @param userData Puntero opaco de usuario.
  */
 using ConfigChangeCallback = void(*)(const class EngineConfig&, void* userData);
 
 /**
- * @brief [Jason Gregory Cap. 5.3: "Engine Configuration"]
- * Gestor Central de Configuración del Motor y Persistencia No Volátil.
- * 
+ * @brief Gestor central de configuración del motor y persistencia no volátil.
+ *
  * Centraliza las variables de configuración en categorías tipadas globales,
- * proporciona persistencia en formato INI sobre almacenamiento no volátil,
- * e implementa notificación desacoplada a subsistemas activos (DIP).
+ * proporciona persistencia en formato INI sobre almacenamiento no volátil
+ * e implementa notificación desacoplada a subsistemas activos.
  */
 class EngineConfig {
 public:
+    /// @brief Obtiene la instancia singleton de configuración del motor.
+    /// @return Referencia a la instancia única de EngineConfig.
     static EngineConfig& Instance() noexcept {
         static EngineConfig instance;
         return instance;
     }
 
+    /// @brief Alias abreviado para Instance().
+    /// @return Referencia a la instancia única de EngineConfig.
     static EngineConfig& Get() noexcept {
         return Instance();
     }
@@ -120,38 +136,71 @@ public:
     EngineConfig(EngineConfig&&) = delete;
     EngineConfig& operator=(EngineConfig&&) = delete;
 
-    GeneralConfig general;
-    GraphicsConfig graphics;
-    AudioConfig audio;
-    ControlsConfig controls;
-    NetConfig network;
+    GeneralConfig general;   ///< Configuración general y de idioma.
+    GraphicsConfig graphics; ///< Configuración gráfica y de calidad.
+    AudioConfig audio;       ///< Configuración de audio y volúmenes.
+    ControlsConfig controls; ///< Configuración de controles y vibración.
+    NetConfig network;       ///< Configuración de red TCP/UDP.
 
+    /// @brief Obtiene la configuración general (constante).
     [[nodiscard]] const GeneralConfig& GetGeneral() const noexcept { return general; }
+    /// @brief Obtiene la configuración general (mutable).
     [[nodiscard]] GeneralConfig& GetGeneral() noexcept { return general; }
+    /// @brief Obtiene la configuración de controles (constante).
     [[nodiscard]] const ControlsConfig& GetControls() const noexcept { return controls; }
+    /// @brief Obtiene la configuración de controles (mutable).
     [[nodiscard]] ControlsConfig& GetControls() noexcept { return controls; }
+    /// @brief Obtiene la configuración de red (constante).
     [[nodiscard]] const NetConfig& GetNetwork() const noexcept { return network; }
+    /// @brief Obtiene la configuración de red (mutable).
     [[nodiscard]] NetConfig& GetNetwork() noexcept { return network; }
 
+    /**
+     * @brief Carga la configuración desde un archivo INI.
+     * @param filepath Ruta opcional del archivo (usa la ruta por defecto si es nullptr).
+     * @return true si el archivo se leyó y aplicó correctamente.
+     */
     bool LoadFromFile(const char* filepath = nullptr);
+
+    /**
+     * @brief Guarda la configuración actual en un archivo INI de forma síncrona.
+     * @param filepath Ruta opcional del archivo (usa la ruta por defecto si es nullptr).
+     * @return true si la escritura fue exitosa.
+     */
     bool SaveToFile(const char* filepath = nullptr);
+
+    /**
+     * @brief Guarda la configuración actual en un archivo INI de forma asíncrona.
+     * @param filepath Ruta opcional del archivo (usa la ruta por defecto si es nullptr).
+     * @return true si la tarea asíncrona fue encolada correctamente.
+     */
     bool SaveToFileAsync(const char* filepath = nullptr) const;
+
+    /// @brief Restaura todas las categorías de configuración a sus valores por defecto.
     void ResetToDefaults() noexcept;
+
+    /// @brief Aplica los parámetros actuales a todos los subsistemas del motor.
     void ApplyToSubsystems();
 
     /**
-     * @brief Registra un observador pasivo. Cero alocaciones dinámicas.
+     * @brief Registra un observador pasivo sin asignaciones dinámicas.
+     * @param cb Función callback a invocar cuando cambie la configuración.
+     * @param userData Puntero opaco pasado al callback.
      * @return ID único del observador para posterior desregistro.
      */
     uint32_t RegisterChangeCallback(ConfigChangeCallback cb, void* userData = nullptr) noexcept;
 
     /**
      * @brief Desregistra un observador por su ID de forma segura.
+     * @param id Identificador devuelto por RegisterChangeCallback().
      */
     void UnregisterChangeCallback(uint32_t id) noexcept;
 
+    /// @brief Notifica a todos los observadores registrados que la configuración cambió.
     void NotifyChanged();
 
+    /// @brief Obtiene la ruta por defecto del archivo INI de configuración.
+    /// @return Cadena constante con la ruta canónica.
     [[nodiscard]] static const char* GetDefaultConfigPath() noexcept;
 
 private:

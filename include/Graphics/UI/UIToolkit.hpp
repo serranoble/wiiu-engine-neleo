@@ -25,8 +25,8 @@ namespace Neleo::UI {
  * Siguiendo los principios de Jason Gregory (Game Engine Architecture 3rd Ed., Cap. 14.5:
  * "The Gameplay Foundation System - User Interface & HUD Systems").
  */
-inline constexpr float CANVAS_WIDTH  = 1280.0f;
-inline constexpr float CANVAS_HEIGHT = 720.0f;
+inline constexpr float CANVAS_WIDTH  = 1280.0f; ///< Ancho lógico canónico del lienzo virtual en píxeles.
+inline constexpr float CANVAS_HEIGHT = 720.0f;  ///< Alto lógico canónico del lienzo virtual en píxeles.
 
 /**
  * @brief Escalas enteras de tipografía bitmap 5x7.
@@ -37,15 +37,16 @@ inline constexpr float CANVAS_HEIGHT = 720.0f;
  * de NxN píxeles físicos en el scanbuffer.
  */
 enum class TextScale : uint8_t {
-    Small  = 1, // 1x: 5x7 píxeles por glifo, paso horizontal 6px (subtítulos, descripciones compactas, telemetría densa)
-    Normal = 2, // 2x: 10x14 píxeles por glifo, paso horizontal 12px (botones principales, texto estándar de HUD)
-    Large  = 3, // 3x: 15x21 píxeles por glifo, paso horizontal 18px (títulos de diálogo, modales de pausa)
-    Header = 4  // 4x: 20x28 píxeles por glifo, paso horizontal 24px (títulos de menú y encabezados mayores)
+    Small  = 1, ///< 1x: 5x7 píxeles por glifo, paso horizontal 6px (subtítulos, telemetría densa).
+    Normal = 2, ///< 2x: 10x14 píxeles por glifo, paso horizontal 12px (botones y texto estándar).
+    Large  = 3, ///< 3x: 15x21 píxeles por glifo, paso horizontal 18px (títulos de diálogo).
+    Header = 4  ///< 4x: 20x28 píxeles por glifo, paso horizontal 24px (títulos de menú).
 };
 
 /**
- * @brief Utilidad de alineación de cuadrícula: Redondea coordenadas al entero más cercano.
- * (Texel-to-Pixel Half-Texel Grid Alignment).
+ * @brief Utilidad de alineación de cuadrícula: redondea coordenadas al entero más cercano.
+ * @param v Valor en píxeles virtuales.
+ * @return Valor redondeado al entero más cercano.
  */
 [[nodiscard]] inline constexpr float SnapToPixel(float v) noexcept {
     return std::floor(v + 0.5f);
@@ -55,27 +56,38 @@ enum class TextScale : uint8_t {
  * @brief Rectángulo de interfaz de usuario con alineación física de píxeles.
  */
 struct UIRect {
-    float x{0.0f};
-    float y{0.0f};
-    float w{0.0f};
-    float h{0.0f};
+    float x{0.0f}; ///< Coordenada X de la esquina superior izquierda.
+    float y{0.0f}; ///< Coordenada Y de la esquina superior izquierda.
+    float w{0.0f}; ///< Ancho del rectángulo en píxeles.
+    float h{0.0f}; ///< Alto del rectángulo en píxeles.
 
+    /** @brief Constructor por defecto (rectángulo vacío en origen). */
     constexpr UIRect() noexcept = default;
+    /**
+     * @brief Construye un rectángulo alineando sus coordenadas y dimensiones a píxeles enteros.
+     * @param inX Coordenada X.
+     * @param inY Coordenada Y.
+     * @param inW Ancho.
+     * @param inH Alto.
+     */
     constexpr UIRect(float inX, float inY, float inW, float inH) noexcept
         : x(std::floor(inX + 0.5f)),
           y(std::floor(inY + 0.5f)),
           w(std::floor(inW + 0.5f)),
           h(std::floor(inH + 0.5f)) {}
 
+    /** @brief Comprueba si un punto está contenido dentro del rectángulo. @param px X del punto. @param py Y del punto. @return true si está dentro. */
     [[nodiscard]] constexpr bool Contains(float px, float py) const noexcept {
         return px >= x && px <= (x + w) && py >= y && py <= (y + h);
     }
 
+    /** @brief Devuelve un rectángulo contraído hacia el interior. @param dx Margen horizontal. @param dy Margen vertical. @return Rectángulo interior. */
     [[nodiscard]] constexpr UIRect Inset(float dx, float dy) const noexcept {
         return UIRect(x + dx, y + dy, (w > 2.0f * dx) ? (w - 2.0f * dx) : 0.0f,
                                       (h > 2.0f * dy) ? (h - 2.0f * dy) : 0.0f);
     }
 
+    /** @brief Devuelve un rectángulo desplazado. @param dx Desplazamiento X. @param dy Desplazamiento Y. @return Rectángulo desplazado. */
     [[nodiscard]] constexpr UIRect Offset(float dx, float dy) const noexcept {
         return UIRect(x + dx, y + dy, w, h);
     }
@@ -85,33 +97,34 @@ struct UIRect {
  * @brief Paleta de colores e identidad visual estandarizada para la UI del motor.
  */
 struct UITheme {
-    ColorRGBA backgroundBar{12, 16, 26, 220};
-    ColorRGBA panelBg{14, 20, 32, 225};
-    ColorRGBA panelBorder{0, 210, 255, 140};
+    ColorRGBA backgroundBar{12, 16, 26, 220};      ///< Fondo de barras superiores/inferiores.
+    ColorRGBA panelBg{14, 20, 32, 225};            ///< Fondo de paneles.
+    ColorRGBA panelBorder{0, 210, 255, 140};       ///< Borde de paneles.
 
-    ColorRGBA buttonNormal{20, 32, 52, 235};
-    ColorRGBA buttonHover{45, 75, 120, 245};
-    ColorRGBA buttonBorderNormal{0, 200, 240, 220};
-    ColorRGBA buttonBorderHover{255, 220, 0, 255};
+    ColorRGBA buttonNormal{20, 32, 52, 235};       ///< Fondo de botón en reposo.
+    ColorRGBA buttonHover{45, 75, 120, 245};       ///< Fondo de botón en hover.
+    ColorRGBA buttonBorderNormal{0, 200, 240, 220};///< Borde de botón en reposo.
+    ColorRGBA buttonBorderHover{255, 220, 0, 255}; ///< Borde de botón en hover/foco.
 
-    ColorRGBA buttonDangerNormal{160, 30, 40, 235};
-    ColorRGBA buttonDangerHover{210, 50, 60, 250};
-    ColorRGBA buttonDangerBorder{255, 200, 40, 255};
+    ColorRGBA buttonDangerNormal{160, 30, 40, 235};///< Fondo de botón destructivo en reposo.
+    ColorRGBA buttonDangerHover{210, 50, 60, 250}; ///< Fondo de botón destructivo en hover.
+    ColorRGBA buttonDangerBorder{255, 200, 40, 255};///< Borde de botón destructivo.
 
-    ColorRGBA buttonActiveNormal{25, 80, 50, 235};
-    ColorRGBA buttonActiveHover{40, 120, 75, 245};
-    ColorRGBA buttonActiveBorder{120, 255, 160, 255};
+    ColorRGBA buttonActiveNormal{25, 80, 50, 235}; ///< Fondo de botón activo en reposo.
+    ColorRGBA buttonActiveHover{40, 120, 75, 245}; ///< Fondo de botón activo en hover.
+    ColorRGBA buttonActiveBorder{120, 255, 160, 255};///< Borde de botón activo.
 
-    ColorRGBA textPrimary{255, 255, 255, 255};
-    ColorRGBA textSecondary{180, 215, 245, 240};
-    ColorRGBA textAccentYellow{255, 215, 0, 255};
-    ColorRGBA textAccentCyan{0, 235, 255, 255};
-    ColorRGBA textAccentGreen{120, 255, 160, 255};
-    ColorRGBA textDanger{255, 120, 120, 255};
-    ColorRGBA textMuted{140, 155, 175, 220};
+    ColorRGBA textPrimary{255, 255, 255, 255};     ///< Texto principal.
+    ColorRGBA textSecondary{180, 215, 245, 240};   ///< Texto secundario.
+    ColorRGBA textAccentYellow{255, 215, 0, 255};  ///< Texto de acento amarillo.
+    ColorRGBA textAccentCyan{0, 235, 255, 255};    ///< Texto de acento cian.
+    ColorRGBA textAccentGreen{120, 255, 160, 255}; ///< Texto de acento verde.
+    ColorRGBA textDanger{255, 120, 120, 255};      ///< Texto de peligro/error.
+    ColorRGBA textMuted{140, 155, 175, 220};       ///< Texto atenuado.
 
-    float borderWidth{2.0f};
+    float borderWidth{2.0f};                       ///< Grosor estándar de bordes en píxeles.
 
+    /** @brief Devuelve el tema por defecto del motor. @return Referencia constante a UITheme. */
     static const UITheme& Default() noexcept;
 };
 
@@ -122,9 +135,20 @@ struct UITheme {
  */
 class UILayoutRow {
 public:
+    /**
+     * @brief Construye una fila de celdas uniformes.
+     * @param startX Coordenada X inicial.
+     * @param startY Coordenada Y inicial.
+     * @param totalWidth Ancho total disponible.
+     * @param height Alto de cada celda.
+     * @param numItems Número de elementos en la fila.
+     * @param gap Separación horizontal entre elementos.
+     */
     UILayoutRow(float startX, float startY, float totalWidth, float height, int numItems, float gap = 8.0f) noexcept;
 
+    /** @brief Obtiene el rectángulo de la celda en el índice indicado. @param index Índice de celda [0..numItems-1]. @return Rectángulo UIRect. */
     [[nodiscard]] UIRect GetCell(int index) const noexcept;
+    /** @brief Devuelve el número total de elementos en la fila. @return Cantidad de elementos. */
     [[nodiscard]] int GetItemCount() const noexcept { return m_numItems; }
 
 private:
@@ -175,13 +199,29 @@ public:
 class UIToolkit {
 public:
 #if defined(__WIIU__) || defined(__wiiu__)
+    /**
+     * @brief Inicia el pase de renderizado 2D del toolkit de interfaz.
+     * @param contextState Estado de contexto GX2 opcional.
+     * @param colorBuffer Buffer de color GX2 opcional.
+     */
     static void BeginPass(GX2ContextState* contextState = nullptr, GX2ColorBuffer* colorBuffer = nullptr);
 #else
+    /// Inicia el pase de renderizado 2D del toolkit de interfaz.
     static void BeginPass();
 #endif
+    /// Finaliza el pase de renderizado 2D y restaura el estado gráfico previo.
     static void EndPass();
 
+    /**
+     * @brief Establece el tema visual activo para los widgets.
+     * @param theme Configuración del tema UITheme.
+     */
     static void SetTheme(const UITheme& theme) noexcept;
+
+    /**
+     * @brief Devuelve el tema visual activo.
+     * @return Referencia constante al UITheme actual.
+     */
     static const UITheme& GetTheme() noexcept;
 
     // =========================================================================
@@ -284,8 +324,8 @@ public:
      * @brief Línea de pie de HUD (telemetría o guía de controles).
      */
     struct HudLine {
-        std::string_view text;
-        ColorRGBA color;
+        std::string_view text; ///< Texto de la línea de HUD.
+        ColorRGBA color;       ///< Color RGBA del texto.
     };
 
     /**

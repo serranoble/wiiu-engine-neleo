@@ -16,10 +16,10 @@ namespace Neleo {
  * @brief Rectángulo 2D alineado a los ejes en espacio de mundo o pantalla.
  */
 struct Rect2D {
-    float x{0.0f};
-    float y{0.0f};
-    float w{0.0f};
-    float h{0.0f};
+    float x{0.0f}; ///< Coordenada X de la esquina superior izquierda.
+    float y{0.0f}; ///< Coordenada Y de la esquina superior izquierda.
+    float w{0.0f}; ///< Ancho del rectángulo.
+    float h{0.0f}; ///< Alto del rectángulo.
 
     /**
      * @brief Comprueba si un punto 2D está dentro del rectángulo.
@@ -46,19 +46,19 @@ struct Rect2D {
  * @brief Vector 2D ligero de punto flotante para coordenadas y dimensiones 2D.
  */
 struct Vec2 {
-    float x{0.0f};
-    float y{0.0f};
+    float x{0.0f}; ///< Componente X del vector.
+    float y{0.0f}; ///< Componente Y del vector.
 };
 
 /**
  * @brief Parámetros de seguimiento suave (smooth follow) y zona muerta para Camera2D.
  */
 struct Camera2DFollowConfig {
-    float deadzoneW{0.0f};
-    float deadzoneH{0.0f};
-    float smoothSpeed{8.0f};
-    float lookAheadX{0.0f};
-    float lookAheadY{0.0f};
+    float deadzoneW{0.0f};   ///< Ancho de la zona muerta horizontal.
+    float deadzoneH{0.0f};   ///< Alto de la zona muerta vertical.
+    float smoothSpeed{8.0f}; ///< Velocidad de interpolación exponencial del seguimiento.
+    float lookAheadX{0.0f};  ///< Factor de anticipación horizontal según velocidad del objetivo.
+    float lookAheadY{0.0f};  ///< Factor de anticipación vertical según velocidad del objetivo.
 };
 
 /**
@@ -314,12 +314,19 @@ public:
         };
     }
 
+    /** @brief Devuelve la coordenada X actual de la cámara en mundo. @return Posición X. */
     [[nodiscard]] float GetPositionX() const noexcept { return m_posX; }
+    /** @brief Devuelve la coordenada Y actual de la cámara en mundo. @return Posición Y. */
     [[nodiscard]] float GetPositionY() const noexcept { return m_posY; }
+    /** @brief Devuelve el factor de zoom actual. @return Factor de ampliación. */
     [[nodiscard]] float GetZoom() const noexcept { return m_zoom; }
+    /** @brief Devuelve el ángulo de rotación actual en radianes. @return Rotación en radianes. */
     [[nodiscard]] float GetRotation() const noexcept { return m_rotationRad; }
+    /** @brief Devuelve el ancho lógico del viewport. @return Ancho en píxeles virtuales. */
     [[nodiscard]] float GetViewportWidth() const noexcept { return m_viewportW; }
+    /** @brief Devuelve el alto lógico del viewport. @return Alto en píxeles virtuales. */
     [[nodiscard]] float GetViewportHeight() const noexcept { return m_viewportH; }
+    /** @brief Indica si el eje Y apunta hacia abajo (+Y down). @return true si Y apunta hacia abajo. */
     [[nodiscard]] bool IsYDown() const noexcept { return m_yDown; }
 
 private:

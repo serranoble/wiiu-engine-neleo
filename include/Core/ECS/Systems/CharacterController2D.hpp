@@ -18,40 +18,40 @@ namespace Neleo {
  * @brief Parámetros de movimiento y salto para CharacterController2D.
  */
 struct Character2DConfig {
-    float moveSpeed{260.0f};
-    float jumpSpeed{480.0f};
-    float gravity{1200.0f};
-    float maxFallSpeed{750.0f};
-    float coyoteTime{0.12f};
-    float jumpBufferTime{0.12f};
+    float moveSpeed{260.0f};      ///< Velocidad horizontal máxima en píxeles/segundo.
+    float jumpSpeed{480.0f};      ///< Impulso vertical inicial de salto en píxeles/segundo.
+    float gravity{1200.0f};       ///< Aceleración gravitacional en píxeles/segundo².
+    float maxFallSpeed{750.0f};   ///< Velocidad terminal de caída.
+    float coyoteTime{0.12f};      ///< Ventana de gracia tras dejar el suelo para permitir salto.
+    float jumpBufferTime{0.12f};  ///< Ventana de pre-almacenamiento de entrada de salto antes de tocar suelo.
 };
 
 /**
  * @brief Estado cinemático mutable del personaje 2D.
  */
 struct Character2DState {
-    float x{0.0f};
-    float y{0.0f};
-    float vx{0.0f};
-    float vy{0.0f};
-    float halfW{12.0f};
-    float halfH{16.0f};
-    bool grounded{false};
-    bool hitCeiling{false};
-    bool hitWallLeft{false};
-    bool hitWallRight{false};
-    float coyoteTimer{0.0f};
-    float jumpBufferTimer{0.0f};
+    float x{0.0f};                ///< Posición X en espacio de mundo 2D.
+    float y{0.0f};                ///< Posición Y en espacio de mundo 2D.
+    float vx{0.0f};               ///< Velocidad horizontal actual.
+    float vy{0.0f};               ///< Velocidad vertical actual.
+    float halfW{12.0f};           ///< Semiancho de la caja de colisión del personaje.
+    float halfH{16.0f};           ///< Semialto de la caja de colisión del personaje.
+    bool grounded{false};         ///< true si el personaje está apoyado sobre una superficie.
+    bool hitCeiling{false};       ///< true si impactó contra un techo en el último paso.
+    bool hitWallLeft{false};      ///< true si impactó contra una pared a la izquierda.
+    bool hitWallRight{false};     ///< true si impactó contra una pared a la derecha.
+    float coyoteTimer{0.0f};      ///< Temporizador restante de coyote time.
+    float jumpBufferTimer{0.0f};  ///< Temporizador restante de jump buffer.
 };
 
 /**
  * @brief Entradas de jugador para un paso del controlador 2D.
  */
 struct Character2DInput {
-    float moveX{0.0f};
-    bool jumpPressed{false};
-    bool jumpHeld{false};
-    bool dropThroughOneWay{false};
+    float moveX{0.0f};            ///< Eje horizontal de movimiento [-1.0, 1.0].
+    bool jumpPressed{false};      ///< true en el frame en que se presiona el botón de salto.
+    bool jumpHeld{false};         ///< true mientras se mantiene presionado el botón de salto.
+    bool dropThroughOneWay{false}; ///< true para atravesar plataformas one-way hacia abajo.
 };
 
 /**

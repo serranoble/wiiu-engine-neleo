@@ -40,18 +40,18 @@ class ClusteredLightCuller;
  * @brief Modos de direccionamiento UV en hardware GX2 (CGP Cap. 5 / RTR4 Cap. 6).
  */
 enum class TextureWrapMode : uint8_t {
-    Wrap = 0,
-    Clamp = 1,
-    Mirror = 2
+    Wrap = 0,  ///< Repite las coordenadas UV de forma periódica.
+    Clamp = 1, ///< Sujeta las coordenadas UV al borde [0, 1].
+    Mirror = 2 ///< Refleja las coordenadas UV en cada repetición.
 };
 
 /**
  * @brief Modos de filtrado entre niveles de Mipmap en hardware GX2.
  */
 enum class TextureMipFilterMode : uint8_t {
-    None = 0,   // Fuerza Mip 0 (ideal para contrastar Bilinear sin mipmaps vs Trilinear)
-    Point = 1,  // Seleccion discreta del nivel de mipmap mas cercano
-    Linear = 2  // Interpolacion trilinear suave entre dos niveles de mipmap
+    None = 0,   ///< Fuerza el nivel Mip 0 (ideal para contrastar bilinear sin mipmaps).
+    Point = 1,  ///< Selección discreta del nivel de mipmap más cercano.
+    Linear = 2  ///< Interpolación trilinear suave entre dos niveles de mipmap.
 };
 
 /**
@@ -69,12 +69,16 @@ enum class TextureMipFilterMode : uint8_t {
  */
 class ForwardRendererGX2 {
 public:
+    /** @brief Obtiene la instancia singleton del renderizador forward. @return Referencia única a ForwardRendererGX2. */
     static ForwardRendererGX2& Instance() noexcept;
 
-    // Inicializa todos los shaders, fetch shaders y samplers de silicio
+    /** @brief Inicializa todos los shaders, fetch shaders y samplers de hardware. @return true si la inicialización fue exitosa. */
     bool Initialize();
 
+    /** @brief Indica si el renderizador está inicializado. @return true si está listo. */
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+
+    /** @brief Indica si el shader PBR principal está cargado. @return true si está disponible. */
     [[nodiscard]] bool IsPBRShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_pbrShaderLoaded;
@@ -83,6 +87,7 @@ public:
 #endif
     }
 
+    /** @brief Indica si las variantes PBR ligeras están cargadas. @return true si están listas. */
     [[nodiscard]] bool IsPBRLiteShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_pbrVariants[static_cast<size_t>(PBRVariantIndex::DirOnly)].loaded &&
@@ -94,6 +99,7 @@ public:
 #endif
     }
 
+    /** @brief Indica si la variante PBR con sombras está cargada. @return true si está lista. */
     [[nodiscard]] bool IsPBRShadowShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_pbrVariants[static_cast<size_t>(PBRVariantIndex::Shadow)].loaded;
@@ -102,10 +108,12 @@ public:
 #endif
     }
 
+    /** @brief Indica si todas las variantes PBR están listas. @return true si están disponibles. */
     [[nodiscard]] bool IsPBRVariantsReady() const noexcept {
         return IsPBRLiteShaderLoaded() && IsPBRShadowShaderLoaded();
     }
 
+    /** @brief Indica si el shader especializado de agua y vidrio está cargado. @return true si está disponible. */
     [[nodiscard]] bool IsWaterGlassShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_waterGlassShaderLoaded;
@@ -114,6 +122,7 @@ public:
 #endif
     }
 
+    /** @brief Indica si el shader de niebla HDR está cargado. @return true si está disponible. */
     [[nodiscard]] bool IsHDRFogShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_hdrFogPipe.loaded;
@@ -122,6 +131,7 @@ public:
 #endif
     }
 
+    /** @brief Indica si el shader NPR procedural está cargado. @return true si está disponible. */
     [[nodiscard]] bool IsNPRProcShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_nprProcPipe.loaded;
@@ -130,6 +140,7 @@ public:
 #endif
     }
 
+    /** @brief Indica si los shaders PBR especializados (POM, Clearcoat, ClothSSS) están listos. @return true si están disponibles. */
     [[nodiscard]] bool IsPBRSpecializedReady() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_pbrPomPipe.loaded && m_pbrClearcoatPipe.loaded && m_pbrClothSssPipe.loaded;
@@ -138,6 +149,7 @@ public:
 #endif
     }
 
+    /** @brief Indica si el shader PBR con lightmap horneado está cargado. @return true si está disponible. */
     [[nodiscard]] bool IsPBRLightmapShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_pbrLightmapPipe.loaded;
@@ -146,6 +158,7 @@ public:
 #endif
     }
 
+    /** @brief Indica si todos los slots de samplers PBR fueron resueltos. @return true si están disponibles. */
     [[nodiscard]] bool HasAllPBRSamplerSlots() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_pbrShaderLoaded && (m_pbrDiffuseSlot >= 0) && (m_pbrSkyboxSlot >= 0) && (m_pbrShadowSlot >= 0);
@@ -154,100 +167,120 @@ public:
 #endif
     }
 
+    /** @brief Actualiza el tiempo acumulado para shaders animados. @param elapsedSec Tiempo transcurrido en segundos. */
     void SetShaderTime(float elapsedSec) noexcept { m_shaderTime = elapsedSec; }
 
-    // Actualiza dinámicamente el modo de filtrado de textura en hardware GX2
+    /** @brief Actualiza dinámicamente el modo de filtrado de textura en hardware GX2. @param mode Modo de filtrado. */
     void SetTextureFilterMode(TextureFilterMode mode);
 
-    // Actualiza dinámicamente el modo de direccionamiento UV (Wrap / Clamp / Mirror) en GX2
+    /** @brief Actualiza dinámicamente el modo de direccionamiento UV en hardware GX2. @param mode Modo de envoltura UV. */
     void SetTextureWrapMode(TextureWrapMode mode);
 
-    // Actualiza dinámicamente el modo de filtrado de mipmaps (None / Point / Linear) en GX2
+    /** @brief Actualiza dinámicamente el modo de filtrado de mipmaps en hardware GX2. @param mode Modo de filtrado de mipmap. */
     void SetTextureMipFilter(TextureMipFilterMode mode);
 
-    // Restaura el sampler de mallas a la configuración global del motor (Wrap + EngineConfig)
+    /** @brief Restaura el sampler de mallas a la configuración global del motor. */
     void ResetMeshSamplerDefaults();
 
-    // [Fase 6 - Jason Gregory Cap. 10/11] Aplica presupuestos de silicio por Tier (anisotropía y luces activas)
+    /** @brief Aplica presupuestos de silicio por Tier (anisotropía y luces activas). @param profile Perfil de presupuesto. */
     void ApplyTierBudget(const TierBudgetProfile& profile) noexcept;
+    /** @brief Obtiene el tier de calidad gráfico activo. @return Enumerador QualityTier. */
     [[nodiscard]] QualityTier GetActiveQualityTier() const noexcept { return m_activeQualityTier; }
+    /** @brief Obtiene el nivel máximo de filtrado anisotrópico efectivo. @return Factor de anisotropía. */
     [[nodiscard]] uint32_t GetEffectiveMaxAnisotropy() const noexcept { return m_tierMaxAnisotropy; }
+    /** @brief Obtiene el máximo de luces puntuales activas permitido por el tier. @return Número máximo de luces. */
     [[nodiscard]] uint32_t GetEffectiveMaxPointLights() const noexcept { return m_tierMaxPointLights; }
 
-    // Libera recursos asignados en MemoryManager
+    /** @brief Libera todos los recursos gráficos asignados por el renderizador. */
     void Shutdown();
 
-    // Comienza el pase de renderizado 3D configurando cámara y matrices de vista/proyección
+    /** @brief Inicia el pase de renderizado 3D configurando cámara y matrices de vista/proyección. @param camPos Posición de cámara. @param viewMatrix Matriz de vista. @param projMatrix Matriz de proyección. */
     void BeginFrame(const Point3D& camPos, const Matrix4x4& viewMatrix, const Matrix4x4& projMatrix);
 
-    // Dibuja el domo hemisférico infinito en el fondo
+    /** @brief Dibuja el domo hemisférico infinito en el fondo. @param skydomeMesh Malla del domo. @param skyTexture Textura del cielo. */
     void RenderSkydome(StaticMesh& skydomeMesh, GX2Texture* skyTexture);
 
-    // [RTR4 Ola 3 - Cap. 14.2] Parámetros del cielo atmosférico físico Rayleigh + Mie
+    /**
+     * @brief Parámetros del cielo atmosférico físico Rayleigh + Mie.
+     */
     struct AtmosphericSkyParams {
-        Point3D sunDir{0.42f, 0.52f, -0.74f};
-        float turbidity{2.4f};
-        float rayleighStrength{1.0f};
-        float mieStrength{1.0f};
-        float sunIntensity{10.0f};
-        float exposure{1.05f};
+        Point3D sunDir{0.42f, 0.52f, -0.74f}; ///< Dirección hacia el sol en espacio mundo.
+        float turbidity{2.4f};                 ///< Turbidez atmosférica.
+        float rayleighStrength{1.0f};          ///< Intensidad de dispersión Rayleigh.
+        float mieStrength{1.0f};               ///< Intensidad de dispersión Mie.
+        float sunIntensity{10.0f};             ///< Intensidad del disco solar.
+        float exposure{1.05f};                 ///< Exposición aplicada al cielo.
     };
 
-    // [RTR4 Ola 3 - Cap. 13.8] Parámetros de renderizado para Soft Particles contra Depth D32F
+    /**
+     * @brief Parámetros de renderizado para Soft Particles contra profundidad D32F.
+     */
     struct SoftParticleRenderParams {
-        Point3D tint{1.0f, 0.55f, 0.14f};
-        float alpha{0.92f};
-        float nearPlane{0.20f};
-        float farPlane{120.0f};
-        float softRange{0.85f};
-        uint32_t viewportWidth{1280u};
-        uint32_t viewportHeight{720u};
-        bool additiveBlend{true};
-        bool isSmoke{false};
-        bool useSoftFade{true};
+        Point3D tint{1.0f, 0.55f, 0.14f};  ///< Color tinte RGB de la partícula.
+        float alpha{0.92f};                ///< Opacidad base.
+        float nearPlane{0.20f};            ///< Plano cercano de cámara en metros.
+        float farPlane{120.0f};            ///< Plano lejano de cámara en metros.
+        float softRange{0.85f};            ///< Rango de desvanecimiento suave en metros.
+        uint32_t viewportWidth{1280u};     ///< Ancho del viewport en píxeles.
+        uint32_t viewportHeight{720u};     ///< Alto del viewport en píxeles.
+        bool additiveBlend{true};          ///< Usa mezcla aditiva en lugar de alfa estándar.
+        bool isSmoke{false};               ///< Indica si la partícula representa humo.
+        bool useSoftFade{true};            ///< Habilita atenuación suave por profundidad.
     };
 
+    /** @brief Renderiza el cielo atmosférico físico Rayleigh + Mie. @param skydomeMesh Malla del domo. @param params Parámetros atmosféricos. */
     void RenderAtmosphericSky(StaticMesh& skydomeMesh, const AtmosphericSkyParams& params);
+    /** @brief Prepara la textura de profundidad muestrable para Soft Particles. @param sceneDepthTex Textura de profundidad de escena. @param width Ancho. @param height Alto. @return Textura de profundidad lista. */
     [[nodiscard]] GX2Texture* PrepareSoftParticleDepth(GX2Texture* sceneDepthTex,
                                                        uint32_t width,
                                                        uint32_t height);
+    /** @brief Renderiza un quad de partícula suave contra el buffer de profundidad. @param quadMesh Malla quad. @param modelMatrix Matriz modelo. @param params Parámetros de partícula. @param sceneDepthTex Profundidad de escena. @param spriteTex Textura sprite opcional. */
     void RenderSoftParticleQuad(const StaticMesh& quadMesh,
                                 const Matrix4x4& modelMatrix,
                                 const SoftParticleRenderParams& params,
                                 GX2Texture* sceneDepthTex = nullptr,
                                 GX2Texture* spriteTex = nullptr);
+    /** @brief Indica si el shader de cielo atmosférico está listo. @return true si está listo. */
     [[nodiscard]] bool IsAtmosphericSkyReady() const noexcept;
+    /** @brief Indica si el shader de partículas suaves está listo. @return true si está listo. */
     [[nodiscard]] bool IsSoftParticleReady() const noexcept;
 
-    // [RTR4 Ola 4 - Cap. 4.5] Pipeline Morph Targets GPU (0..4 Blend Shapes)
+    /** @brief Renderiza una malla con Morph Targets en GPU (0..4 blend shapes). @param mesh Malla con morph targets. @param modelMatrix Matriz modelo. @param material Material PBR. */
     void RenderMorphTargetMesh(const MorphTargetMesh& mesh,
                                const Matrix4x4& modelMatrix,
                                const MaterialPropertyBlock& material);
+    /** @brief Indica si el shader de Morph Targets está listo. @return true si está listo. */
     [[nodiscard]] bool IsMorphTargetReady() const noexcept;
 
-    // [RTR4 Ola 4 - Cap. 20.2] Projected Box Decals contra profundidad de escena D32F
+    /** @brief Renderiza un decal proyectado mediante caja OBB contra profundidad D32F. @param unitCubeMesh Cubo unitario. @param decal Datos del decal. @param sceneDepthTex Profundidad de escena. @param viewportWidth Ancho viewport. @param viewportHeight Alto viewport. */
     void RenderProjectedDecal(const StaticMesh& unitCubeMesh,
                               const ProjectedDecal& decal,
                               GX2Texture* sceneDepthTex,
                               uint32_t viewportWidth = 1280u,
                               uint32_t viewportHeight = 720u);
+    /** @brief Renderiza todos los decals activos de un `DecalSystem`. @param unitCubeMesh Cubo unitario. @param decals Sistema de decals. @param sceneDepthTex Profundidad de escena. @param viewportWidth Ancho viewport. @param viewportHeight Alto viewport. */
     void RenderDecalSystem(const StaticMesh& unitCubeMesh,
                            const DecalSystem& decals,
                            GX2Texture* sceneDepthTex,
                            uint32_t viewportWidth = 1280u,
                            uint32_t viewportHeight = 720u);
+    /** @brief Indica si el shader de decals proyectados está listo. @return true si está listo. */
     [[nodiscard]] bool IsDecalShaderReady() const noexcept;
 
-    // [RTR4 Ola 5 - Cap. 19.7 & 20.4] Clustered Forward PBR (hasta 64 luces) y Proxy de Occlusion
+    /** @brief Asigna el culler de luces Clustered Forward activo. @param culler Puntero al culler. */
     void SetClusteredLightCuller(const ClusteredLightCuller* culler) noexcept { m_activeClusteredCuller = culler; }
+    /** @brief Obtiene el culler de luces Clustered Forward activo. @return Puntero constante al culler. */
     [[nodiscard]] const ClusteredLightCuller* GetClusteredLightCuller() const noexcept { return m_activeClusteredCuller; }
+    /** @brief Renderiza una malla estática usando iluminación Clustered Forward (hasta 64 luces). @param mesh Malla estática. @param modelMatrix Matriz modelo. @param material Material PBR. */
     void RenderStaticMeshClustered(const StaticMesh& mesh,
                                    const Matrix4x4& modelMatrix,
                                    const MaterialPropertyBlock& material);
+    /** @brief Indica si el pipeline Clustered Forward PBR está listo. @return true si está listo. */
     [[nodiscard]] bool IsClusteredPBRReady() const noexcept;
+    /** @brief Emite una caja proxy para consultas de oclusión en GPU. @param unitCubeMesh Cubo unitario. @param modelMatrix Matriz modelo de la caja. */
     void RenderOcclusionProxyBox(const StaticMesh& unitCubeMesh, const Matrix4x4& modelMatrix);
 
-    // Dibuja una malla estática con transformación, textura difusa, parámetros de material y normal mapping
+    /** @brief Dibuja una malla estática con transformación, textura difusa y normal mapping. @param mesh Malla. @param modelMatrix Matriz modelo. @param diffuseTexture Textura difusa. @param envCubeMap Cubemap entorno. @param reflectionIntensity Intensidad de reflexión. @param normalMapEnabled Habilita normal map. @param bumpScale Escala de relieve. @param ambientIntensity Luz ambiental. */
     void RenderStaticMesh(const StaticMesh& mesh, 
                          const Matrix4x4& modelMatrix, 
                          GX2Texture* diffuseTexture,
@@ -257,38 +290,50 @@ public:
                          float bumpScale = 2.0f,
                          float ambientIntensity = 0.38f);
 
-    // [OPT-13 / OPT-365] Dibuja una malla estatica consumiendo directamente un MaterialPropertyBlock UBO 256B
+    /** @brief Dibuja una malla estática consumiendo un `MaterialPropertyBlock` UBO de 256 B. @param mesh Malla estática. @param modelMatrix Matriz modelo. @param material Bloque de propiedades de material. */
     void RenderStaticMeshWithMaterial(const StaticMesh& mesh,
                                       const Matrix4x4& modelMatrix,
                                       const MaterialPropertyBlock& material);
 
-    // [Suite G2] Dibuja una malla estática con shader PBR Cook-Torrance (GGX) + Multi-Luz (Dir + 4 Point + 1 Spot) + TBN
-    // shadingMode: 0=PBR Cook-Torrance, 1=Blinn-Phong, 2=Debug Normales Mundo, 3=Debug Roughness/Metallic
+    /**
+     * @brief Dibuja una malla estática con shader PBR Cook-Torrance (GGX) + Multi-Luz + TBN.
+     * @param mesh Malla estática.
+     * @param modelMatrix Matriz modelo.
+     * @param material Bloque de propiedades de material.
+     * @param shadingMode Modo: 0=PBR Cook-Torrance, 1=Blinn-Phong, 2=Debug Normales, 3=Debug Roughness/Metallic.
+     */
     void RenderStaticMeshPBR(const StaticMesh& mesh,
                              const Matrix4x4& modelMatrix,
                              const MaterialPropertyBlock& material,
                              uint32_t shadingMode = 0u);
 
-    // [OPT-459] Encola un draw call PBR en la RenderQueue del motor (Zero-Alloc) para ordenamiento
-    // automatico Front-to-Back (Opacos/Cutout -> Early-Z/HiZ) y Back-to-Front (Translucidos).
+    /**
+     * @brief Encola un draw call PBR en la `RenderQueue` del motor para ordenamiento Front-to-Back / Back-to-Front.
+     * @param mesh Malla estática.
+     * @param modelMatrix Matriz modelo.
+     * @param material Bloque de propiedades de material.
+     * @param shadingMode Modo de sombreado.
+     */
     void SubmitStaticMeshPBR(const StaticMesh& mesh,
                              const Matrix4x4& modelMatrix,
                              const MaterialPropertyBlock& material,
                              uint32_t shadingMode = 0u);
 
-    // [OPT-459] Ordena y ejecuta todos los comandos encolados (invocado automaticamente en EndFrame(),
-    // o manualmente antes de cambiar de Render Target en escenas multi-pass como G5 HDR).
+    /** @brief Ordena y ejecuta todos los comandos PBR encolados. */
     void FlushRenderQueue();
 
-    // [OPT-460] Control y telemetria de Frustum Culling automatico en SubmitStaticMeshPBR
+    /** @brief Habilita o deshabilita el Frustum Culling automático en `SubmitStaticMeshPBR`. @param enabled Estado. */
     void SetFrustumCullingEnabled(bool enabled) noexcept { m_frustumCullingEnabled = enabled; }
+    /** @brief Indica si el Frustum Culling automático está habilitado. @return true si está activo. */
     [[nodiscard]] bool IsFrustumCullingEnabled() const noexcept { return m_frustumCullingEnabled; }
+    /** @brief Obtiene el número de mallas descartadas por Frustum Culling en el cuadro. @return Cantidad descartada. */
     [[nodiscard]] uint32_t GetFrustumCulledCount() const noexcept { return m_frustumCulledCount; }
 
-    // [OPT-462] Control de Z-Prepass automatico sobre la cubeta Opaque en FlushRenderQueue()
-    // Se resetea a false en BeginFrame() para ser opt-in limpio por escena/pase.
+    /** @brief Habilita o deshabilita el Z-Prepass automático sobre la cubeta Opaque en `FlushRenderQueue()`. @param enabled Estado. */
     void SetDepthPrePassEnabled(bool enabled) noexcept { m_depthPrePassEnabled = enabled; }
+    /** @brief Indica si el Z-Prepass automático está habilitado. @return true si está activo. */
     [[nodiscard]] bool IsDepthPrePassEnabled() const noexcept { return m_depthPrePassEnabled; }
+    /** @brief Indica si el shader de Depth Pre-Pass está cargado. @return true si está disponible. */
     [[nodiscard]] bool IsDepthPrePassShaderLoaded() const noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
         return m_depthPreShaderLoaded && (m_depthPrePs != nullptr);
@@ -297,20 +342,38 @@ public:
 #endif
     }
 
-    // [OPT-464] Control y telemetria de Auto-Batching / Instancing automatico en FlushRenderQueue()
+    /** @brief Habilita o deshabilita el Auto-Batching / Instancing automático en `FlushRenderQueue()`. @param enabled Estado. */
     void SetAutoBatchingEnabled(bool enabled) noexcept { m_autoBatchingEnabled = enabled; }
+    /** @brief Indica si el Auto-Batching automático está habilitado. @return true si está activo. */
     [[nodiscard]] bool IsAutoBatchingEnabled() const noexcept { return m_autoBatchingEnabled; }
+    /** @brief Obtiene el número de draw calls agrupados por Auto-Batching en el cuadro. @return Cantidad de draws agrupados. */
     [[nodiscard]] uint32_t GetAutoBatchedDrawsCount() const noexcept { return m_autoBatchedDraws; }
 
-    // [Suite G3] Configura estado de Shadow Mapping direccional para RenderStaticMeshPBR (se resetea a OFF en BeginFrame)
-    // shadowMode: 0=OFF, 1=Hard (1-tap), 2=PCF 4-tap, 3=PCF 3x3, 4=Debug Shadow, 5=PCF Poisson IGN, 6=Debug CSM Cascadas
+    /**
+     * @brief Configura el estado de Shadow Mapping direccional para `RenderStaticMeshPBR`.
+     * @param lightVP Matriz View-Projection de la luz.
+     * @param shadowMode Modo: 0=OFF, 1=Hard, 2=PCF 4-tap, 3=PCF 3x3, 4=Debug Shadow, 5=PCF Poisson IGN, 6=Debug CSM.
+     * @param depthBias Sesgo de profundidad.
+     * @param texelSize Tamaño de texel del shadow map.
+     * @param minLitFactor Factor mínimo de iluminación en sombra.
+     */
     void SetDirectionalShadowState(const Matrix4x4& lightVP,
                                    uint32_t shadowMode,
                                    float depthBias,
                                    float texelSize,
                                    float minLitFactor = 0.14f) noexcept;
 
-    // [RTR4 Ola 2 - Cap. 7.4] Configura estado CSM de 2 cascadas en atlas horizontal
+    /**
+     * @brief Configura el estado CSM de 2 cascadas en atlas horizontal.
+     * @param lightVP0 Matriz LightVP de la cascada 0.
+     * @param lightVP1 Matriz LightVP de la cascada 1.
+     * @param splitDist Distancia de corte entre cascadas.
+     * @param shadowMode Modo de filtrado de sombras.
+     * @param depthBias Sesgo de profundidad.
+     * @param texelSizeX Tamaño horizontal del texel en el atlas.
+     * @param texelSizeY Tamaño vertical del texel en el atlas.
+     * @param minLitFactor Factor mínimo de iluminación en sombra.
+     */
     void SetDirectionalCSMState(const Matrix4x4& lightVP0,
                                 const Matrix4x4& lightVP1,
                                 float splitDist,
@@ -320,17 +383,21 @@ public:
                                 float texelSizeY,
                                 float minLitFactor = 0.14f) noexcept;
 
-    // [OPT-482 / Fase 6] Light Probe SH L2 activo para irradiancia indirecta difusa en shaders PBR
+    /** @brief Activa un bloque de sonda de luz SH L2 para irradiancia indirecta difusa. @param block Bloque SH L2 empaquetado. */
     void SetActiveSHProbe(const SHProbeUniformBlock& block) noexcept;
+    /** @brief Desactiva la sonda de luz SH L2 activa. */
     void ClearActiveSHProbe() noexcept;
+    /** @brief Indica si hay una sonda SH L2 activa con peso mayor a cero. @return true si está activa. */
     [[nodiscard]] bool HasActiveSHProbe() const noexcept { return m_activeShProbe.shC[3] > 0.001f; }
+    /** @brief Obtiene el bloque uniforme SH L2 activo. @return Referencia constante a SHProbeUniformBlock. */
     [[nodiscard]] const SHProbeUniformBlock& GetActiveSHProbe() const noexcept { return m_activeShProbe; }
 
-    // [OPT-20 / OPT-319] Hardware Geometry Instancing (Multi-Frame Ring Buffer + stream divisor=1)
-    static constexpr uint32_t MAX_FRAMES_IN_FLIGHT     = 3;
-    static constexpr uint32_t MAX_INSTANCES_PER_FRAME  = 1024;
-    static constexpr uint32_t MAX_INSTANCES_PER_DRAW   = 256;
-    static constexpr uint32_t INSTANCE_RING_CAPACITY   = MAX_FRAMES_IN_FLIGHT * MAX_INSTANCES_PER_FRAME;
+    static constexpr uint32_t MAX_FRAMES_IN_FLIGHT     = 3;    ///< Frames en vuelo en el ring buffer de instancias.
+    static constexpr uint32_t MAX_INSTANCES_PER_FRAME  = 1024; ///< Máximo de instancias por frame.
+    static constexpr uint32_t MAX_INSTANCES_PER_DRAW   = 256;  ///< Máximo de instancias por llamada de dibujo.
+    static constexpr uint32_t INSTANCE_RING_CAPACITY   = MAX_FRAMES_IN_FLIGHT * MAX_INSTANCES_PER_FRAME; ///< Capacidad total del ring buffer de instancias.
+
+    /** @brief Renderiza múltiples instancias de una malla estática por hardware. @param mesh Malla. @param modelMatrices Arreglo de matrices. @param instanceCount Cantidad de instancias. @param diffuseTexture Textura difusa. @param envCubeMap Cubemap opcional. @param material Material opcional. @param usePbrShading Usa sombreado PBR. */
     void RenderStaticMeshInstanced(const StaticMesh& mesh,
                                    const Matrix4x4* modelMatrices,
                                    uint32_t instanceCount,
@@ -339,7 +406,7 @@ public:
                                    const MaterialPropertyBlock* material = nullptr,
                                    bool usePbrShading = false);
 
-    // [OPT-343] Lote instanciado de mallas esqueléticas con enlace de pipeline único (zero redundant binds)
+    /** @brief Renderiza un lote instanciado de mallas esqueléticas con enlace de pipeline único. @param skinnedMesh Malla esquelética. @param modelMatrices Matrices de modelo. @param bonePalettes Paletas de huesos por instancia. @param boneCount Huesos por instancia. @param instanceCount Cantidad de instancias. @param diffuseTexture Textura difusa. @param envCubeMap Cubemap opcional. @param reflectionIntensity Intensidad de reflexión. @param clayMode Modo arcilla. */
     void RenderSkinnedMeshInstanced(const StaticMesh& skinnedMesh,
                                     const Matrix4x4* modelMatrices,
                                     const Matrix4x4* const* bonePalettes,
@@ -350,21 +417,26 @@ public:
                                     float reflectionIntensity = 0.0f,
                                     bool clayMode = false);
 
-    // [OPT-26 / OPT-134 / OPT-161 / OPT-261] Pase Hardware Early-Z Depth Pre-Pass (Color Writes OFF)
+    /** @brief Inicia el pase hardware Early-Z Depth Pre-Pass con escritura de color deshabilitada. */
     void BeginDepthPrePass();
+    /** @brief Dibuja buffers en el pase Depth Pre-Pass. @param vbo Vertex buffer. @param ibo Index buffer. @param indexCount Cantidad de índices. @param vertexStride Stride de vértice. @param modelMatrix Matriz modelo. @param use32BitIndices Índices de 32 bits. */
     void RenderDepthPrePassBuffers(GX2RBuffer& vbo,
                                    GX2RBuffer& ibo,
                                    uint32_t indexCount,
                                    uint32_t vertexStride,
                                    const Matrix4x4& modelMatrix,
                                    bool use32BitIndices = false);
+    /** @brief Finaliza el pase Depth Pre-Pass y restaura la escritura de color. */
     void EndDepthPrePass();
 
+    /** @brief Obtiene la posición de la cámara del frame actual. @return Referencia constante a Point3D. */
     [[nodiscard]] const Point3D& GetCameraPosition() const noexcept { return m_camPos; }
+    /** @brief Obtiene la matriz de vista del frame actual. @return Referencia constante a Matrix4x4. */
     [[nodiscard]] const Matrix4x4& GetViewMatrix() const noexcept { return m_viewMatrix; }
+    /** @brief Obtiene la matriz combinada View-Projection del frame actual. @return Referencia constante a Matrix4x4. */
     [[nodiscard]] const Matrix4x4& GetViewProjMatrix() const noexcept { return m_vpMatrix; }
 
-    // Dibuja un componente de malla ECS estático directamente desde sus buffers de hardware
+    /** @brief Dibuja un componente de malla estático directamente desde sus buffers de hardware. @param vbo VBO. @param ibo IBO. @param indexCount Índices. @param vertexStride Stride. @param modelMatrix Matriz modelo. @param diffuseTexture Textura difusa. @param envCubeMap Cubemap. @param reflectionIntensity Reflexión. @param normalMapEnabled Normal map. @param bumpScale Escala de relieve. @param ambientIntensity Luz ambiental. @param use32BitIndices Índices 32-bit. @param blendMode Mezcla alfa. @param depthTest Prueba de profundidad. @param depthWrite Escritura de profundidad. @param depthCompare Función de comparación. */
     void RenderMeshBuffers(GX2RBuffer& vbo,
                           GX2RBuffer& ibo,
                           uint32_t indexCount,
@@ -382,7 +454,7 @@ public:
                           bool depthWrite = true,
                           uint8_t depthCompare = RHI_COMPARE_LEQUAL);
 
-    // Dibuja una malla skinneda con LBS acelerado por hardware desde StaticMesh
+    /** @brief Dibuja una malla con skinning LBS acelerado por hardware desde `StaticMesh`. @param skinnedMesh Malla esquelética. @param modelMatrix Matriz modelo. @param boneMatrices Matrices de huesos. @param boneCount Cantidad de huesos. @param diffuseTexture Textura difusa. @param envCubeMap Cubemap opcional. @param reflectionIntensity Intensidad de reflexión. @param clayMode Modo arcilla. */
     void RenderSkinnedMesh(const StaticMesh& skinnedMesh,
                           const Matrix4x4& modelMatrix,
                           const Matrix4x4* boneMatrices,
@@ -392,7 +464,7 @@ public:
                           float reflectionIntensity = 0.0f,
                           bool clayMode = false);
 
-    // Dibuja una malla skinneda con LBS acelerado por hardware
+    /** @brief Dibuja una malla con skinning LBS acelerado por hardware desde buffers directos. @param vbo VBO. @param ibo IBO. @param indexCount Índices. @param vertexStride Stride. @param modelMatrix Matriz modelo. @param boneMatrices Matrices de huesos. @param boneCount Cantidad de huesos. @param diffuseTexture Textura difusa. @param envCubeMap Cubemap opcional. @param reflectionIntensity Intensidad de reflexión. @param clayMode Modo arcilla. @param use32BitIndices Índices 32-bit. */
     void RenderSkinnedMesh(GX2RBuffer& vbo, 
                           GX2RBuffer& ibo, 
                           uint32_t indexCount, 
@@ -406,14 +478,18 @@ public:
                           bool clayMode = false,
                           bool use32BitIndices = false);
 
-    // Concluye el frame 3D
+    /** @brief Concluye el frame 3D y vacía la cola de renderizado si hay comandos pendientes. */
     void EndFrame();
 
-    // Métricas de telemetría por frame
+    /** @brief Obtiene el número de draw calls emitidos en el frame actual. @return Cantidad de draw calls. */
     [[nodiscard]] uint32_t GetDrawCallsCount() const noexcept { return m_drawCallsCount; }
+    /** @brief Obtiene el número de triángulos procesados en el frame actual. @return Cantidad de triángulos. */
     [[nodiscard]] uint32_t GetTrianglesCount() const noexcept { return m_trianglesCount; }
+    /** @brief Obtiene el número de draw calls instanciados emitidos en el frame. @return Cantidad de draws instanciados. */
     [[nodiscard]] uint32_t GetInstancedDrawCalls() const noexcept { return m_instancedDrawCalls; }
+    /** @brief Obtiene el número total de instancias dibujadas en el frame. @return Cantidad de instancias. */
     [[nodiscard]] uint32_t GetInstancedCount() const noexcept { return m_instancedCount; }
+    /** @brief Indica si la textura BRDF LUT fue generada correctamente. @return true si está disponible. */
     [[nodiscard]] bool HasBRDFLUT() const noexcept { return m_brdfLutCreated; }
 
 private:

@@ -13,83 +13,120 @@
 #include <cstdint>
 
 #if (defined(_M_X64) || defined(__x86_64__) || defined(__SSE2__)) && !defined(__WIIU__) && !defined(__wiiu__)
+/// @brief Habilita la ruta vectorial x64 SSE2.
 #define NELEO_SIMD_SSE2 1
+/// @brief Deshabilita la ruta vectorial Paired Singles de PowerPC.
 #define NELEO_SIMD_PAIRED_SINGLES 0
 #include <emmintrin.h>
 #include <xmmintrin.h>
 #elif defined(__WIIU__) || defined(__wiiu__)
+/// @brief Deshabilita la ruta vectorial x64 SSE2.
 #define NELEO_SIMD_SSE2 0
+/// @brief Habilita la ruta vectorial Paired Singles de PowerPC.
 #define NELEO_SIMD_PAIRED_SINGLES 1
 #else
+/// @brief Deshabilita la ruta vectorial x64 SSE2.
 #define NELEO_SIMD_SSE2 0
+/// @brief Deshabilita la ruta vectorial Paired Singles de PowerPC.
 #define NELEO_SIMD_PAIRED_SINGLES 0
 #endif
 
 namespace Neleo {
 
 /**
- * @brief [Jason Gregory Cap. 4.7 / 4.10] Vector de 4 floats alineado a 16 bytes para cómputo SIMD.
+ * @brief Vector de 4 floats alineado a 16 bytes para cómputo SIMD.
  *
- * - En PC x64 utiliza intrínsecos SSE/SSE2 (__m128).
+ * - En PC x64 utiliza intrínsecos SSE/SSE2 (`__m128`).
  * - En Nintendo Wii U (IBM Espresso PPC750CL) utiliza instrucciones vectoriales nativas
- *   Paired Singles (psq_l, psq_st, ps_add, ps_sub, ps_mul, ps_madd, ps_sel, ps_sum0, ps_rsqrte).
+ *   Paired Singles (`psq_l`, `psq_st`, `ps_add`, `ps_sub`, `ps_mul`, `ps_madd`, `ps_sel`, `ps_sum0`, `ps_rsqrte`).
  */
 struct alignas(16) SimdVec4 {
 #if NELEO_SIMD_SSE2
-    __m128 reg;
+    __m128 reg; ///< Registro vectorial SSE de 128 bits (4 floats).
 
+    /// @brief Construye un vector inicializado a cero.
     SimdVec4() noexcept : reg(_mm_setzero_ps()) {}
+    /// @brief Construye un vector a partir de un registro SSE nativo.
+    /// @param r Registro __m128 de entrada.
     explicit SimdVec4(__m128 r) noexcept : reg(r) {}
+    /// @brief Construye un vector a partir de cuatro componentes escalares.
+    /// @param x Componente X.
+    /// @param y Componente Y.
+    /// @param z Componente Z.
+    /// @param w Componente W.
     SimdVec4(float x, float y, float z, float w) noexcept : reg(_mm_set_ps(w, z, y, x)) {}
+    /// @brief Construye un vector replicando un escalar en los 4 carriles.
+    /// @param splat Valor escalar a replicar.
     explicit SimdVec4(float splat) noexcept : reg(_mm_set1_ps(splat)) {}
 
+    /// @brief Carga 4 floats desde memoria alineada a 16 bytes.
+    /// @param ptr Puntero alineado a 4 floats.
     [[nodiscard]] static SimdVec4 LoadAligned(const float ptr[4]) noexcept {
         return SimdVec4{_mm_load_ps(ptr)};
     }
+    /// @brief Carga 4 floats desde memoria sin requisito de alineación.
+    /// @param ptr Puntero a 4 floats.
     [[nodiscard]] static SimdVec4 LoadUnaligned(const float ptr[4]) noexcept {
         return SimdVec4{_mm_loadu_ps(ptr)};
     }
 
+    /// @brief Almacena los 4 floats en memoria sin requisito de alineación.
+    /// @param out Arreglo destino de 4 floats.
     void Store(float out[4]) const noexcept { _mm_storeu_ps(out, reg); }
+    /// @brief Almacena los 4 floats en memoria alineada a 16 bytes.
+    /// @param out Arreglo destino alineado a 16 bytes.
     void StoreAligned(float out[4]) const noexcept { _mm_store_ps(out, reg); }
 
+    /// @brief Extrae la componente X.
     [[nodiscard]] float x() const noexcept { return _mm_cvtss_f32(reg); }
+    /// @brief Extrae la componente Y.
     [[nodiscard]] float y() const noexcept {
         return _mm_cvtss_f32(_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(1, 1, 1, 1)));
     }
+    /// @brief Extrae la componente Z.
     [[nodiscard]] float z() const noexcept {
         return _mm_cvtss_f32(_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(2, 2, 2, 2)));
     }
+    /// @brief Extrae la componente W.
     [[nodiscard]] float w() const noexcept {
         return _mm_cvtss_f32(_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(3, 3, 3, 3)));
     }
 
+    /// @brief Suma vectorial componente a componente.
     [[nodiscard]] SimdVec4 operator+(const SimdVec4& o) const noexcept {
         return SimdVec4{_mm_add_ps(reg, o.reg)};
     }
+    /// @brief Resta vectorial componente a componente.
     [[nodiscard]] SimdVec4 operator-(const SimdVec4& o) const noexcept {
         return SimdVec4{_mm_sub_ps(reg, o.reg)};
     }
+    /// @brief Multiplicación vectorial componente a componente.
     [[nodiscard]] SimdVec4 operator*(const SimdVec4& o) const noexcept {
         return SimdVec4{_mm_mul_ps(reg, o.reg)};
     }
+    /// @brief Escalamiento de los 4 carriles por un escalar.
     [[nodiscard]] SimdVec4 operator*(float s) const noexcept {
         return SimdVec4{_mm_mul_ps(reg, _mm_set1_ps(s))};
     }
 
+    /// @brief Calcula (a * b) + c componente a componente.
     [[nodiscard]] static SimdVec4 MulAdd(const SimdVec4& a, const SimdVec4& b, const SimdVec4& c) noexcept {
         return SimdVec4{_mm_add_ps(_mm_mul_ps(a.reg, b.reg), c.reg)};
     }
+    /// @brief Mínimo componente a componente entre dos vectores.
     [[nodiscard]] static SimdVec4 Min(const SimdVec4& a, const SimdVec4& b) noexcept {
         return SimdVec4{_mm_min_ps(a.reg, b.reg)};
     }
+    /// @brief Máximo componente a componente entre dos vectores.
     [[nodiscard]] static SimdVec4 Max(const SimdVec4& a, const SimdVec4& b) noexcept {
         return SimdVec4{_mm_max_ps(a.reg, b.reg)};
     }
+    /// @brief Valor absoluto componente a componente.
     [[nodiscard]] static SimdVec4 Abs(const SimdVec4& a) noexcept {
         const __m128 signMask = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF));
         return SimdVec4{_mm_and_ps(a.reg, signMask)};
     }
+    /// @brief Producto escalar de las 4 componentes.
     [[nodiscard]] static float Dot4(const SimdVec4& a, const SimdVec4& b) noexcept {
         const __m128 prod = _mm_mul_ps(a.reg, b.reg);
         const __m128 shuf = _mm_shuffle_ps(prod, prod, _MM_SHUFFLE(2, 3, 0, 1));
@@ -97,6 +134,7 @@ struct alignas(16) SimdVec4 {
         const __m128 shuf2 = _mm_movehl_ps(sums, sums);
         return _mm_cvtss_f32(_mm_add_ss(sums, shuf2));
     }
+    /// @brief Producto escalar de las primeras 3 componentes (XYZ).
     [[nodiscard]] static float Dot3(const SimdVec4& a, const SimdVec4& b) noexcept {
         const __m128 prod = _mm_mul_ps(a.reg, b.reg);
         const __m128 shufY = _mm_shuffle_ps(prod, prod, _MM_SHUFFLE(1, 1, 1, 1));
@@ -105,6 +143,8 @@ struct alignas(16) SimdVec4 {
     }
     /**
      * @brief Raíz inversa rápida 4-wide con suelo de seguridad >= 1e-12f para evitar +Inf/NaN en 0 o negativos.
+     * @param a Vector de entrada.
+     * @return Aproximación de 1 / sqrt(a) por componente.
      */
     [[nodiscard]] static SimdVec4 ReciprocalSqrtFast(const SimdVec4& a) noexcept {
         // 1 paso de refinamiento Newton-Raphson sobre _mm_rsqrt_ps para precisión < 2e-3
@@ -117,9 +157,13 @@ struct alignas(16) SimdVec4 {
         return SimdVec4{_mm_mul_ps(_mm_mul_ps(half, y), _mm_sub_ps(three, xyy))};
     }
 
+    /// @brief Replica la componente X en los 4 carriles.
     [[nodiscard]] SimdVec4 SplatX() const noexcept { return SimdVec4{_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(0, 0, 0, 0))}; }
+    /// @brief Replica la componente Y en los 4 carriles.
     [[nodiscard]] SimdVec4 SplatY() const noexcept { return SimdVec4{_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(1, 1, 1, 1))}; }
+    /// @brief Replica la componente Z en los 4 carriles.
     [[nodiscard]] SimdVec4 SplatZ() const noexcept { return SimdVec4{_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(2, 2, 2, 2))}; }
+    /// @brief Replica la componente W en los 4 carriles.
     [[nodiscard]] SimdVec4 SplatW() const noexcept { return SimdVec4{_mm_shuffle_ps(reg, reg, _MM_SHUFFLE(3, 3, 3, 3))}; }
 #elif NELEO_SIMD_PAIRED_SINGLES
     alignas(16) float v[4]{0.0f, 0.0f, 0.0f, 0.0f};
@@ -388,45 +432,77 @@ struct alignas(16) SimdVec4 {
     [[nodiscard]] SimdVec4 SplatZ() const noexcept { return SimdVec4{v[2]}; }
     [[nodiscard]] SimdVec4 SplatW() const noexcept { return SimdVec4{v[3]}; }
 #else
-    float v[4]{0.0f, 0.0f, 0.0f, 0.0f};
+    float v[4]{0.0f, 0.0f, 0.0f, 0.0f}; ///< Componentes escalares del vector 4D.
 
     constexpr SimdVec4() noexcept = default;
+
+    /**
+     * @brief Construye un vector 4D a partir de sus cuatro componentes.
+     * @param vx Componente X.
+     * @param vy Componente Y.
+     * @param vz Componente Z.
+     * @param vw Componente W.
+     */
     constexpr SimdVec4(float vx, float vy, float vz, float vw) noexcept : v{vx, vy, vz, vw} {}
+
+    /**
+     * @brief Construye un vector 4D replicando un valor escalar en los cuatro carriles.
+     * @param splat Valor escalar a replicar.
+     */
     explicit constexpr SimdVec4(float splat) noexcept : v{splat, splat, splat, splat} {}
 
+    /** @brief Carga un vector 4D desde un arreglo alineado. */
     [[nodiscard]] static SimdVec4 LoadAligned(const float ptr[4]) noexcept {
         return SimdVec4{ptr[0], ptr[1], ptr[2], ptr[3]};
     }
+    /** @brief Carga un vector 4D desde un arreglo no alineado. */
     [[nodiscard]] static SimdVec4 LoadUnaligned(const float ptr[4]) noexcept {
         return SimdVec4{ptr[0], ptr[1], ptr[2], ptr[3]};
     }
 
+    /**
+     * @brief Almacena los cuatro componentes en un arreglo de salida.
+     * @param out Arreglo destino de 4 flotantes.
+     */
     void Store(float out[4]) const noexcept {
         out[0] = v[0];
         out[1] = v[1];
         out[2] = v[2];
         out[3] = v[3];
     }
+    /**
+     * @brief Almacena los cuatro componentes en un arreglo alineado de salida.
+     * @param out Arreglo destino de 4 flotantes.
+     */
     void StoreAligned(float out[4]) const noexcept { Store(out); }
 
+    /** @brief Retorna la componente X. */
     [[nodiscard]] constexpr float x() const noexcept { return v[0]; }
+    /** @brief Retorna la componente Y. */
     [[nodiscard]] constexpr float y() const noexcept { return v[1]; }
+    /** @brief Retorna la componente Z. */
     [[nodiscard]] constexpr float z() const noexcept { return v[2]; }
+    /** @brief Retorna la componente W. */
     [[nodiscard]] constexpr float w() const noexcept { return v[3]; }
 
+    /** @brief Suma componente a componente. */
     [[nodiscard]] SimdVec4 operator+(const SimdVec4& o) const noexcept {
         return SimdVec4{v[0] + o.v[0], v[1] + o.v[1], v[2] + o.v[2], v[3] + o.v[3]};
     }
+    /** @brief Resta componente a componente. */
     [[nodiscard]] SimdVec4 operator-(const SimdVec4& o) const noexcept {
         return SimdVec4{v[0] - o.v[0], v[1] - o.v[1], v[2] - o.v[2], v[3] - o.v[3]};
     }
+    /** @brief Multiplicación componente a componente. */
     [[nodiscard]] SimdVec4 operator*(const SimdVec4& o) const noexcept {
         return SimdVec4{v[0] * o.v[0], v[1] * o.v[1], v[2] * o.v[2], v[3] * o.v[3]};
     }
+    /** @brief Multiplicación por escalar. */
     [[nodiscard]] SimdVec4 operator*(float s) const noexcept {
         return SimdVec4{v[0] * s, v[1] * s, v[2] * s, v[3] * s};
     }
 
+    /** @brief Multiplicación-suma fusionada: a * b + c. */
     [[nodiscard]] static SimdVec4 MulAdd(const SimdVec4& a, const SimdVec4& b, const SimdVec4& c) noexcept {
         return SimdVec4{
             a.v[0] * b.v[0] + c.v[0],
@@ -435,6 +511,7 @@ struct alignas(16) SimdVec4 {
             a.v[3] * b.v[3] + c.v[3]
         };
     }
+    /** @brief Mínimo componente a componente. */
     [[nodiscard]] static SimdVec4 Min(const SimdVec4& a, const SimdVec4& b) noexcept {
         return SimdVec4{
             (a.v[0] < b.v[0]) ? a.v[0] : b.v[0],
@@ -443,6 +520,7 @@ struct alignas(16) SimdVec4 {
             (a.v[3] < b.v[3]) ? a.v[3] : b.v[3]
         };
     }
+    /** @brief Máximo componente a componente. */
     [[nodiscard]] static SimdVec4 Max(const SimdVec4& a, const SimdVec4& b) noexcept {
         return SimdVec4{
             (a.v[0] > b.v[0]) ? a.v[0] : b.v[0],
@@ -451,12 +529,15 @@ struct alignas(16) SimdVec4 {
             (a.v[3] > b.v[3]) ? a.v[3] : b.v[3]
         };
     }
+    /** @brief Valor absoluto componente a componente. */
     [[nodiscard]] static SimdVec4 Abs(const SimdVec4& a) noexcept {
         return SimdVec4{std::fabs(a.v[0]), std::fabs(a.v[1]), std::fabs(a.v[2]), std::fabs(a.v[3])};
     }
+    /** @brief Producto punto 4D. */
     [[nodiscard]] static float Dot4(const SimdVec4& a, const SimdVec4& b) noexcept {
         return a.v[0] * b.v[0] + a.v[1] * b.v[1] + a.v[2] * b.v[2] + a.v[3] * b.v[3];
     }
+    /** @brief Producto punto 3D (ignora la componente W). */
     [[nodiscard]] static float Dot3(const SimdVec4& a, const SimdVec4& b) noexcept {
         return a.v[0] * b.v[0] + a.v[1] * b.v[1] + a.v[2] * b.v[2];
     }
@@ -472,16 +553,27 @@ struct alignas(16) SimdVec4 {
         };
     }
 
+    /** @brief Replica la componente X en los cuatro carriles. */
     [[nodiscard]] SimdVec4 SplatX() const noexcept { return SimdVec4{v[0]}; }
+    /** @brief Replica la componente Y en los cuatro carriles. */
     [[nodiscard]] SimdVec4 SplatY() const noexcept { return SimdVec4{v[1]}; }
+    /** @brief Replica la componente Z en los cuatro carriles. */
     [[nodiscard]] SimdVec4 SplatZ() const noexcept { return SimdVec4{v[2]}; }
+    /** @brief Replica la componente W en los cuatro carriles. */
     [[nodiscard]] SimdVec4 SplatW() const noexcept { return SimdVec4{v[3]}; }
 #endif
 
+    /**
+     * @brief Construye un SimdVec4 a partir de un Point3D y una componente W opcional.
+     * @param p Punto 3D fuente.
+     * @param wVal Valor para la componente W.
+     * @return Vector 4D resultante.
+     */
     [[nodiscard]] static SimdVec4 FromPoint3D(const Point3D& p, float wVal = 1.0f) noexcept {
         return SimdVec4{p.x, p.y, p.z, wVal};
     }
 
+    /** @brief Convierte el vector 4D a Point3D descartando la componente W. */
     [[nodiscard]] Point3D ToPoint3D() const noexcept {
         return Point3D{x(), y(), z()};
     }

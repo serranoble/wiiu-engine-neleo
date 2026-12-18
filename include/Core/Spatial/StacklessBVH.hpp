@@ -24,28 +24,33 @@ namespace Neleo {
  */
 class StacklessBVHBuilder {
 public:
-    static constexpr uint32_t MAX_PRIMITIVES = 12u;
-    static constexpr uint32_t MAX_NODES      = 24u;
-    static constexpr uint32_t MAX_LEAF_PRIMS = 2u;
+    static constexpr uint32_t MAX_PRIMITIVES = 12u; ///< Máximo de esferas soportadas en el BVH.
+    static constexpr uint32_t MAX_NODES      = 24u; ///< Máximo de nodos planos en el arreglo empaquetado.
+    static constexpr uint32_t MAX_LEAF_PRIMS = 2u;  ///< Máximo de primitivas por nodo hoja.
 
+    /// @brief Primitiva esférica de entrada para construcción del BVH.
     struct SpherePrim {
-        Point3D center{0.0f, 0.0f, 0.0f};
-        float radius{0.5f};
-        float color[4]{1.0f, 1.0f, 1.0f, 0.25f}; // rgb = albedo, a = reflectivity
+        Point3D center{0.0f, 0.0f, 0.0f};      ///< Centro de la esfera en espacio mundo.
+        float radius{0.5f};                    ///< Radio de la esfera.
+        float color[4]{1.0f, 1.0f, 1.0f, 0.25f}; ///< Color RGBA (RGB = albedo, A = reflectividad).
     };
 
+    /// @brief Resultado empaquetado listo para subir a uniformes de shader.
     struct BuildResult {
-        std::array<float, MAX_PRIMITIVES * 4u> packedSpheres{};
-        std::array<float, MAX_PRIMITIVES * 4u> packedColors{};
-        std::array<float, MAX_NODES * 8u>      packedNodes{};
-        uint32_t primCount{0u};
-        uint32_t nodeCount{0u};
-        Point3D rootMin{0.0f, 0.0f, 0.0f};
-        Point3D rootMax{0.0f, 0.0f, 0.0f};
+        std::array<float, MAX_PRIMITIVES * 4u> packedSpheres{}; ///< Esferas empaquetadas (xyz, radio).
+        std::array<float, MAX_PRIMITIVES * 4u> packedColors{};  ///< Colores empaquetados (rgb, reflectividad).
+        std::array<float, MAX_NODES * 8u>      packedNodes{};   ///< Nodos BVH empaquetados en formato pre-order.
+        uint32_t primCount{0u};                                 ///< Número de primitivas activas.
+        uint32_t nodeCount{0u};                                 ///< Número de nodos generados.
+        Point3D rootMin{0.0f, 0.0f, 0.0f};                      ///< Esquina mínima de la AABB raíz.
+        Point3D rootMax{0.0f, 0.0f, 0.0f};                      ///< Esquina máxima de la AABB raíz.
     };
 
     /**
-     * @brief Construye el BVH Stackless Pre-Order en stack (0 asignaciones dinámicas).
+     * @brief Construye el BVH Stackless Pre-Order en pila sin asignaciones dinámicas.
+     * @param inputPrims Arreglo de esferas de entrada.
+     * @param count Número de esferas en inputPrims.
+     * @param out Estructura de salida con los arreglos empaquetados.
      */
     static void Build(const SpherePrim* inputPrims, uint32_t count, BuildResult& out) noexcept {
         out.primCount = 0u;

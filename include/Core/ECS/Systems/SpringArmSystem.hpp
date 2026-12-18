@@ -13,7 +13,7 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-321] Sistema ECS de Barrido de Colisión y Amortiguamiento de Brazo de Cámara.
+ * @brief Sistema ECS de barrido de colisión y amortiguamiento de brazo de cámara.
  * 
  * Basado en Mark Haigh-Hutchinson (Real-Time Cameras) y Jason Gregory (Cap. 16.4).
  * Evalúa el rayo desde el objetivo hacia el ojo de la cámara:
@@ -24,6 +24,11 @@ namespace Neleo {
  */
 class SpringArmSystem {
 public:
+    /**
+     * @brief Actualiza la longitud efectiva de todos los brazos de cámara evitando oclusión.
+     * @param world Mundo ECS activo.
+     * @param dt Delta de tiempo del frame en segundos.
+     */
     static void Update(ECSWorld& world, float dt);
 };
 

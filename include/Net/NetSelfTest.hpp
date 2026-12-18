@@ -15,6 +15,10 @@ namespace Neleo::Net {
  */
 class NetSelfTest {
 public:
+    /**
+     * @brief Ejecuta todas las pruebas deterministas del subsistema de red.
+     * @param outReport Reporte donde se registran los resultados de cada prueba.
+     */
     static void RunAll(Diagnostics::EngineSelfTestReport& outReport);
 };
 

@@ -18,41 +18,52 @@ namespace Neleo {
  * @brief Restriccion de distancia XPBD entre dos particulas de tela.
  */
 struct ClothDistanceConstraint {
-    uint8_t idxA{0u};
-    uint8_t idxB{0u};
-    float restLength{0.1f};
-    float compliance{0.0005f};
+    uint8_t idxA{0u};          ///< Índice de la primera partícula.
+    uint8_t idxB{0u};          ///< Índice de la segunda partícula.
+    float restLength{0.1f};    ///< Longitud de reposo en metros.
+    float compliance{0.0005f}; ///< Inversa de rigidez XPBD (0.0 = inextensible).
 };
 
 /**
- * @brief [GEA 4a Ed. Cap. 14.6] Componente ECS de Tela XPBD Zero-Alloc (hasta 8x8 vertices).
+ * @brief Componente ECS de tela XPBD Zero-Alloc (hasta 8x8 vértices).
  *
- * Almacena particulas y restricciones estructurales/shear en arreglos fijos contiguos
- * sin asignaciones dinamicas de memoria.
+ * Almacena partículas y restricciones estructurales/shear en arreglos fijos contiguos
+ * sin asignaciones dinámicas de memoria.
  */
 struct ClothComponent {
-    static constexpr uint8_t MAX_GRID_W = 8u;
-    static constexpr uint8_t MAX_GRID_H = 8u;
-    static constexpr uint16_t MAX_PARTICLES = 64u;
-    static constexpr uint16_t MAX_CONSTRAINTS = 256u;
+    static constexpr uint8_t MAX_GRID_W = 8u;         ///< Ancho máximo de la malla de tela en partículas.
+    static constexpr uint8_t MAX_GRID_H = 8u;         ///< Alto máximo de la malla de tela en partículas.
+    static constexpr uint16_t MAX_PARTICLES = 64u;    ///< Número máximo de partículas soportadas.
+    static constexpr uint16_t MAX_CONSTRAINTS = 256u; ///< Número máximo de restricciones de distancia.
 
-    std::array<Point3D, MAX_PARTICLES> positions{};
-    std::array<Point3D, MAX_PARTICLES> prevPositions{};
-    std::array<Point3D, MAX_PARTICLES> velocities{};
-    std::array<float, MAX_PARTICLES> invMasses{};
-    std::array<ClothDistanceConstraint, MAX_CONSTRAINTS> constraints{};
+    std::array<Point3D, MAX_PARTICLES> positions{};     ///< Posiciones actuales de las partículas en mundo.
+    std::array<Point3D, MAX_PARTICLES> prevPositions{}; ///< Posiciones del paso anterior (Verlet/XPBD).
+    std::array<Point3D, MAX_PARTICLES> velocities{};    ///< Velocidades actuales de las partículas.
+    std::array<float, MAX_PARTICLES> invMasses{};       ///< Masas inversas (0.0 para partículas fijadas).
+    std::array<ClothDistanceConstraint, MAX_CONSTRAINTS> constraints{}; ///< Restricciones estructurales y diagonales.
 
-    uint8_t width{0u};
-    uint8_t height{0u};
-    uint16_t particleCount{0u};
-    uint16_t constraintCount{0u};
-    float damping{0.08f};
-    float compliance{0.0005f};
+    uint8_t width{0u};            ///< Ancho activo de la grilla de tela.
+    uint8_t height{0u};           ///< Alto activo de la grilla de tela.
+    uint16_t particleCount{0u};   ///< Número de partículas activas.
+    uint16_t constraintCount{0u}; ///< Número de restricciones activas.
+    float damping{0.08f};         ///< Factor de amortiguamiento de velocidad.
+    float compliance{0.0005f};    ///< Cumplimiento (compliance) XPBD global por defecto.
     /// Campo de aceleración de viento específico (m/s^2, misma escala que la gravedad).
     Point3D windForce{0.0f, 0.0f, 0.0f};
-    uint8_t solverIterations{6u};
-    bool enabled{false};
+    uint8_t solverIterations{6u}; ///< Número de iteraciones del solver XPBD por paso.
+    bool enabled{false};          ///< true si la simulación de tela está activa.
 
+    /**
+     * @brief Inicializa una malla rectangular de tela con restricciones estructurales y de cizalla.
+     * @param w Ancho en partículas [2..MAX_GRID_W].
+     * @param h Alto en partículas [2..MAX_GRID_H].
+     * @param spacing Separación inicial entre partículas en metros.
+     * @param origin Posición de la esquina superior izquierda en espacio de mundo.
+     * @param pinTopRow true para fijar (masa infinita) la fila superior.
+     * @param particleMass Masa individual de cada partícula móvil en kilogramos.
+     * @param clothCompliance Cumplimiento XPBD de las restricciones.
+     * @return true si los parámetros son válidos y la grilla se inicializó; false en caso contrario.
+     */
     [[nodiscard]] bool InitializeGrid(uint8_t w,
                                       uint8_t h,
                                       float spacing,
@@ -121,6 +132,13 @@ struct ClothComponent {
         return true;
     }
 
+    /**
+     * @brief Fija o libera una partícula de la malla de tela.
+     * @param col Columna de la partícula en la cuadrícula.
+     * @param row Fila de la partícula en la cuadrícula.
+     * @param pinned true para fijar la partícula (masa inversa 0); false para liberarla.
+     * @param particleMass Masa asignada al liberar la partícula.
+     */
     void PinParticle(uint8_t col, uint8_t row, bool pinned, float particleMass = 0.1f) noexcept {
         if (col >= width || row >= height) return;
         const uint16_t idx = static_cast<uint16_t>(row) * static_cast<uint16_t>(width) + col;

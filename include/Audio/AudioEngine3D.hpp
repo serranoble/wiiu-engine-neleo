@@ -25,10 +25,17 @@ namespace Neleo {
  */
 class AudioEngine3D {
 public:
+    /** @brief Número máximo de voces físicas mezcladas simultáneamente. */
     static constexpr size_t MAX_PHYSICAL_VOICES = 32;
+    /** @brief Número máximo de voces virtuales rastreadas por el pool. */
     static constexpr size_t MAX_VIRTUAL_VOICES  = 128;
+    /** @brief Capacidad total de ranuras de voz (igual a MAX_VIRTUAL_VOICES). */
     static constexpr size_t MAX_VOICES          = MAX_VIRTUAL_VOICES;
 
+    /**
+     * @brief Obtiene la instancia única del motor de audio 3D.
+     * @return Referencia al singleton AudioEngine3D.
+     */
     static AudioEngine3D& Instance() {
         static AudioEngine3D instance;
         return instance;
@@ -39,48 +46,156 @@ public:
     AudioEngine3D(AudioEngine3D&&) = delete;
     AudioEngine3D& operator=(AudioEngine3D&&) = delete;
 
+    /**
+     * @brief Inicializa el motor de audio 3D y genera los clips procedurales integrados.
+     * @return true si la inicialización fue exitosa.
+     */
     bool Init();
+
+    /** @brief Detiene todas las voces activas y libera el estado del motor de audio 3D. */
     void Shutdown();
 
-    // Actualización de estado del oyente (cámara / jugador)
+    /**
+     * @brief Actualiza la posición, orientación y velocidad del oyente en el espacio 3D.
+     * @param listener Estructura con los parámetros actuales del oyente.
+     */
     void SetListener(const AudioListener3D& listener);
+
+    /**
+     * @brief Obtiene el estado actual del oyente 3D.
+     * @return Copia de la configuración actual del oyente.
+     */
     [[nodiscard]] AudioListener3D GetListener() const;
 
-    // Reproducción de sonido 3D espacializado
+    /**
+     * @brief Reproduce un clip de audio espacializado en 3D.
+     * @param clip Clip de audio fuente.
+     * @param emitter Parámetros físicos y acústicos de la fuente emisora.
+     * @return Handle generacional de la voz asignada (inválido si falló).
+     */
     SoundHandle PlaySound3D(const SoundClip& clip, const AudioEmitter3D& emitter);
 
-    // Reproducción de sonido 2D sin espacialización (interfaz, BGM auxiliar)
+    /**
+     * @brief Reproduce un clip de audio 2D sin espacialización (interfaz o música auxiliar).
+     * @param clip Clip de audio fuente.
+     * @param volume Ganancia de reproducción en rango [0, 1].
+     * @param loop true para reproducir en bucle continuo.
+     * @param priority Prioridad de la voz para políticas de robo.
+     * @param bus Bus de submezcla destino.
+     * @return Handle generacional de la voz asignada.
+     */
     SoundHandle PlaySound2D(const SoundClip& clip, float volume = 1.0f, bool loop = false,
                             uint8_t priority = 50, AudioBus bus = AudioBus::SFX);
 
-    // Control de buses de submezcla, Sidechain Ducking y Reverb Acústico Schroeder
+    /**
+     * @brief Establece el volumen de un bus de submezcla.
+     * @param bus Bus de audio objetivo.
+     * @param volume Ganancia del bus.
+     */
     void SetBusVolume(AudioBus bus, float volume);
+
+    /**
+     * @brief Obtiene el volumen configurado de un bus de submezcla.
+     * @param bus Bus de audio consultado.
+     * @return Ganancia actual del bus.
+     */
     [[nodiscard]] float GetBusVolume(AudioBus bus) const;
+
+    /**
+     * @brief Configura el nivel de mezcla húmeda (wet) de la reverberación acústica Schroeder.
+     * @param wet Proporción de reverberación en rango [0, 1].
+     */
     void SetReverbWetMix(float wet);
+
+    /**
+     * @brief Obtiene el nivel actual de mezcla húmeda de reverberación.
+     * @return Proporción de reverberación en rango [0, 1].
+     */
     [[nodiscard]] float GetReverbWetMix() const;
+
+    /**
+     * @brief Obtiene la ganancia actual aplicada por el envolvente de sidechain ducking.
+     * @return Factor de atenuación actual del ducking.
+     */
     [[nodiscard]] float GetActiveDuckingGain() const;
+
+    /**
+     * @brief Obtiene el último factor de desplazamiento Doppler calculado.
+     * @return Factor de tono Doppler.
+     */
     [[nodiscard]] float GetLastDopplerPitch() const;
 
-    // Control dinámico de emisores activos
+    /**
+     * @brief Actualiza dinámicamente los parámetros de un emisor activo.
+     * @param handle Handle generacional de la voz a actualizar.
+     * @param emitter Nuevos parámetros espaciales y acústicos.
+     */
     void UpdateEmitter(SoundHandle handle, const AudioEmitter3D& emitter);
+
+    /**
+     * @brief Detiene la reproducción de una voz específica.
+     * @param handle Handle generacional de la voz.
+     */
     void StopSound(SoundHandle handle);
+
+    /** @brief Detiene inmediatamente todas las voces activas en el pool. */
     void StopAllSounds();
+
+    /**
+     * @brief Consulta si una voz identificada por su handle sigue en reproducción.
+     * @param handle Handle generacional de la voz.
+     * @return true si el handle es válido y la voz está activa.
+     */
     [[nodiscard]] bool IsPlaying(SoundHandle handle) const;
 
-    // Modificadores de entorno global
+    /**
+     * @brief Activa o desactiva el estado subacuático global del oyente.
+     * @param isSubmerged true si el oyente está sumergido.
+     */
     void SetSubmerged(bool isSubmerged);
+
+    /**
+     * @brief Indica si el oyente se encuentra actualmente en estado subacuático.
+     * @return true si está sumergido.
+     */
     [[nodiscard]] bool IsSubmerged() const;
 
-    // Bucle de mezcla de bajo nivel (Invocado desde AudioCallback nativo)
+    /**
+     * @brief Mezcla las voces físicas activas en un búfer estéreo intercalado de 16 bits.
+     * @param outStereoStream Búfer de salida PCM estéreo intercalado.
+     * @param numFrames Número de fotogramas a mezclar.
+     * @param masterVolume Volumen maestro global.
+     */
     void MixAudio(int16_t* outStereoStream, int numFrames, float masterVolume);
 
-    // Telemetría para HUD / OSD
+    /**
+     * @brief Obtiene un resumen telemétrico del estado actual del motor de audio 3D.
+     * @return Estructura AudioEngineTelemetry con métricas de voces y oyente.
+     */
     [[nodiscard]] AudioEngineTelemetry GetTelemetry() const;
 
-    // Clips procedurales de sonido integrados en el motor
+    /**
+     * @brief Obtiene el clip procedural de ambiente acuático integrado.
+     * @return Referencia constante al clip de agua.
+     */
     [[nodiscard]] const SoundClip& GetWaterAmbienceClip() const { return m_waterAmbienceClip; }
+
+    /**
+     * @brief Obtiene el clip procedural de zumbido de baliza integrado.
+     * @return Referencia constante al clip de baliza.
+     */
     [[nodiscard]] const SoundClip& GetBeaconHumClip() const { return m_beaconHumClip; }
+
+    /**
+     * @brief Obtiene el clip procedural de pisada integrado.
+     * @return Referencia constante al clip de pisada.
+     */
     [[nodiscard]] const SoundClip& GetFootstepClip() const { return m_footstepClip; }
+
+    /**
+     * @brief Obtiene el clip procedural de ambiente de viento integrado.
+     * @return Referencia constante al clip de viento.
+     */
     [[nodiscard]] const SoundClip& GetWindAmbienceClip() const { return m_windAmbienceClip; }
 
 private:

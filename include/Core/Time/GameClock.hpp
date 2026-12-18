@@ -12,25 +12,25 @@
 namespace Neleo {
 
 /**
- * @brief [Hito 133] Reloj Jerarquico de Simulacion en Tiempo Real (Jason Gregory, Cap. 7).
+ * @brief Reloj jerárquico de simulación en tiempo real.
  *
- * Separa estrictamente el reloj de hardware (`RealTime`) del reloj de simulacion de gameplay
- * (`GameplayTime`) y del acumulador de paso fijo para fisica (`Physics`), habilitando:
+ * Separa estrictamente el reloj de hardware (`RealTime`) del reloj de simulación de gameplay
+ * (`GameplayTime`) y del acumulador de paso fijo para física (`Physics`), habilitando:
  * - Bullet-Time / Slow-Motion y Fast-Forward mediante `timeScale`.
- * - Hit-Stop / Freeze-Frame tras impactos o eventos clave sin congelar UI ni camara.
- * - Single-Step Frame Advance determinista de 16.67 ms para depuracion cuadro a cuadro.
- * - Factor de interpolacion `alpha` en `[0, 1]` para suavizado visual entre pasos fijos.
- *
- * Estructura sin asignaciones dinamicas en heap (`0 alloc/frame`).
+ * - Hit-Stop / Freeze-Frame tras impactos o eventos clave sin congelar UI ni cámara.
+ * - Single-Step Frame Advance determinista de 16.67 ms para depuración cuadro a cuadro.
+ * - Factor de interpolación `alpha` en `[0, 1]` para suavizado visual entre pasos fijos.
  */
 class GameClock {
 public:
-    static constexpr float FIXED_PHYSICS_DT = 1.0f / 60.0f;
-    static constexpr float MAX_RAW_DT = 0.1f;
-    static constexpr uint32_t MAX_PHYSICS_STEPS = 4;
+    static constexpr float FIXED_PHYSICS_DT = 1.0f / 60.0f; ///< Paso fijo de simulación física (60 Hz).
+    static constexpr float MAX_RAW_DT = 0.1f;               ///< Tope máximo para delta crudo de hardware.
+    static constexpr uint32_t MAX_PHYSICS_STEPS = 4;        ///< Máximo de pasos de física por fotograma.
 
+    /// @brief Construye un GameClock con valores iniciales por defecto.
     constexpr GameClock() noexcept = default;
 
+    /// @brief Reinicia todos los acumuladores, temporizadores y banderas del reloj.
     void Reset() noexcept {
         m_realTimeTotal = 0.0f;
         m_gameplayTimeTotal = 0.0f;
@@ -95,68 +95,91 @@ public:
         m_interpolationAlpha = std::clamp(m_physicsAccumulator / FIXED_PHYSICS_DT, 0.0f, 1.0f);
     }
 
+    /**
+     * @brief Ajusta la escala temporal de la simulación (sujetada a [0.05, 4.0]).
+     * @param scale Factor multiplicador de tiempo (1.0 = velocidad normal).
+     */
     void SetTimeScale(float scale) noexcept {
         m_timeScale = std::clamp(scale, 0.05f, 4.0f);
     }
 
+    /// @brief Devuelve la escala temporal actual.
     [[nodiscard]] float GetTimeScale() const noexcept {
         return m_timeScale;
     }
 
+    /**
+     * @brief Activa un periodo de Hit-Stop (pausa breve de gameplay) si supera el restante actual.
+     * @param durationSec Duración del Hit-Stop en segundos (máximo 1.0 s).
+     */
     void TriggerHitStop(float durationSec) noexcept {
         if (durationSec > m_hitStopTimer) {
             m_hitStopTimer = std::clamp(durationSec, 0.0f, 1.0f);
         }
     }
 
+    /// @brief Indica si el reloj se encuentra actualmente en estado de Hit-Stop.
     [[nodiscard]] bool IsInHitStop() const noexcept {
         return m_hitStopTimer > 0.0f;
     }
 
+    /// @brief Devuelve el tiempo restante de Hit-Stop en segundos.
     [[nodiscard]] float GetHitStopRemaining() const noexcept {
         return m_hitStopTimer;
     }
 
+    /**
+     * @brief Pausa o reanuda el reloj de simulación de gameplay.
+     * @param paused true para pausar, false para reanudar.
+     */
     void SetPaused(bool paused) noexcept {
         m_isPaused = paused;
     }
 
+    /// @brief Indica si la simulación está pausada.
     [[nodiscard]] bool IsPaused() const noexcept {
         return m_isPaused;
     }
 
     /**
-     * @brief Pausa la simulacion y programa la ejecucion exacta de un paso fijo (16.67 ms).
+     * @brief Pausa la simulación y programa la ejecución exacta de un paso fijo (16.67 ms).
      */
     void RequestSingleStep() noexcept {
         m_isPaused = true;
         m_singleStepRequested = true;
     }
 
+    /// @brief Devuelve el delta de tiempo real del último frame en segundos.
     [[nodiscard]] float GetRealDelta() const noexcept {
         return m_realDelta;
     }
 
+    /// @brief Devuelve el delta de tiempo de gameplay del último frame en segundos.
     [[nodiscard]] float GetGameplayDelta() const noexcept {
         return m_gameplayDelta;
     }
 
+    /// @brief Devuelve el tiempo real total acumulado en segundos.
     [[nodiscard]] float GetRealTimeTotal() const noexcept {
         return m_realTimeTotal;
     }
 
+    /// @brief Devuelve el tiempo de gameplay total acumulado en segundos.
     [[nodiscard]] float GetGameplayTimeTotal() const noexcept {
         return m_gameplayTimeTotal;
     }
 
+    /// @brief Devuelve el factor de interpolación visual en [0, 1] entre pasos físicos.
     [[nodiscard]] float GetInterpolationAlpha() const noexcept {
         return m_interpolationAlpha;
     }
 
+    /// @brief Devuelve la cantidad de pasos físicos fijos a ejecutar en el frame actual.
     [[nodiscard]] uint32_t GetPhysicsStepCount() const noexcept {
         return m_physicsStepCount;
     }
 
+    /// @brief Devuelve el número total de frames procesados por Tick().
     [[nodiscard]] uint64_t GetFrameCount() const noexcept {
         return m_frameCount;
     }

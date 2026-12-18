@@ -12,10 +12,16 @@
 namespace Neleo {
 
 /**
- * @brief [GEA 4a Ed. Cap. 14.6] Sistema ECS de simulacion de tela por restricciones XPBD Zero-Alloc.
+ * @brief Sistema ECS de simulación de tela por restricciones XPBD Zero-Alloc.
  */
 class ClothSimulationSystem {
 public:
+    /**
+     * @brief Avanza la simulación de tela XPBD para todas las entidades con ClothComponent.
+     * @param world Mundo ECS activo.
+     * @param dt Delta de tiempo del frame en segundos.
+     * @param gravity Vector de aceleración gravitacional en espacio de mundo.
+     */
     static void Update(ECSWorld& world,
                        float dt,
                        const Point3D& gravity = Point3D{0.0f, -9.81f, 0.0f}) noexcept;

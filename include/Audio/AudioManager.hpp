@@ -20,8 +20,15 @@ struct AXVoice;
 
 namespace Neleo {
 
+/**
+ * @brief Gestor centralizado de audio 2D, streaming BGM, volumen maestro y sincronización de dispositivo.
+ */
 class AudioManager {
 public:
+    /**
+     * @brief Obtiene la instancia única del gestor de audio.
+     * @return Referencia al singleton AudioManager.
+     */
     static AudioManager& Instance() {
         static AudioManager instance;
         return instance;
@@ -32,62 +39,198 @@ public:
     AudioManager(AudioManager&&) = delete;
     AudioManager& operator=(AudioManager&&) = delete;
 
+    /**
+     * @brief Inicializa el dispositivo de audio nativo y los recursos básicos.
+     * @return true si el subsistema de audio se inicializó correctamente.
+     */
     bool Init();
+
+    /** @brief Inicia la carga asíncrona de recursos de audio en segundo plano. */
     void StartAsyncInit();
+
+    /** @brief Detiene la reproducción, cierra flujos y libera el dispositivo de audio. */
     void Shutdown();
 
-    // SFX (Efectos de sonido de click y buses 3D)
+    /** @brief Reproduce el efecto de sonido de clic de interfaz. */
     void PlayClick();
+
+    /**
+     * @brief Habilita o deshabilita la reproducción de efectos de sonido (SFX).
+     * @param enabled true para habilitar SFX, false para silenciarlos.
+     */
     void SetSFXEnabled(bool enabled) noexcept;
+
+    /**
+     * @brief Indica si los efectos de sonido (SFX) están habilitados.
+     * @return true si están habilitados.
+     */
     [[nodiscard]] bool IsSFXEnabled() const noexcept { return m_sfxEnabled.load(std::memory_order_relaxed); }
+
+    /**
+     * @brief Establece el volumen de los efectos de sonido (SFX).
+     * @param volume Ganancia en rango [0, 1].
+     */
     void SetSFXVolume(float volume) noexcept;
+
+    /**
+     * @brief Obtiene el volumen actual de los efectos de sonido (SFX).
+     * @return Ganancia actual de SFX.
+     */
     [[nodiscard]] float GetSFXVolume() const noexcept { return m_sfxVolume.load(std::memory_order_relaxed); }
 
-    // BGM (Música de fondo en bucle)
-    bool LoadBGM(const std::string& filepath);
     /**
-     * @brief [OPT-47] Abre un archivo WAV para streaming ping-pong con huella <= 256 KB en RAM.
+     * @brief Carga un archivo de música de fondo (BGM) completo en memoria.
+     * @param filepath Ruta al archivo de audio.
+     * @return true si la carga fue exitosa.
+     */
+    bool LoadBGM(const std::string& filepath);
+
+    /**
+     * @brief Abre un archivo WAV para streaming ping-pong con huella acotada en RAM.
+     * @param filepath Ruta al archivo WAV.
+     * @return true si el flujo se abrió correctamente.
      */
     bool OpenBGMStream(const std::string& filepath);
+
+    /** @brief Cierra el flujo de streaming BGM activo y libera el archivo. */
     void CloseBGMStream();
+
     /**
-     * @brief [OPT-47] Rellena la mitad agotada del bufer doble ping-pong sin bloquear el hilo de audio.
+     * @brief Rellena la mitad agotada del búfer doble ping-pong sin bloquear el hilo de audio.
      */
     void UpdateStreaming();
+
+    /**
+     * @brief Indica si el streaming de BGM está activo actualmente.
+     * @return true si hay un flujo de streaming abierto.
+     */
     [[nodiscard]] bool IsBGMStreamingActive() const noexcept { return m_streamActive.load(std::memory_order_acquire); }
+
+    /** @brief Inicia o reanuda la reproducción de la música de fondo (BGM). */
     void PlayBGM();
+
+    /** @brief Reinicia la música de fondo (BGM) desde el inicio. */
     void RestartBGM();
+
+    /** @brief Detiene la reproducción de la música de fondo (BGM). */
     void StopBGM();
+
+    /**
+     * @brief Establece el volumen de la música de fondo (BGM).
+     * @param volume Ganancia en rango [0, 1].
+     */
     void SetBGMVolume(float volume);
+
+    /**
+     * @brief Indica si la música de fondo (BGM) se está reproduciendo.
+     * @return true si está en reproducción.
+     */
     [[nodiscard]] bool IsBGMPlaying() const noexcept { return m_bgmPlaying.load(std::memory_order_relaxed); }
 
-    // Control de Volumen Maestro y Estado de Música
+    /**
+     * @brief Establece el volumen maestro global del motor de audio.
+     * @param volume Ganancia maestra en rango [0, 1].
+     */
     void SetMasterVolume(float volume);
+
+    /**
+     * @brief Obtiene el volumen maestro global configurado.
+     * @return Ganancia maestra actual.
+     */
     [[nodiscard]] float GetMasterVolume() const noexcept { return m_masterVolume.load(std::memory_order_relaxed); }
+
+    /**
+     * @brief Habilita o deshabilita la reproducción de música.
+     * @param enabled true para habilitar música, false para silenciarla.
+     */
     void SetMusicEnabled(bool enabled);
+
+    /**
+     * @brief Indica si la música está habilitada.
+     * @return true si está habilitada.
+     */
     [[nodiscard]] bool IsMusicEnabled() const noexcept { return m_musicEnabled.load(std::memory_order_relaxed); }
+
+    /** @brief Alterna el estado de habilitación de la música. */
     void ToggleMusic();
 
+    /**
+     * @brief Obtiene el mezclador de música adaptativa por capas.
+     * @return Referencia mutable a AdaptiveMusicMixer.
+     */
     [[nodiscard]] AdaptiveMusicMixer& GetAdaptiveMixer() noexcept { return m_adaptiveMixer; }
+
+    /**
+     * @brief Obtiene el mezclador de música adaptativa por capas en modo solo lectura.
+     * @return Referencia constante a AdaptiveMusicMixer.
+     */
     [[nodiscard]] const AdaptiveMusicMixer& GetAdaptiveMixer() const noexcept { return m_adaptiveMixer; }
 
-    // Control de Pausa Global (Silenciamiento y Congelación de Cursores BGM / 3D)
+    /**
+     * @brief Activa o desactiva la pausa global de audio.
+     * @param paused true para pausar, false para reanudar.
+     */
     void SetPaused(bool paused);
+
+    /**
+     * @brief Indica si el audio global está pausado.
+     * @return true si está pausado.
+     */
     [[nodiscard]] bool IsPaused() const noexcept { return m_isPaused.load(std::memory_order_relaxed); }
 
-    // Bloqueo de dispositivo/mutex de mezcla para sincronización con AudioEngine3D
+    /** @brief Bloquea el dispositivo o mutex de mezcla para sincronizar con AudioEngine3D. */
     void LockAudioDevice() noexcept;
+
+    /** @brief Desbloquea el dispositivo o mutex de mezcla. */
     void UnlockAudioDevice() noexcept;
 
-    // Progreso de Carga en Tiempo Real (Thread-Safe)
+    /**
+     * @brief Obtiene el progreso normalizado de la carga asíncrona.
+     * @return Progreso en rango [0.0, 1.0].
+     */
     float GetProgress() const;
+
+    /**
+     * @brief Obtiene la cantidad de bytes cargados hasta el momento.
+     * @return Bytes cargados.
+     */
     size_t GetBytesLoaded() const { return m_bytesLoaded.load(std::memory_order_relaxed); }
+
+    /**
+     * @brief Obtiene el total de bytes previstos para la carga asíncrona.
+     * @return Total de bytes a cargar.
+     */
     size_t GetTotalBytes() const { return m_totalBytesToLoad.load(std::memory_order_relaxed); }
+
+    /**
+     * @brief Indica si la carga asíncrona de audio ha finalizado.
+     * @return true si terminó.
+     */
     bool IsLoadingFinished() const { return m_isFinished.load(std::memory_order_acquire); }
-    
+
+    /**
+     * @brief Obtiene la etiqueta del recurso de audio que se está cargando actualmente.
+     * @return Cadena con el nombre del recurso.
+     */
     std::string GetCurrentAssetLoading() const;
+
+    /**
+     * @brief Copia de forma segura la etiqueta del recurso actual en un búfer externo.
+     * @param outBuf Búfer de destino.
+     * @param maxLen Capacidad máxima del búfer en bytes.
+     */
     void CopyCurrentAssetLabel(char* outBuf, size_t maxLen) const noexcept;
+
+    /**
+     * @brief Actualiza la etiqueta del recurso de audio en carga.
+     * @param label Nueva etiqueta descriptiva.
+     */
     void SetCurrentAssetLabel(const std::string& label);
+
+    /**
+     * @brief Obtiene una cadena con el estado actual del dispositivo de audio.
+     * @return Cadena de estado.
+     */
     std::string GetStatusString() const;
 
 private:

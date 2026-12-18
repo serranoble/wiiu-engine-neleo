@@ -117,24 +117,36 @@ struct BlendSpace1D {
 };
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.6] Descriptor POD Zero-Alloc de Blend Space 2D bilineal (4 esquinas).
+ * @brief Descriptor POD Zero-Alloc de Blend Space 2D bilineal (4 esquinas).
  *
  * Esquinas: 0=(minX,minY), 1=(maxX,minY), 2=(minX,maxY), 3=(maxX,maxY).
  */
 struct BlendSpace2D {
-    static constexpr uint32_t CORNER_COUNT = 4u;
+    static constexpr uint32_t CORNER_COUNT = 4u; ///< Número de esquinas del espacio bilineal 2D.
 
-    const AnimationClip* clips[CORNER_COUNT]{nullptr, nullptr, nullptr, nullptr};
-    float minX{-1.0f};
-    float maxX{1.0f};
-    float minY{0.0f};
-    float maxY{1.0f};
-    float paramX{0.0f};
-    float paramY{0.0f};
-    float normalizedPhase{0.0f};
-    bool enabled{false};
-    bool syncPhase{true};
+    const AnimationClip* clips[CORNER_COUNT]{nullptr, nullptr, nullptr, nullptr}; ///< Clips en las 4 esquinas.
+    float minX{-1.0f};            ///< Límite inferior del parámetro X.
+    float maxX{1.0f};             ///< Límite superior del parámetro X.
+    float minY{0.0f};             ///< Límite inferior del parámetro Y.
+    float maxY{1.0f};             ///< Límite superior del parámetro Y.
+    float paramX{0.0f};           ///< Valor actual del parámetro X.
+    float paramY{0.0f};           ///< Valor actual del parámetro Y.
+    float normalizedPhase{0.0f};  ///< Fase normalizada sincronizada entre clips.
+    bool enabled{false};          ///< true si el BlendSpace2D está activo.
+    bool syncPhase{true};         ///< true para sincronizar la fase entre las 4 esquinas.
 
+    /**
+     * @brief Configura las 4 esquinas y los rangos del espacio de mezcla 2D.
+     * @param c00 Clip en la esquina (minX, minY).
+     * @param c10 Clip en la esquina (maxX, minY).
+     * @param c01 Clip en la esquina (minX, maxY).
+     * @param c11 Clip en la esquina (maxX, maxY).
+     * @param inMinX Mínimo del eje X.
+     * @param inMaxX Máximo del eje X.
+     * @param inMinY Mínimo del eje Y.
+     * @param inMaxY Máximo del eje Y.
+     * @param enablePhaseSync Activa sincronización de fase.
+     */
     void Configure(const AnimationClip* c00,
                    const AnimationClip* c10,
                    const AnimationClip* c01,
@@ -165,6 +177,11 @@ struct BlendSpace2D {
         enabled = (c00 != nullptr || c10 != nullptr || c01 != nullptr || c11 != nullptr);
     }
 
+    /**
+     * @brief Establece los parámetros (X, Y) acotados al rango configurado.
+     * @param x Coordenada X deseada.
+     * @param y Coordenada Y deseada.
+     */
     void SetParameters(float x, float y) noexcept {
         if (std::isfinite(x)) {
             paramX = std::clamp(x, minX, maxX);
@@ -174,6 +191,7 @@ struct BlendSpace2D {
         }
     }
 
+    /** @brief Reinicia el BlendSpace2D y desactiva sus clips. */
     void Clear() noexcept {
         clips[0] = nullptr;
         clips[1] = nullptr;
@@ -190,10 +208,20 @@ struct BlendSpace2D {
         syncPhase = true;
     }
 
+    /**
+     * @brief Indica si el BlendSpace2D está habilitado y tiene al menos un clip válido.
+     * @return true si está activo.
+     */
     [[nodiscard]] bool IsActive() const noexcept {
         return enabled && (clips[0] != nullptr || clips[1] != nullptr || clips[2] != nullptr || clips[3] != nullptr);
     }
 
+    /**
+     * @brief Calcula los pesos bilineales normalizados de las 4 esquinas.
+     * @param[out] outTx Parámetro normalizado en X [0, 1].
+     * @param[out] outTy Parámetro normalizado en Y [0, 1].
+     * @param[out] outWeights Arreglo de 4 pesos normalizados.
+     */
     void ComputeWeights(float& outTx, float& outTy, float outWeights[CORNER_COUNT]) const noexcept {
         const float px = std::isfinite(paramX) ? paramX : minX;
         const float py = std::isfinite(paramY) ? paramY : minY;
@@ -231,71 +259,75 @@ struct BlendSpace2D {
  * @brief Tipos de parametro de control para Action State Machine.
  */
 enum class ASMParamType : uint8_t {
-    Float = 0,
-    Bool,
-    Trigger
+    Float = 0, ///< Parámetro numérico flotante.
+    Bool,      ///< Parámetro booleano.
+    Trigger    ///< Disparador booleano consumible al activar una transición.
 };
 
 /**
- * @brief Operadores de condicion para transiciones de Action State Machine.
+ * @brief Operadores de condición para transiciones de Action State Machine.
  */
 enum class ASMCompareOp : uint8_t {
-    Greater = 0,
-    GreaterEqual,
-    Less,
-    LessEqual,
-    BoolTrue,
-    BoolFalse,
-    TriggerSet,
-    Immediate
+    Greater = 0,  ///< Verdadero si floatValue > threshold.
+    GreaterEqual, ///< Verdadero si floatValue >= threshold.
+    Less,         ///< Verdadero si floatValue < threshold.
+    LessEqual,    ///< Verdadero si floatValue <= threshold.
+    BoolTrue,     ///< Verdadero si boolValue == true.
+    BoolFalse,    ///< Verdadero si boolValue == false.
+    TriggerSet,   ///< Verdadero si el trigger está activo.
+    Immediate     ///< Transición inmediata sin evaluar parámetro.
 };
 
+/** @brief Estado individual dentro de AnimationStateMachine. */
 struct ASMState {
-    const AnimationClip* clip{nullptr};
-    float speed{1.0f};
-    uint32_t nameHash{0u};
-    bool loop{true};
-    bool valid{false};
+    const AnimationClip* clip{nullptr}; ///< Clip de animación asociado al estado.
+    float speed{1.0f};                  ///< Multiplicador de velocidad de reproducción.
+    uint32_t nameHash{0u};              ///< Hash opcional del nombre del estado.
+    bool loop{true};                    ///< true si el clip se reproduce en bucle.
+    bool valid{false};                  ///< true si la ranura está ocupada por un estado válido.
 };
 
+/** @brief Parámetro de control evaluado por las transiciones de AnimationStateMachine. */
 struct ASMParam {
-    uint32_t nameHash{0u};
-    float floatValue{0.0f};
-    ASMParamType type{ASMParamType::Float};
-    bool boolValue{false};
-    bool valid{false};
+    uint32_t nameHash{0u};                     ///< Hash opcional del nombre del parámetro.
+    float floatValue{0.0f};                    ///< Valor actual cuando type == Float.
+    ASMParamType type{ASMParamType::Float};    ///< Tipo de parámetro.
+    bool boolValue{false};                     ///< Valor actual cuando type == Bool o Trigger.
+    bool valid{false};                         ///< true si la ranura está registrada.
 };
 
+/** @brief Regla de transición entre estados de AnimationStateMachine. */
 struct ASMTransition {
-    uint8_t fromState{0u};
-    uint8_t toState{0u};
-    uint8_t paramIndex{0u};
-    ASMCompareOp op{ASMCompareOp::Immediate};
-    float threshold{0.0f};
-    float crossFadeDuration{0.2f};
-    float minNormalizedExitTime{0.0f};
-    bool allowAnyState{false};
-    bool consumeTrigger{true};
-    bool valid{false};
+    uint8_t fromState{0u};                   ///< Índice del estado origen.
+    uint8_t toState{0u};                     ///< Índice del estado destino.
+    uint8_t paramIndex{0u};                  ///< Índice del parámetro a evaluar.
+    ASMCompareOp op{ASMCompareOp::Immediate}; ///< Operador de comparación.
+    float threshold{0.0f};                   ///< Umbral numérico para comparaciones Float.
+    float crossFadeDuration{0.2f};           ///< Duración del cross-fade en segundos.
+    float minNormalizedExitTime{0.0f};       ///< Tiempo normalizado mínimo en el estado origen para salir.
+    bool allowAnyState{false};               ///< true si puede dispararse desde cualquier estado.
+    bool consumeTrigger{true};               ///< true para consumir el trigger al disparar la transición.
+    bool valid{false};                       ///< true si la transición está activa.
 };
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.10] Action State Machine estatica Zero-Alloc (hasta 16 estados / 32 transiciones).
+ * @brief Action State Machine estática Zero-Alloc (hasta 16 estados y 32 transiciones).
  */
 struct AnimationStateMachine {
-    static constexpr uint32_t MAX_STATES = 16u;
-    static constexpr uint32_t MAX_TRANSITIONS = 32u;
-    static constexpr uint32_t MAX_PARAMS = 16u;
+    static constexpr uint32_t MAX_STATES = 16u;      ///< Máximo de estados soportados.
+    static constexpr uint32_t MAX_TRANSITIONS = 32u; ///< Máximo de transiciones soportadas.
+    static constexpr uint32_t MAX_PARAMS = 16u;      ///< Máximo de parámetros soportados.
 
-    ASMState states[MAX_STATES]{};
-    ASMTransition transitions[MAX_TRANSITIONS]{};
-    ASMParam params[MAX_PARAMS]{};
-    uint8_t stateCount{0u};
-    uint8_t transitionCount{0u};
-    uint8_t paramCount{0u};
-    uint8_t currentState{0u};
-    bool enabled{false};
+    ASMState states[MAX_STATES]{};                ///< Arreglo fijo de estados.
+    ASMTransition transitions[MAX_TRANSITIONS]{}; ///< Arreglo fijo de transiciones.
+    ASMParam params[MAX_PARAMS]{};                ///< Arreglo fijo de parámetros.
+    uint8_t stateCount{0u};                       ///< Número de estados registrados.
+    uint8_t transitionCount{0u};                  ///< Número de transiciones registradas.
+    uint8_t paramCount{0u};                       ///< Número de parámetros registrados.
+    uint8_t currentState{0u};                     ///< Índice del estado actualmente activo.
+    bool enabled{false};                          ///< true si la máquina de estados está habilitada.
 
+    /** @brief Reinicia estados, transiciones y parámetros de la máquina de estados. */
     void Clear() noexcept {
         for (auto& s : states) s = ASMState{};
         for (auto& t : transitions) t = ASMTransition{};
@@ -307,6 +339,14 @@ struct AnimationStateMachine {
         enabled = false;
     }
 
+    /**
+     * @brief Añade un estado a la máquina de estados.
+     * @param clip Clip de animación asociado.
+     * @param loop true para reproducción en bucle.
+     * @param speed Multiplicador de velocidad.
+     * @param nameHash Hash opcional del nombre del estado.
+     * @return Índice del estado o 0xFF si está llena o el clip es nulo.
+     */
     [[nodiscard]] uint8_t AddState(const AnimationClip* clip,
                                    bool loop = true,
                                    float speed = 1.0f,
@@ -317,6 +357,12 @@ struct AnimationStateMachine {
         return idx;
     }
 
+    /**
+     * @brief Registra un parámetro de control en la máquina de estados.
+     * @param type Tipo de parámetro.
+     * @param nameHash Hash opcional del nombre.
+     * @return Índice del parámetro o 0xFF si está llena.
+     */
     [[nodiscard]] uint8_t AddParam(ASMParamType type, uint32_t nameHash = 0u) noexcept {
         if (paramCount >= MAX_PARAMS) return 0xFFu;
         const uint8_t idx = paramCount++;
@@ -324,6 +370,12 @@ struct AnimationStateMachine {
         return idx;
     }
 
+    /**
+     * @brief Asigna un valor flotante a un parámetro de tipo Float.
+     * @param idx Índice del parámetro.
+     * @param value Nuevo valor finito.
+     * @return true si se asignó correctamente; false en caso contrario.
+     */
     bool SetFloat(uint8_t idx, float value) noexcept {
         if (idx >= paramCount || !params[idx].valid || params[idx].type != ASMParamType::Float) return false;
         if (!std::isfinite(value)) return false;
@@ -331,18 +383,42 @@ struct AnimationStateMachine {
         return true;
     }
 
+    /**
+     * @brief Asigna un valor booleano a un parámetro de tipo Bool.
+     * @param idx Índice del parámetro.
+     * @param value Nuevo valor booleano.
+     * @return true si se asignó correctamente; false en caso contrario.
+     */
     bool SetBool(uint8_t idx, bool value) noexcept {
         if (idx >= paramCount || !params[idx].valid || params[idx].type != ASMParamType::Bool) return false;
         params[idx].boolValue = value;
         return true;
     }
 
+    /**
+     * @brief Activa un parámetro de tipo Trigger.
+     * @param idx Índice del parámetro.
+     * @return true si se activó correctamente; false en caso contrario.
+     */
     bool SetTrigger(uint8_t idx) noexcept {
         if (idx >= paramCount || !params[idx].valid || params[idx].type != ASMParamType::Trigger) return false;
         params[idx].boolValue = true;
         return true;
     }
 
+    /**
+     * @brief Registra una transición entre estados.
+     * @param fromState Estado origen.
+     * @param toState Estado destino.
+     * @param paramIndex Índice del parámetro a evaluar.
+     * @param op Operador de comparación.
+     * @param threshold Umbral numérico para comparaciones Float.
+     * @param crossFadeDuration Duración del cross-fade en segundos.
+     * @param minNormalizedExitTime Tiempo normalizado mínimo en el estado origen.
+     * @param allowAnyState true para permitir transición desde cualquier estado.
+     * @param consumeTrigger true para consumir el trigger al disparar.
+     * @return true si la transición se registró; false si excede capacidad o hay índices inválidos.
+     */
     [[nodiscard]] bool AddTransition(uint8_t fromState,
                                      uint8_t toState,
                                      uint8_t paramIndex,
@@ -370,20 +446,36 @@ struct AnimationStateMachine {
         return true;
     }
 
+    /**
+     * @brief Establece el estado inicial de la máquina de estados.
+     * @param stateIdx Índice del estado inicial.
+     * @return true si el índice es válido; false en caso contrario.
+     */
     bool SetInitialState(uint8_t stateIdx) noexcept {
         if (stateIdx >= stateCount || !states[stateIdx].valid) return false;
         currentState = stateIdx;
         return true;
     }
 
+    /** @brief Indica si la máquina de estados está habilitada y su estado actual es válido. */
     [[nodiscard]] bool IsActive() const noexcept {
         return enabled && currentState < stateCount && states[currentState].valid && states[currentState].clip != nullptr;
     }
 
+    /** @brief Retorna el índice del estado actualmente activo. */
     [[nodiscard]] uint8_t GetCurrentState() const noexcept {
         return currentState;
     }
 
+    /**
+     * @brief Evalúa las transiciones salientes del estado actual y aplica la primera que coincida.
+     * @param currentNormalizedTime Tiempo normalizado actual en el estado origen.
+     * @param[out] outNextState Índice del nuevo estado si hubo transición.
+     * @param[out] outCrossFadeDuration Duración del cross-fade.
+     * @param[out] outLoop Indica si el nuevo estado se reproduce en bucle.
+     * @param[out] outSpeed Velocidad de reproducción del nuevo estado.
+     * @return true si se disparó una transición; false en caso contrario.
+     */
     [[nodiscard]] bool EvaluateTransition(float currentNormalizedTime,
                                           uint8_t& outNextState,
                                           float& outCrossFadeDuration,
@@ -450,57 +542,63 @@ struct AnimationStateMachine {
 };
 
 /**
- * @brief [OPT-335] Componente ECS de Controlador y Reproductor de Animación.
+ * @brief Componente ECS de controlador y reproductor de animación.
  * 
- * Gestiona el clip activo, cross-fade blending SQT (Cap. 12.4), capas parciales
- * mediante máscara de huesos de 32 bits, Additive Pose Blending (Cap. 12.6)
- * y Blend Space 1D (Cap. 12.7) sin alocaciones dinámicas en tiempo real.
+ * Gestiona el clip activo, cross-fade blending SQT, capas parciales
+ * mediante máscara de huesos de 32 bits, Additive Pose Blending,
+ * Blend Space 1D/2D y Action State Machine sin alocaciones dinámicas en tiempo real.
  */
 struct AnimatorComponent {
-    const AnimationClip* currentClip{nullptr};
-    float playbackTime{0.0f};
-    float playbackSpeed{1.0f};
-    bool isPlaying{true};
-    bool isLooping{true};
+    const AnimationClip* currentClip{nullptr}; ///< Clip de animación principal activo.
+    float playbackTime{0.0f};                  ///< Tiempo de reproducción actual en segundos.
+    float playbackSpeed{1.0f};                 ///< Multiplicador de velocidad de reproducción.
+    bool isPlaying{true};                      ///< true si el reproductor está avanzando.
+    bool isLooping{true};                      ///< true si el clip principal se repite en bucle.
 
-    // Estado de Cross-Fade suave (Cap. 12.4)
-    const AnimationClip* nextClip{nullptr};
-    float nextPlaybackTime{0.0f};
-    float crossFadeDuration{0.0f};
-    float crossFadeElapsed{0.0f};
-    bool nextIsLooping{true};
+    const AnimationClip* nextClip{nullptr};    ///< Clip destino durante una transición Cross-Fade.
+    float nextPlaybackTime{0.0f};              ///< Tiempo de reproducción del clip destino.
+    float crossFadeDuration{0.0f};             ///< Duración total del Cross-Fade en segundos.
+    float crossFadeElapsed{0.0f};              ///< Tiempo transcurrido del Cross-Fade en segundos.
+    bool nextIsLooping{true};                  ///< true si el clip destino se reproduce en bucle.
 
-    // Capa parcial sustitutiva por máscara de huesos (ej. tren superior Walk + Wave)
-    const AnimationClip* overlayClip{nullptr};
-    float overlayPlaybackTime{0.0f};
-    float overlayWeight{0.0f};
-    uint32_t overlayJointMask{0u};
-    bool overlayLooping{true};
+    const AnimationClip* overlayClip{nullptr}; ///< Clip de capa parcial sustitutiva por máscara.
+    float overlayPlaybackTime{0.0f};           ///< Tiempo de reproducción de la capa parcial.
+    float overlayWeight{0.0f};                 ///< Peso de mezcla de la capa parcial [0.0, 1.0].
+    uint32_t overlayJointMask{0u};             ///< Máscara de bits de huesos afectados por la capa parcial.
+    bool overlayLooping{true};                 ///< true si la capa parcial se repite en bucle.
 
-    // Blend Space 1D continuo parametrizado (Cap. 12.7)
-    BlendSpace1D blendSpace1D{};
+    BlendSpace1D blendSpace1D{};               ///< Espacio de mezcla continuo 1D.
 
-    // Blend Space 2D bilineal (GEA 4a Ed. Cap. 13.6)
-    BlendSpace2D blendSpace2D{};
+    BlendSpace2D blendSpace2D{};               ///< Espacio de mezcla bilineal 2D.
 
-    // Action State Machine declarativa Zero-Alloc (GEA 4a Ed. Cap. 13.10)
-    AnimationStateMachine stateMachine{};
+    AnimationStateMachine stateMachine{};      ///< Máquina de estados declarativa Zero-Alloc.
 
-    // Capa aditiva diferencial en espacio SQT (Cap. 12.6)
-    const AnimationClip* additiveClip{nullptr};
-    const AnimationClip* additiveRefClip{nullptr};
-    float additivePlaybackTime{0.0f};
-    float additiveRefTime{0.0f};
-    float additiveWeight{0.0f};
-    uint32_t additiveJointMask{0xFFFFFFFFu};
-    bool additiveLooping{true};
+    const AnimationClip* additiveClip{nullptr};    ///< Clip diferencial de la capa aditiva.
+    const AnimationClip* additiveRefClip{nullptr}; ///< Clip de pose de referencia para la capa aditiva.
+    float additivePlaybackTime{0.0f};              ///< Tiempo de reproducción del clip aditivo.
+    float additiveRefTime{0.0f};                   ///< Tiempo de muestreo de la pose de referencia.
+    float additiveWeight{0.0f};                    ///< Peso de la capa aditiva [0.0, 1.0].
+    uint32_t additiveJointMask{0xFFFFFFFFu};       ///< Máscara de bits de huesos para la capa aditiva.
+    bool additiveLooping{true};                    ///< true si el clip aditivo se repite en bucle.
 
+    /** @brief Constructor por defecto. */
     constexpr AnimatorComponent() noexcept = default;
 
+    /**
+     * @brief Construye un animador inicializado con un clip.
+     * @param clip Clip inicial.
+     * @param play true para iniciar reproducción inmediatamente.
+     * @param speed Multiplicador de velocidad.
+     */
     explicit AnimatorComponent(const AnimationClip* clip, bool play = true, float speed = 1.0f) noexcept
         : currentClip(clip), playbackTime(0.0f), playbackSpeed(speed),
           isPlaying(play), isLooping(clip ? clip->isLooping : true) {}
 
+    /**
+     * @brief Reproduce inmediatamente un clip desactivando transiciones y blend spaces.
+     * @param clip Clip de animación a reproducir.
+     * @param loop true para reproducción en bucle.
+     */
     void Play(const AnimationClip* clip, bool loop = true) noexcept {
         currentClip = clip;
         playbackTime = 0.0f;
@@ -517,6 +615,9 @@ struct AnimatorComponent {
 
     /**
      * @brief Inicia una transición suave (Cross-Fade en espacio SQT) hacia `clip`.
+     * @param clip Clip destino.
+     * @param duration Duración de la transición en segundos.
+     * @param loop true para reproducir el clip destino en bucle.
      */
     void CrossFadeTo(const AnimationClip* clip, float duration = 0.28f, bool loop = true) noexcept {
         if (!clip) return;
@@ -544,16 +645,25 @@ struct AnimatorComponent {
         isPlaying = true;
     }
 
+    /** @brief Indica si hay una transición Cross-Fade en curso. */
     [[nodiscard]] bool IsCrossFading() const noexcept {
         return (nextClip != nullptr) && (crossFadeDuration > 0.0f);
     }
 
+    /** @brief Retorna el factor de mezcla suave (smoothstep) del Cross-Fade actual en [0, 1]. */
     [[nodiscard]] float GetCrossFadeAlpha() const noexcept {
         if (!IsCrossFading()) return 0.0f;
         const float t = std::clamp(crossFadeElapsed / crossFadeDuration, 0.0f, 1.0f);
         return t * t * (3.0f - 2.0f * t);
     }
 
+    /**
+     * @brief Configura una capa parcial sustitutiva filtrada por máscara de huesos.
+     * @param clip Clip de la capa parcial.
+     * @param jointMask Máscara de bits de articulaciones afectadas.
+     * @param weight Peso de mezcla [0.0, 1.0].
+     * @param loop true para reproducción en bucle.
+     */
     void SetOverlayLayer(const AnimationClip* clip, uint32_t jointMask, float weight = 1.0f, bool loop = true) noexcept {
         overlayClip = clip;
         overlayJointMask = jointMask;
@@ -562,6 +672,7 @@ struct AnimatorComponent {
         overlayPlaybackTime = 0.0f;
     }
 
+    /** @brief Desactiva y limpia la capa parcial sustitutiva. */
     void ClearOverlayLayer() noexcept {
         overlayClip = nullptr;
         overlayJointMask = 0u;
@@ -569,6 +680,14 @@ struct AnimatorComponent {
         overlayPlaybackTime = 0.0f;
     }
 
+    /**
+     * @brief Activa y configura el BlendSpace1D desactivando BlendSpace2D y la máquina de estados.
+     * @param lowClip Clip base (u = 0).
+     * @param midClip Clip intermedio opcional.
+     * @param highClip Clip superior (u = 1) opcional.
+     * @param midThreshold Umbral normalizado para midClip.
+     * @param enablePhaseSync Activa sincronización de fase.
+     */
     void SetBlendSpace1D(const AnimationClip* lowClip,
                          const AnimationClip* midClip,
                          const AnimationClip* highClip,
@@ -584,14 +703,31 @@ struct AnimatorComponent {
         crossFadeElapsed = 0.0f;
     }
 
+    /**
+     * @brief Actualiza el parámetro normalizado del BlendSpace1D.
+     * @param u Parámetro en [0.0, 1.0].
+     */
     void SetBlendSpaceParameter(float u) noexcept {
         blendSpace1D.SetParameter(u);
     }
 
+    /** @brief Desactiva y limpia el BlendSpace1D. */
     void ClearBlendSpace1D() noexcept {
         blendSpace1D.Clear();
     }
 
+    /**
+     * @brief Activa y configura el BlendSpace2D bilineal.
+     * @param c00 Clip en (minX, minY).
+     * @param c10 Clip en (maxX, minY).
+     * @param c01 Clip en (minX, maxY).
+     * @param c11 Clip en (maxX, maxY).
+     * @param minX Mínimo del eje X.
+     * @param maxX Máximo del eje X.
+     * @param minY Mínimo del eje Y.
+     * @param maxY Máximo del eje Y.
+     * @param enablePhaseSync Activa sincronización de fase.
+     */
     void SetBlendSpace2D(const AnimationClip* c00,
                          const AnimationClip* c10,
                          const AnimationClip* c01,
@@ -611,14 +747,25 @@ struct AnimatorComponent {
         crossFadeElapsed = 0.0f;
     }
 
+    /**
+     * @brief Actualiza los parámetros (X, Y) del BlendSpace2D.
+     * @param x Coordenada X.
+     * @param y Coordenada Y.
+     */
     void SetBlendSpace2DParameters(float x, float y) noexcept {
         blendSpace2D.SetParameters(x, y);
     }
 
+    /** @brief Desactiva y limpia el BlendSpace2D. */
     void ClearBlendSpace2D() noexcept {
         blendSpace2D.Clear();
     }
 
+    /**
+     * @brief Habilita la máquina de estados en el estado inicial indicado.
+     * @param initialState Índice del estado inicial.
+     * @return true si el estado inicial es válido; false en caso contrario.
+     */
     bool EnableStateMachine(uint8_t initialState = 0u) noexcept {
         if (!stateMachine.SetInitialState(initialState)) return false;
         const ASMState& st = stateMachine.states[initialState];
@@ -637,10 +784,20 @@ struct AnimatorComponent {
         return true;
     }
 
+    /** @brief Deshabilita la evaluación de la máquina de estados. */
     void DisableStateMachine() noexcept {
         stateMachine.enabled = false;
     }
 
+    /**
+     * @brief Configura una capa aditiva diferencial en espacio SQT.
+     * @param clip Clip aditivo.
+     * @param refClip Clip de referencia (si es nullptr se usa la pose de reposo).
+     * @param weight Peso de la capa aditiva [0.0, 1.0].
+     * @param jointMask Máscara de bits de huesos afectados.
+     * @param loop true para reproducción en bucle.
+     * @param refTime Tiempo de muestreo en el clip de referencia.
+     */
     void SetAdditiveLayer(const AnimationClip* clip,
                           const AnimationClip* refClip = nullptr,
                           float weight = 1.0f,
@@ -656,12 +813,17 @@ struct AnimatorComponent {
         additiveRefTime = std::isfinite(refTime) ? std::max(0.0f, refTime) : 0.0f;
     }
 
+    /**
+     * @brief Ajusta el peso de mezcla de la capa aditiva.
+     * @param weight Nuevo peso en [0.0, 1.0].
+     */
     void SetAdditiveWeight(float weight) noexcept {
         if (std::isfinite(weight)) {
             additiveWeight = std::clamp(weight, 0.0f, 1.0f);
         }
     }
 
+    /** @brief Desactiva y limpia la capa aditiva. */
     void ClearAdditiveLayer() noexcept {
         additiveClip = nullptr;
         additiveRefClip = nullptr;
@@ -672,10 +834,12 @@ struct AnimatorComponent {
         additiveLooping = true;
     }
 
+    /** @brief Pausa la reproducción de animación. */
     void Pause() noexcept {
         isPlaying = false;
     }
 
+    /** @brief Reanuda la reproducción de animación. */
     void Resume() noexcept {
         isPlaying = true;
     }

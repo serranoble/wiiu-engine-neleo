@@ -20,7 +20,7 @@ namespace Neleo {
  * - **Christer Ericson** (*Real-Time Collision Detection*, Morgan Kaufmann 2004, Cap. 1.5).
  */
 enum CollisionLayer : uint16_t {
-    Layer_None        = 0,
+    Layer_None        = 0,      ///< Ninguna capa asignada (no colisiona).
     Layer_Player      = 1 << 0, ///< Capa asignada al personaje controlable por el jugador.
     Layer_StaticWorld = 1 << 1, ///< Capa para la arquitectura estática inamovible (muros, casas, pilares).
     Layer_Trigger     = 1 << 2, ///< Capa para volúmenes detectores no sólidos.
@@ -39,7 +39,7 @@ enum class ColliderShape : uint8_t {
 };
 
 /**
- * @brief [Hito 116] Componente ECS de Colisión Física (ColliderComponent).
+ * @brief Componente ECS de Colisión Física (ColliderComponent).
  * 
  * Estructura POD contigua alineada a línea de caché L1D (32 bytes) del procesador IBM Espresso PPC 750CL:
  * - Soporta volúmenes Esféricos (radio + centro local), Cajas AABB (semi-extensiones + centro local)
@@ -53,7 +53,7 @@ enum class ColliderShape : uint8_t {
  */
 struct alignas(32) ColliderComponent {
     Point3D localOffset{0.0f, 0.0f, 0.0f};      ///< Desplazamiento local respecto a `TransformComponent::position`.
-    Point3D halfExtents{0.5f, 0.5f, 0.5f};      ///< Semiextensiones $(\Delta x, \Delta y, \Delta z)$ cuando `shape == AABB` o `OBB`.
+    Point3D halfExtents{0.5f, 0.5f, 0.5f};      ///< Semiextensiones (Δx, Δy, Δz) cuando `shape == AABB` o `OBB`.
     Quaternion orientation{Quaternion::Identity()}; ///< Orientación en espacio de mundo (usada cuando `shape == OBB`).
     float radius{0.5f};                         ///< Radio métrico de la esfera envolvente cuando `shape == Sphere`.
 
@@ -73,15 +73,17 @@ struct alignas(32) ColliderComponent {
     Entity collidedEntity{Entity::Null};        ///< Identificador de la entidad con la que se entró en contacto físico.
     const char* tag{"Untagged"};                ///< Etiqueta de depuración para visualización en HUD / consola.
 
+    /** @brief Constructor por defecto. */
     constexpr ColliderComponent() noexcept = default;
 
     /**
      * @brief Factoría estática para construir un colisionador esférico.
-     * @param rad Radio de la esfera en metros ($r > 0$).
+     * @param rad Radio de la esfera en metros (r > 0).
      * @param offset Desplazamiento respecto al pivote de la entidad.
      * @param staticBody true para obstáculos fijos del mundo; false para actores móviles.
      * @param ownLayer Capa de colisión asignada.
      * @param debugTag Etiqueta textual para diagnóstico en telemetría.
+     * @return Instancia configurada de ColliderComponent.
      */
     static constexpr ColliderComponent MakeSphere(float rad, const Point3D& offset,
                                                   bool staticBody, uint16_t ownLayer,
@@ -99,11 +101,12 @@ struct alignas(32) ColliderComponent {
 
     /**
      * @brief Factoría estática para construir un colisionador de caja AABB.
-     * @param extents Semiextensiones $(\Delta x, \Delta y, \Delta z)$ desde el centro de la caja.
+     * @param extents Semiextensiones (Δx, Δy, Δz) desde el centro de la caja.
      * @param offset Desplazamiento respecto al pivote de la entidad.
      * @param staticBody true para arquitectura fija; false para cajas móviles.
      * @param ownLayer Capa de colisión asignada.
      * @param debugTag Etiqueta textual para diagnóstico.
+     * @return Instancia configurada de ColliderComponent.
      */
     static constexpr ColliderComponent MakeAABB(const Point3D& extents, const Point3D& offset,
                                                 bool staticBody, uint16_t ownLayer,
@@ -121,12 +124,13 @@ struct alignas(32) ColliderComponent {
 
     /**
      * @brief Factoría estática para construir un colisionador de caja orientada (OBB).
-     * @param extents Semiextensiones locales $(\Delta x, \Delta y, \Delta z)$ desde el centro del OBB.
+     * @param extents Semiextensiones locales (Δx, Δy, Δz) desde el centro del OBB.
      * @param orient Cuaternión de orientación en espacio de mundo.
      * @param offset Desplazamiento respecto al pivote de la entidad.
      * @param staticBody true para arquitectura fija; false para cajas móviles/dinámicas.
      * @param ownLayer Capa de colisión asignada.
      * @param debugTag Etiqueta textual para diagnóstico.
+     * @return Instancia configurada de ColliderComponent.
      */
     static constexpr ColliderComponent MakeOBB(const Point3D& extents,
                                                const Quaternion& orient,

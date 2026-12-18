@@ -20,31 +20,34 @@ namespace Neleo {
  * para evitar que ComponentPool<SkeletalMeshComponent, 2048> reserve 25.7 MB contiguos.
  */
 struct SkeletalPoseData {
-    JointTransform localSQT[MAX_SKELETON_JOINTS]{};
-    Matrix4x4 localPoses[MAX_SKELETON_JOINTS]{};
-    Matrix4x4 worldPoses[MAX_SKELETON_JOINTS]{};
-    alignas(256) Matrix4x4 skinningMatrices[MAX_SKELETON_JOINTS]{};
+    JointTransform localSQT[MAX_SKELETON_JOINTS]{};                ///< Transformaciones locales en formato SQT.
+    Matrix4x4 localPoses[MAX_SKELETON_JOINTS]{};                    ///< Matrices de pose local por hueso.
+    Matrix4x4 worldPoses[MAX_SKELETON_JOINTS]{};                    ///< Matrices de pose global por hueso.
+    alignas(256) Matrix4x4 skinningMatrices[MAX_SKELETON_JOINTS]{}; ///< Paleta de matrices de skinning alineada a 256 B.
 };
 
 /**
- * @brief [OPT-334] Componente ECS de Malla Esquelética y Paleta de Articulaciones.
+ * @brief Componente ECS de malla esquelética y paleta de articulaciones.
  * 
  * Almacena el esqueleto de referencia, las matrices de pose local, pose global
  * y la paleta de matrices de deformación (skinningMatrices = worldPose * invBindPose)
  * alineada para carga directa a registros uniformes KC2 en silicio Latte GX2.
  */
 struct SkeletalMeshComponent {
-    const Skeleton* skeleton{nullptr};
-    uint32_t jointCount{0};
-    std::unique_ptr<SkeletalPoseData> poseData{nullptr};
-    JointTransform* localSQT{nullptr};
-    Matrix4x4* localPoses{nullptr};
-    Matrix4x4* worldPoses{nullptr};
-    Matrix4x4* skinningMatrices{nullptr};
+    const Skeleton* skeleton{nullptr};          ///< Esqueleto de referencia inmutable.
+    uint32_t jointCount{0};                     ///< Número de articulaciones activas.
+    std::unique_ptr<SkeletalPoseData> poseData{nullptr}; ///< Almacenamiento en heap de las matrices de pose.
+    JointTransform* localSQT{nullptr};          ///< Puntero directo a localSQT dentro de poseData.
+    Matrix4x4* localPoses{nullptr};             ///< Puntero directo a localPoses dentro de poseData.
+    Matrix4x4* worldPoses{nullptr};             ///< Puntero directo a worldPoses dentro de poseData.
+    Matrix4x4* skinningMatrices{nullptr};       ///< Puntero directo a skinningMatrices dentro de poseData.
 
+    /** @brief Constructor por defecto. */
     SkeletalMeshComponent() noexcept = default;
+    /** @brief Destructor por defecto. */
     ~SkeletalMeshComponent() = default;
 
+    /** @brief Constructor de movimiento que resincroniza los punteros internos. */
     SkeletalMeshComponent(SkeletalMeshComponent&& other) noexcept
         : skeleton(other.skeleton), jointCount(other.jointCount), poseData(std::move(other.poseData)) {
         SyncPointers();
@@ -53,6 +56,7 @@ struct SkeletalMeshComponent {
         other.SyncPointers();
     }
 
+    /** @brief Operador de asignación por movimiento que resincroniza los punteros internos. */
     SkeletalMeshComponent& operator=(SkeletalMeshComponent&& other) noexcept {
         if (this != &other) {
             skeleton = other.skeleton;
@@ -66,10 +70,15 @@ struct SkeletalMeshComponent {
         return *this;
     }
 
+    /**
+     * @brief Comprueba si el componente posee un esqueleto y búferes de pose válidos.
+     * @return true si es válido.
+     */
     [[nodiscard]] bool IsValid() const noexcept {
         return skeleton != nullptr && poseData != nullptr && localPoses != nullptr;
     }
 
+    /** @brief Constructor de copia profunda del almacenamiento de pose. */
     SkeletalMeshComponent(const SkeletalMeshComponent& other)
         : skeleton(other.skeleton), jointCount(other.jointCount) {
         if (other.poseData) {
@@ -78,6 +87,7 @@ struct SkeletalMeshComponent {
         SyncPointers();
     }
 
+    /** @brief Operador de asignación por copia profunda del almacenamiento de pose. */
     SkeletalMeshComponent& operator=(const SkeletalMeshComponent& other) {
         if (this != &other) {
             skeleton = other.skeleton;
@@ -92,6 +102,10 @@ struct SkeletalMeshComponent {
         return *this;
     }
 
+    /**
+     * @brief Construye el componente inicializando la pose de reposo desde el esqueleto dado.
+     * @param skel Esqueleto de referencia.
+     */
     explicit SkeletalMeshComponent(const Skeleton* skel)
         : skeleton(skel),
           jointCount(skel ? (skel->jointCount > MAX_SKELETON_JOINTS ? MAX_SKELETON_JOINTS : skel->jointCount) : 0),

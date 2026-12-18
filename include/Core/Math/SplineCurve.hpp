@@ -16,19 +16,24 @@ namespace Neleo::Core::Math {
  * @brief Vector 3D autocontenido para curvas paramétricas en engine_core (sin dependencias Graphics/GPU).
  */
 struct SplineVec3 {
-    float x{0.0f};
-    float y{0.0f};
-    float z{0.0f};
+    float x{0.0f}; ///< Componente X del vector.
+    float y{0.0f}; ///< Componente Y del vector.
+    float z{0.0f}; ///< Componente Z del vector.
 
+    /// @brief Suma vectorial componente a componente.
     constexpr SplineVec3 operator+(const SplineVec3& o) const noexcept { return {x + o.x, y + o.y, z + o.z}; }
+    /// @brief Resta vectorial componente a componente.
     constexpr SplineVec3 operator-(const SplineVec3& o) const noexcept { return {x - o.x, y - o.y, z - o.z}; }
+    /// @brief Escalamiento por un factor escalar.
     constexpr SplineVec3 operator*(float s) const noexcept { return {x * s, y * s, z * s}; }
 };
 
+/// @brief Producto escalar (dot product) entre dos vectores 3D.
 [[nodiscard]] inline constexpr float SplineDot(const SplineVec3& a, const SplineVec3& b) noexcept {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+/// @brief Producto vectorial (cross product) entre dos vectores 3D.
 [[nodiscard]] inline constexpr SplineVec3 SplineCross(const SplineVec3& a, const SplineVec3& b) noexcept {
     return {
         a.y * b.z - a.z * b.y,
@@ -37,14 +42,22 @@ struct SplineVec3 {
     };
 }
 
+/// @brief Longitud al cuadrado de un vector 3D.
 [[nodiscard]] inline float SplineLengthSq(const SplineVec3& v) noexcept {
     return SplineDot(v, v);
 }
 
+/// @brief Longitud euclidiana de un vector 3D.
 [[nodiscard]] inline float SplineLength(const SplineVec3& v) noexcept {
     return std::sqrt(SplineDot(v, v));
 }
 
+/**
+ * @brief Normaliza un vector 3D o devuelve un vector de respaldo si su longitud es casi nula.
+ * @param v Vector a normalizar.
+ * @param fallback Vector devuelto si la longitud al cuadrado es <= 1e-10f.
+ * @return Vector unitario resultante.
+ */
 [[nodiscard]] inline SplineVec3 SplineNormalized(const SplineVec3& v,
                                                  const SplineVec3& fallback = {0.0f, 0.0f, 1.0f}) noexcept {
     const float lenSq = SplineLengthSq(v);
@@ -56,25 +69,28 @@ struct SplineVec3 {
 }
 
 /**
- * @brief Tipo de spline paramétrica (RTR4 Cap. 17).
+ * @brief Tipo de spline paramétrica.
  */
 enum class SplineType : uint8_t {
-    CatmullRom = 0,
-    CubicBezier = 1
+    CatmullRom = 0,  ///< Spline Catmull-Rom interpolante.
+    CubicBezier = 1  ///< Spline de Bézier cúbica por tramos.
 };
 
 /**
- * @brief [RTR4 Ola 4 - Cap. 17] Curva paramétrica C1/C2 Zero-Alloc en runtime (arreglos fijos en pila/objeto).
- *        Soporta Catmull-Rom Centrípeta/Uniforme y Bézier Cúbica por tramos, tabla de longitud de arco
- *        para recorrido a velocidad constante y Marcos de Transporte Paralelo (Bishop frames, sin Gimbal lock).
+ * @brief Curva paramétrica C1/C2 sin asignaciones dinámicas en tiempo de ejecución.
+ *
+ * Soporta Catmull-Rom y Bézier cúbica por tramos, tabla de longitud de arco
+ * para recorrido a velocidad constante y marcos de transporte paralelo (Bishop frames).
  */
 class SplineCurve {
 public:
-    static constexpr uint32_t MAX_CONTROL_POINTS = 32u;
-    static constexpr uint32_t ARC_TABLE_SAMPLES  = 64u;
+    static constexpr uint32_t MAX_CONTROL_POINTS = 32u; ///< Máximo de puntos de control soportados.
+    static constexpr uint32_t ARC_TABLE_SAMPLES  = 64u; ///< Muestras de la tabla de longitud de arco.
 
+    /// @brief Construye una curva vacía sin puntos de control.
     SplineCurve() noexcept = default;
 
+    /// @brief Elimina todos los puntos de control y reinicia la tabla de longitud de arco.
     void Clear() noexcept {
         m_pointCount = 0u;
         m_totalLength = 0.0f;
@@ -83,13 +99,23 @@ public:
         }
     }
 
+    /**
+     * @brief Cambia el tipo de interpolación de la curva y reconstruye la tabla de arco.
+     * @param type Tipo de spline a utilizar.
+     */
     void SetType(SplineType type) noexcept {
         m_type = type;
         RebuildArcLengthTable();
     }
 
+    /// @brief Devuelve el tipo de spline configurado actualmente.
     [[nodiscard]] SplineType GetType() const noexcept { return m_type; }
 
+    /**
+     * @brief Añade un punto de control al final de la curva.
+     * @param pt Posición 3D del punto de control.
+     * @return true si se añadió; false si se alcanzó MAX_CONTROL_POINTS.
+     */
     bool AddControlPoint(const SplineVec3& pt) noexcept {
         if (m_pointCount >= MAX_CONTROL_POINTS) {
             return false;
@@ -99,6 +125,13 @@ public:
         return true;
     }
 
+    /**
+     * @brief Reemplaza todos los puntos de control y el tipo de la curva.
+     * @param pts Puntero al arreglo de puntos de control.
+     * @param count Cantidad de puntos a copiar (truncada a MAX_CONTROL_POINTS).
+     * @param type Tipo de spline.
+     * @return true si se cargó al menos un punto válido.
+     */
     bool SetControlPoints(const SplineVec3* pts, uint32_t count, SplineType type = SplineType::CatmullRom) noexcept {
         if (!pts || count == 0u) {
             Clear();
@@ -114,17 +147,31 @@ public:
         return true;
     }
 
+    /// @brief Devuelve el número actual de puntos de control.
     [[nodiscard]] uint32_t GetControlPointCount() const noexcept { return m_pointCount; }
+
+    /**
+     * @brief Obtiene un punto de control por índice (sujetado al rango válido).
+     * @param idx Índice del punto de control.
+     * @return Referencia constante al punto de control.
+     */
     [[nodiscard]] const SplineVec3& GetControlPoint(uint32_t idx) const noexcept {
         return m_points[std::min(idx, (m_pointCount > 0u) ? (m_pointCount - 1u) : 0u)];
     }
 
+    /// @brief Devuelve la longitud total aproximada de la curva.
     [[nodiscard]] float GetTotalLength() const noexcept { return m_totalLength; }
 
+    /// @brief Indica si la curva tiene suficientes puntos de control para evaluarse.
     [[nodiscard]] bool IsValid() const noexcept {
         return (m_type == SplineType::CubicBezier) ? (m_pointCount >= 4u) : (m_pointCount >= 2u);
     }
 
+    /**
+     * @brief Evalúa la posición 3D sobre la curva para el parámetro normalizado t en [0, 1].
+     * @param t Parámetro normalizado.
+     * @return Posición evaluada en la curva.
+     */
     [[nodiscard]] SplineVec3 EvaluatePosition(float t) const noexcept {
         if (m_pointCount == 0u) return {};
         if (m_pointCount == 1u) return m_points[0];
@@ -148,6 +195,11 @@ public:
         return EvalCatmullRomPos(p0, p1, p2, p3, u);
     }
 
+    /**
+     * @brief Evalúa la tangente unitaria de la curva para el parámetro normalizado t en [0, 1].
+     * @param t Parámetro normalizado.
+     * @return Vector tangente normalizado.
+     */
     [[nodiscard]] SplineVec3 EvaluateTangent(float t) const noexcept {
         if (m_pointCount < 2u) return {0.0f, 0.0f, 1.0f};
 
@@ -172,6 +224,11 @@ public:
         return SplineNormalized(EvalCatmullRomDeriv(p0, p1, p2, p3, u), SplineNormalized(p2 - p1));
     }
 
+    /**
+     * @brief Convierte una distancia recorrida a lo largo de la curva en parámetro normalizado t.
+     * @param distance Distancia en unidades de mundo en [0, GetTotalLength()].
+     * @return Parámetro normalizado t en [0, 1].
+     */
     [[nodiscard]] float MapDistanceToParameter(float distance) const noexcept {
         if (m_totalLength <= 1e-6f || !std::isfinite(distance)) {
             return 0.0f;
@@ -191,12 +248,20 @@ public:
         return (static_cast<float>(loIdx) + frac) / static_cast<float>(ARC_TABLE_SAMPLES);
     }
 
+    /**
+     * @brief Evalúa la posición 3D a una distancia recorrida dada (velocidad constante).
+     * @param distance Distancia en unidades de mundo.
+     * @return Posición 3D sobre la curva.
+     */
     [[nodiscard]] SplineVec3 EvaluateByDistance(float distance) const noexcept {
         return EvaluatePosition(MapDistanceToParameter(distance));
     }
 
     /**
      * @brief Inicializa un marco inicial ortonormal sin degeneración cuando T es paralelo al eje Y.
+     * @param tangent Tangente inicial de la curva.
+     * @param outNormal Normal inicial calculada.
+     * @param outBinormal Binormal inicial calculada.
      */
     static void BuildInitialFrame(const SplineVec3& tangent,
                                   SplineVec3& outNormal,
@@ -208,8 +273,12 @@ public:
     }
 
     /**
-     * @brief [RTR4 Cap. 17.4] Avanza el marco de transporte paralelo (Bishop frame) de prevTangent a currTangent.
-     *        Minimiza el giro torsional acumulado alrededor de la tangente evitando giros bruscos (sin Gimbal lock).
+     * @brief Avanza el marco de transporte paralelo (Bishop frame) de prevTangent a currTangent.
+     * Minimiza el giro torsional acumulado alrededor de la tangente evitando giros bruscos.
+     * @param prevTangent Tangente en el paso anterior.
+     * @param currTangent Tangente en el paso actual.
+     * @param inoutNormal Normal transportada y reortogonalizada.
+     * @param outBinormal Binormal ortogonal resultante.
      */
     static void TransportParallelFrame(const SplineVec3& prevTangent,
                                        const SplineVec3& currTangent,
@@ -234,6 +303,7 @@ public:
         inoutNormal = SplineNormalized(SplineCross(T1, outBinormal), inoutNormal);
     }
 
+    /// @brief Reconstruye la tabla de muestreo de longitud de arco a partir de los puntos actuales.
     void RebuildArcLengthTable() noexcept {
         m_arcLengths[0] = 0.0f;
         if (!IsValid()) {

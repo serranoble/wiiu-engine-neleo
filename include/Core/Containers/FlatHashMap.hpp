@@ -20,6 +20,11 @@ namespace Neleo {
  */
 template <typename K>
 struct DefaultFlatHash {
+    /**
+     * @brief Calcula el hash de la clave proporcionada.
+     * @param key Clave de entrada.
+     * @return Valor hash de tamaño size_t.
+     */
     [[nodiscard]] size_t operator()(const K& key) const noexcept {
         if constexpr (std::is_integral_v<K>) {
             uint64_t x = static_cast<uint64_t>(key);
@@ -44,10 +49,16 @@ struct DefaultFlatHash {
 };
 
 /**
- * @brief [GEA 4a Ed. Cap. 6.3] Tabla Hash abierta (open-addressing, linear probing) Zero-Alloc.
+ * @brief Tabla Hash abierta (open-addressing, linear probing) sin asignaciones dinámicas.
  *
  * Almacenamiento contiguo alineado a 32 bytes (L1D Espresso), capacidad fija potencia de 2
  * y borrado mediante marcadores Tombstone para preservar cadenas de sondeo.
+ *
+ * @tparam K Tipo de clave.
+ * @tparam V Tipo de valor asociado.
+ * @tparam N Capacidad fija (potencia de 2 >= 4).
+ * @tparam Hash Functor de hashing.
+ * @tparam Alignment Alineación en bytes del arreglo de ranuras.
  */
 template <typename K,
           typename V,
@@ -62,8 +73,15 @@ public:
                   Alignment >= alignof(K) && Alignment >= alignof(V),
                   "FlatHashMap Alignment must be a power of 2 >= max(8, alignof(K), alignof(V))");
 
+    /// @brief Construye una tabla hash vacía.
     FlatHashMap() noexcept = default;
 
+    /**
+     * @brief Inserta o actualiza un par clave-valor.
+     * @param key Clave a insertar o actualizar.
+     * @param value Valor asociado.
+     * @return true si se insertó o actualizó; false si la tabla está llena.
+     */
     [[nodiscard]] bool Insert(const K& key, const V& value) noexcept {
         const size_t start = Hash{}(key) & MASK;
         size_t firstTombstone = N;
@@ -112,20 +130,40 @@ public:
         return false;
     }
 
+    /**
+     * @brief Busca una clave y devuelve un puntero mutable a su valor.
+     * @param key Clave a buscar.
+     * @return Puntero al valor si existe, o nullptr.
+     */
     [[nodiscard]] V* Find(const K& key) noexcept {
         const size_t idx = FindSlotIndex(key);
         return (idx < N) ? &m_slots[idx].value : nullptr;
     }
 
+    /**
+     * @brief Busca una clave y devuelve un puntero constante a su valor.
+     * @param key Clave a buscar.
+     * @return Puntero constante al valor si existe, o nullptr.
+     */
     [[nodiscard]] const V* Find(const K& key) const noexcept {
         const size_t idx = FindSlotIndex(key);
         return (idx < N) ? &m_slots[idx].value : nullptr;
     }
 
+    /**
+     * @brief Indica si una clave está presente en la tabla.
+     * @param key Clave a consultar.
+     * @return true si la clave existe.
+     */
     [[nodiscard]] bool Contains(const K& key) const noexcept {
         return FindSlotIndex(key) < N;
     }
 
+    /**
+     * @brief Elimina una clave marcando su ranura como Tombstone.
+     * @param key Clave a eliminar.
+     * @return true si la clave existía y fue eliminada.
+     */
     bool Erase(const K& key) noexcept {
         const size_t idx = FindSlotIndex(key);
         if (idx >= N) return false;
@@ -137,6 +175,7 @@ public:
         return true;
     }
 
+    /// @brief Vacía todas las ranuras y reinicia los contadores.
     void Clear() noexcept {
         for (auto& slot : m_slots) {
             slot.key = K{};
@@ -147,10 +186,15 @@ public:
         m_tombstones = 0u;
     }
 
+    /// @brief Devuelve el número de entradas activas.
     [[nodiscard]] size_t Size() const noexcept { return m_size; }
+    /// @brief Devuelve el número actual de marcadores Tombstone.
     [[nodiscard]] size_t TombstoneCount() const noexcept { return m_tombstones; }
+    /// @brief Devuelve la capacidad fija N de la tabla.
     [[nodiscard]] static constexpr size_t Capacity() noexcept { return N; }
+    /// @brief Indica si la tabla no contiene entradas activas.
     [[nodiscard]] bool Empty() const noexcept { return m_size == 0u; }
+    /// @brief Indica si la tabla alcanzó su capacidad máxima.
     [[nodiscard]] bool Full() const noexcept { return m_size >= N; }
 
 private:

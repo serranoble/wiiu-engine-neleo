@@ -14,36 +14,62 @@
 
 namespace Neleo {
 
-// =============================================================================
-// [OPT-266] Envoltorio de Coste Cero con Tipado Fuerte (StrongId / Phantom Type)
-// =============================================================================
+/**
+ * @brief Envoltorio de coste cero con tipado fuerte (StrongId / Phantom Type).
+ * @tparam Tag Tipo etiqueta que distingue dominios de identificadores.
+ * @tparam Underlying Tipo entero subyacente.
+ */
 template <typename Tag, typename Underlying = uint32_t>
 struct StrongId {
-    Underlying value{ static_cast<Underlying>(~Underlying{0}) };
+    Underlying value{ static_cast<Underlying>(~Underlying{0}) }; ///< Valor entero subyacente del identificador.
 
+    /** @brief Constructor por defecto que inicializa un identificador inválido. */
     constexpr StrongId() noexcept = default;
+    /**
+     * @brief Construye un StrongId a partir de un valor subyacente.
+     * @param val Valor entero inicial.
+     */
     constexpr explicit StrongId(Underlying val) noexcept : value(val) {}
 
+    /**
+     * @brief Obtiene el valor entero subyacente.
+     * @return Valor almacenado.
+     */
     [[nodiscard]] constexpr Underlying Get() const noexcept { return value; }
+
+    /**
+     * @brief Comprueba si el identificador es válido.
+     * @return true si es distinto del valor centinela inválido.
+     */
     [[nodiscard]] constexpr bool IsValid() const noexcept { return value != static_cast<Underlying>(~Underlying{0}); }
+
+    /** @brief Conversión explícita a booleano equivalente a IsValid(). */
     constexpr explicit operator bool() const noexcept { return IsValid(); }
 
+    /** @brief Operador de igualdad por defecto. */
     constexpr bool operator==(const StrongId& other) const noexcept = default;
+    /** @brief Operador de desigualdad por defecto. */
     constexpr bool operator!=(const StrongId& other) const noexcept = default;
+    /** @brief Operador de comparación de tres vías por defecto. */
     constexpr auto operator<=>(const StrongId& other) const noexcept = default;
 
+    /**
+     * @brief Retorna un identificador StrongId inválido.
+     * @return Instancia con valor centinela.
+     */
     [[nodiscard]] static constexpr StrongId Invalid() noexcept {
         return StrongId{ static_cast<Underlying>(~Underlying{0}) };
     }
 };
 
-// Tag para entidades ECS
+/** @brief Etiqueta de tipo para identificadores de entidades ECS. */
 struct EntityTag {};
 
+/** @brief Identificador de entidad con tipado fuerte de 32 bits. */
 using StrongEntityId = StrongId<EntityTag, uint32_t>;
 
 /**
- * @brief [OPT-235 / OPT-266] Identificador generacional de entidad para arquitectura ECS (Entity Component System).
+ * @brief Identificador generacional de entidad para arquitectura ECS (Entity Component System).
  * 
  * Empaquetado compacto de 32 bits:
  * - Bits 0..19 (20 bits): Índice de ranura en el mundo ECS (hasta 1,048,575 entidades).
@@ -55,50 +81,88 @@ using StrongEntityId = StrongId<EntityTag, uint32_t>;
  * de Use-After-Free y punteros colgantes en el motor.
  */
 struct Entity {
-    uint32_t id{ 0xFFFFFFFF };
+    uint32_t id{ 0xFFFFFFFF }; ///< Valor empaquetado de 32 bits (20 bits índice + 12 bits generación).
 
-    static constexpr uint32_t INDEX_MASK = 0x000FFFFF; // 20 bits
-    static constexpr uint32_t GEN_SHIFT  = 20;
-    static constexpr uint32_t GEN_MASK   = 0x00000FFF; // 12 bits
-    static constexpr uint32_t NULL_ID    = 0xFFFFFFFF;
+    static constexpr uint32_t INDEX_MASK = 0x000FFFFF; ///< Máscara de 20 bits para el índice de ranura.
+    static constexpr uint32_t GEN_SHIFT  = 20;         ///< Desplazamiento en bits del contador generacional.
+    static constexpr uint32_t GEN_MASK   = 0x00000FFF; ///< Máscara de 12 bits para el contador generacional.
+    static constexpr uint32_t NULL_ID    = 0xFFFFFFFF; ///< Valor centinela que representa una entidad nula.
 
+    /** @brief Constructor por defecto (entidad nula). */
     constexpr Entity() noexcept = default;
+    /**
+     * @brief Construye una entidad a partir de su identificador crudo de 32 bits.
+     * @param rawId Identificador empaquetado.
+     */
     constexpr explicit Entity(uint32_t rawId) noexcept : id(rawId) {}
+    /**
+     * @brief Construye una entidad a partir de índice y generación.
+     * @param index Índice de ranura (20 bits).
+     * @param generation Contador generacional (12 bits).
+     */
     constexpr Entity(uint32_t index, uint32_t generation) noexcept
         : id((index & INDEX_MASK) | ((generation & GEN_MASK) << GEN_SHIFT)) {}
 
+    /**
+     * @brief Comprueba si la entidad es válida.
+     * @return true si id es distinto de NULL_ID.
+     */
     [[nodiscard]] constexpr bool IsValid() const noexcept {
         return id != NULL_ID;
     }
 
+    /**
+     * @brief Extrae el índice de ranura de la entidad.
+     * @return Índice de 20 bits.
+     */
     [[nodiscard]] constexpr uint32_t Index() const noexcept {
         return id & INDEX_MASK;
     }
 
+    /**
+     * @brief Extrae el contador generacional de la entidad.
+     * @return Generación de 12 bits.
+     */
     [[nodiscard]] constexpr uint32_t Generation() const noexcept {
         return (id >> GEN_SHIFT) & GEN_MASK;
     }
 
+    /** @brief Conversión explícita a booleano equivalente a IsValid(). */
     constexpr explicit operator bool() const noexcept {
         return IsValid();
     }
 
+    /**
+     * @brief Convierte la entidad a StrongEntityId.
+     * @return Identificador con tipado fuerte equivalente.
+     */
     [[nodiscard]] constexpr StrongEntityId ToStrongId() const noexcept {
         return StrongEntityId{ id };
     }
 
+    /**
+     * @brief Construye una Entity a partir de un StrongEntityId.
+     * @param strongId Identificador con tipado fuerte.
+     * @return Entidad equivalente.
+     */
     [[nodiscard]] static constexpr Entity FromStrongId(StrongEntityId strongId) noexcept {
         return Entity{ strongId.Get() };
     }
 
+    /** @brief Operador de igualdad por defecto. */
     constexpr bool operator==(const Entity& other) const noexcept = default;
+    /** @brief Operador de desigualdad por defecto. */
     constexpr bool operator!=(const Entity& other) const noexcept = default;
 
+    /**
+     * @brief Retorna una entidad inválida.
+     * @return Entidad nula.
+     */
     [[nodiscard]] static constexpr Entity Invalid() noexcept {
         return Entity{ NULL_ID };
     }
 
-    static const Entity Null;
+    static const Entity Null; ///< Constante estática que representa la entidad nula.
 };
 
 inline constexpr Entity Entity::Null{ 0xFFFFFFFF };
@@ -113,15 +177,27 @@ static_assert(std::is_standard_layout_v<StrongEntityId>, "StrongEntityId must ha
 } // namespace Neleo
 
 namespace std {
+/** @brief Especialización de std::hash para Neleo::Entity. */
 template <>
 struct hash<Neleo::Entity> {
+    /**
+     * @brief Calcula el hash de una entidad a partir de su identificador numérico.
+     * @param entity Entidad a hashear.
+     * @return Valor hash.
+     */
     [[nodiscard]] size_t operator()(const Neleo::Entity& entity) const noexcept {
         return static_cast<size_t>(entity.id);
     }
 };
 
+/** @brief Especialización de std::hash para Neleo::StrongId. */
 template <typename Tag, typename Underlying>
 struct hash<Neleo::StrongId<Tag, Underlying>> {
+    /**
+     * @brief Calcula el hash de un identificador fuerte a partir de su valor subyacente.
+     * @param id Identificador fuerte a hashear.
+     * @return Valor hash.
+     */
     [[nodiscard]] size_t operator()(const Neleo::StrongId<Tag, Underlying>& id) const noexcept {
         return static_cast<size_t>(id.Get());
     }

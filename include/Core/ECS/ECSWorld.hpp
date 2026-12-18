@@ -18,15 +18,24 @@
 namespace Neleo {
 
 /**
- * @brief Generador de identificadores únicos por tipo de componente en tiempo de compilación/enlace.
+ * @brief Identificador numérico único por tipo de componente.
  */
 using ComponentTypeID = uint32_t;
 
+/**
+ * @brief Genera y retorna el siguiente identificador único de tipo de componente.
+ * @return Nuevo ComponentTypeID incremental.
+ */
 inline ComponentTypeID GetNextComponentTypeID() noexcept {
     static std::atomic<ComponentTypeID> s_counter{0};
     return s_counter.fetch_add(1, std::memory_order_relaxed);
 }
 
+/**
+ * @brief Obtiene el identificador único asociado al tipo de componente T.
+ * @tparam T Tipo de componente.
+ * @return Identificador único de T.
+ */
 template <typename T>
 inline ComponentTypeID GetComponentTypeID() noexcept {
     static const ComponentTypeID s_id = GetNextComponentTypeID();
@@ -34,7 +43,7 @@ inline ComponentTypeID GetComponentTypeID() noexcept {
 }
 
 /**
- * @brief [OPT-237] Registro central de entidades, pools de componentes y despacho de vistas (ECSWorld).
+ * @brief Registro central de entidades, pools de componentes y despacho de vistas (ECSWorld).
  * 
  * Diseñado bajo los principios de Data-Oriented Design (DOD) para consolas:
  * - Capacidad pre-alocada de 2,048 entidades: CERO fragmentación de memoria ni alocaciones en caliente.
@@ -44,15 +53,19 @@ inline ComponentTypeID GetComponentTypeID() noexcept {
  */
 class ECSWorld {
 public:
-    static constexpr size_t MAX_ENTITIES = 2048;
-    static constexpr size_t MAX_COMPONENT_TYPES = 64;
+    static constexpr size_t MAX_ENTITIES = 2048;        ///< Capacidad máxima simultánea de entidades vivas.
+    static constexpr size_t MAX_COMPONENT_TYPES = 64;   ///< Número máximo de tipos de componentes registrables.
 
+    /** @brief Construye un mundo ECS vacío pre-alocando los arreglos de entidades. */
     ECSWorld();
+    /** @brief Destructor por defecto. */
     ~ECSWorld();
 
     ECSWorld(const ECSWorld&) = delete;
     ECSWorld& operator=(const ECSWorld&) = delete;
+    /** @brief Constructor de movimiento por defecto. */
     ECSWorld(ECSWorld&&) noexcept = default;
+    /** @brief Operador de asignación por movimiento por defecto. */
     ECSWorld& operator=(ECSWorld&&) noexcept = default;
 
     /**
@@ -72,8 +85,14 @@ public:
 
     /**
      * @brief Retorna el número de entidades vivas en el mundo.
+     * @return Cantidad de entidades activas.
      */
     [[nodiscard]] size_t GetLivingEntityCount() const noexcept { return m_livingCount; }
+
+    /**
+     * @brief Alias de GetLivingEntityCount().
+     * @return Cantidad de entidades activas.
+     */
     [[nodiscard]] size_t GetEntityCount() const noexcept { return m_livingCount; }
 
     /**
@@ -90,6 +109,14 @@ public:
     // Gestión de Componentes
     // -------------------------------------------------------------------------
 
+    /**
+     * @brief Añade o reemplaza un componente de tipo T en la entidad indicada.
+     * @tparam T Tipo de componente.
+     * @tparam Args Tipos de argumentos para el constructor de T.
+     * @param entity Entidad destino.
+     * @param args Argumentos reenviados al constructor de T.
+     * @return Referencia al componente creado o actualizado.
+     */
     template <typename T, typename... Args>
     T& AddComponent(Entity entity, Args&&... args) {
         if (!IsAlive(entity)) {
@@ -100,11 +127,25 @@ public:
         return pool.Emplace(entity, std::forward<Args>(args)...);
     }
 
+    /**
+     * @brief Alias de AddComponent() para construir in-place un componente de tipo T.
+     * @tparam T Tipo de componente.
+     * @tparam Args Tipos de argumentos para el constructor de T.
+     * @param entity Entidad destino.
+     * @param args Argumentos reenviados al constructor de T.
+     * @return Referencia al componente creado o actualizado.
+     */
     template <typename T, typename... Args>
     T& EmplaceComponent(Entity entity, Args&&... args) {
         return AddComponent<T>(entity, std::forward<Args>(args)...);
     }
 
+    /**
+     * @brief Elimina el componente de tipo T de la entidad indicada.
+     * @tparam T Tipo de componente.
+     * @param entity Entidad objetivo.
+     * @return true si el componente existía y fue eliminado; false en caso contrario.
+     */
     template <typename T>
     bool RemoveComponent(Entity entity) noexcept {
         if (!IsAlive(entity)) return false;
@@ -113,6 +154,12 @@ public:
         return m_pools[id]->Remove(entity);
     }
 
+    /**
+     * @brief Obtiene un puntero mutable al componente de tipo T de una entidad.
+     * @tparam T Tipo de componente.
+     * @param entity Entidad objetivo.
+     * @return Puntero al componente, o nullptr si no existe o la entidad no está viva.
+     */
     template <typename T>
     [[nodiscard]] T* GetComponent(Entity entity) noexcept {
         if (!IsAlive(entity)) return nullptr;
@@ -122,6 +169,12 @@ public:
         return pool->Get(entity);
     }
 
+    /**
+     * @brief Obtiene un puntero constante al componente de tipo T de una entidad.
+     * @tparam T Tipo de componente.
+     * @param entity Entidad objetivo.
+     * @return Puntero constante al componente, o nullptr si no existe o la entidad no está viva.
+     */
     template <typename T>
     [[nodiscard]] const T* GetComponent(Entity entity) const noexcept {
         if (!IsAlive(entity)) return nullptr;
@@ -131,6 +184,12 @@ public:
         return pool->Get(entity);
     }
 
+    /**
+     * @brief Comprueba si una entidad viva posee un componente de tipo T.
+     * @tparam T Tipo de componente.
+     * @param entity Entidad objetivo.
+     * @return true si la entidad está viva y posee el componente; false en caso contrario.
+     */
     template <typename T>
     [[nodiscard]] bool HasComponent(Entity entity) const noexcept {
         if (!IsAlive(entity)) return false;
@@ -139,6 +198,11 @@ public:
         return m_pools[id]->Has(entity);
     }
 
+    /**
+     * @brief Obtiene o crea el ComponentPool asociado al tipo T.
+     * @tparam T Tipo de componente.
+     * @return Referencia al pool de componentes de tipo T.
+     */
     template <typename T>
     ComponentPool<T, MAX_ENTITIES>& GetOrCreatePool() {
         ComponentTypeID id = GetComponentTypeID<T>();
@@ -152,6 +216,11 @@ public:
         return *static_cast<ComponentPool<T, MAX_ENTITIES>*>(m_pools[id].get());
     }
 
+    /**
+     * @brief Obtiene un puntero mutable al ComponentPool de tipo T si ya existe.
+     * @tparam T Tipo de componente.
+     * @return Puntero al pool, o nullptr si aún no ha sido creado.
+     */
     template <typename T>
     [[nodiscard]] ComponentPool<T, MAX_ENTITIES>* GetPool() noexcept {
         ComponentTypeID id = GetComponentTypeID<T>();
@@ -159,6 +228,11 @@ public:
         return static_cast<ComponentPool<T, MAX_ENTITIES>*>(m_pools[id].get());
     }
 
+    /**
+     * @brief Obtiene un puntero constante al ComponentPool de tipo T si ya existe.
+     * @tparam T Tipo de componente.
+     * @return Puntero constante al pool, o nullptr si aún no ha sido creado.
+     */
     template <typename T>
     [[nodiscard]] const ComponentPool<T, MAX_ENTITIES>* GetPool() const noexcept {
         ComponentTypeID id = GetComponentTypeID<T>();

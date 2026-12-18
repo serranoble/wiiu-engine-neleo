@@ -15,6 +15,10 @@ namespace Neleo::AI {
  */
 class AISelfTest {
 public:
+    /**
+     * @brief Ejecuta todas las pruebas unitarias del subsistema de inteligencia artificial.
+     * @param outReport Reporte de autodiagnóstico donde se registran los resultados.
+     */
     static void RunAll(Diagnostics::EngineSelfTestReport& outReport);
 };
 

@@ -20,46 +20,51 @@
 
 namespace Neleo::Graphics {
 
+/**
+ * @brief Parámetros configurables para los pases de post-procesado cinemático.
+ */
 struct CinematicPostParams {
-    bool dofEnabled{false};
-    float dofFocusDist{8.0f};
-    float dofFocusRange{6.0f};
-    float dofMaxBlur{1.5f};
+    bool dofEnabled{false};         ///< Habilita el efecto Depth of Field.
+    float dofFocusDist{8.0f};       ///< Distancia focal en metros.
+    float dofFocusRange{6.0f};      ///< Rango de nitidez alrededor del plano focal en metros.
+    float dofMaxBlur{1.5f};         ///< Radio máximo de desenfoque DoF.
 
-    bool motionBlurEnabled{false};
-    float motionBlurStrength{0.65f};
-    Matrix4x4 invViewProj{};
-    Matrix4x4 prevViewProj{};
-    bool hasPrevViewProj{false};
+    bool motionBlurEnabled{false};  ///< Habilita el desenfoque de movimiento por cámara.
+    float motionBlurStrength{0.65f}; ///< Intensidad del desenfoque de movimiento.
+    Matrix4x4 invViewProj{};        ///< Matriz inversa View-Projection del cuadro actual.
+    Matrix4x4 prevViewProj{};       ///< Matriz View-Projection del cuadro anterior.
+    bool hasPrevViewProj{false};    ///< Indica si `prevViewProj` contiene datos válidos.
 
-    bool godRaysEnabled{false};
-    float sunScreenX{0.5f}; // Coordenada normalizada top-down [0..1] (y=0 arriba)
-    float sunScreenY{0.35f};
-    float godRaysDensity{0.85f};
-    float godRaysIntensity{0.55f};
-    bool sunInFront{true};
+    bool godRaysEnabled{false};     ///< Habilita los rayos crepusculares en espacio de pantalla.
+    float sunScreenX{0.5f};         ///< Coordenada X normalizada del sol en pantalla [0, 1].
+    float sunScreenY{0.35f};        ///< Coordenada Y normalizada del sol en pantalla [0, 1] (top-down).
+    float godRaysDensity{0.85f};    ///< Densidad de muestreo de los rayos crepusculares.
+    float godRaysIntensity{0.55f};  ///< Intensidad aditiva de los rayos crepusculares.
+    bool sunInFront{true};          ///< Indica si el sol está delante de la cámara.
 
-    bool sobelOutlineEnabled{false};
-    float sobelStrength{0.85f};
-    float sobelDepthThreshold{0.18f};
-    float sobelLumaThreshold{0.28f};
-    float inkR{0.04f};
-    float inkG{0.04f};
-    float inkB{0.06f};
+    bool sobelOutlineEnabled{false}; ///< Habilita el pase de contornos Sobel NPR.
+    float sobelStrength{0.85f};      ///< Intensidad de mezcla del contorno Sobel.
+    float sobelDepthThreshold{0.18f}; ///< Umbral de discontinuidad de profundidad para bordes.
+    float sobelLumaThreshold{0.28f};  ///< Umbral de discontinuidad de luminancia para bordes.
+    float inkR{0.04f};               ///< Componente roja del color de tinta de contorno.
+    float inkG{0.04f};               ///< Componente verde del color de tinta de contorno.
+    float inkB{0.06f};               ///< Componente azul del color de tinta de contorno.
 
-    float cameraNear{0.20f};
-    float cameraFar{120.0f};
+    float cameraNear{0.20f};         ///< Plano cercano de la cámara en metros.
+    float cameraFar{120.0f};         ///< Plano lejano de la cámara en metros.
 };
 
 /**
- * @brief Pipeline modular de Post-Procesado Cinematográfico (RTR4 Cap. 12, 13.8, 15.2).
+ * @brief Pipeline modular de Post-Procesado Cinematográfico.
  *
- * Agrupa 4 shaders especializados (DoF half-res, Camera Motion Blur, Screen-Space God Rays
- * a cuarto de resolución y Outlines Screen-Space Sobel) con 0 asignaciones en caliente.
+ * Agrupa 4 shaders especializados (DoF a media resolución, Camera Motion Blur, Screen-Space God Rays
+ * a cuarto de resolución y Outlines Screen-Space Sobel) con cero asignaciones en tiempo de ejecución.
  */
 class CinematicPostPassGX2 {
 public:
+    /** @brief Constructor por defecto. */
     CinematicPostPassGX2() noexcept = default;
+    /** @brief Destructor que libera los recursos gráficos asociados. */
     ~CinematicPostPassGX2() { Shutdown(); }
 
     CinematicPostPassGX2(const CinematicPostPassGX2&) = delete;
@@ -67,32 +72,67 @@ public:
     CinematicPostPassGX2(CinematicPostPassGX2&&) = delete;
     CinematicPostPassGX2& operator=(CinematicPostPassGX2&&) = delete;
 
+    /**
+     * @brief Inicializa los render targets y shaders de los pases cinemáticos.
+     * @param fullWidth Ancho de la resolución completa de escena en píxeles.
+     * @param fullHeight Alto de la resolución completa de escena en píxeles.
+     * @return true si la inicialización fue exitosa; false en caso contrario.
+     */
     [[nodiscard]] bool Initialize(uint32_t fullWidth = 1280u, uint32_t fullHeight = 720u);
+
+    /**
+     * @brief Libera todos los render targets, shaders y buffers del pase cinemático.
+     */
     void Shutdown();
 
+    /** @brief Indica si el pase cinemático está inicializado. @return true si está listo. */
     [[nodiscard]] bool IsReady() const noexcept { return m_initialized; }
+    /** @brief Indica si el shader y target de Depth of Field están listos. @return true si está listo. */
     [[nodiscard]] bool IsDoFReady() const noexcept { return m_initialized && m_dofReady && m_halfRT.IsReady(); }
+    /** @brief Indica si el shader y target de Motion Blur están listos. @return true si está listo. */
     [[nodiscard]] bool IsMotionBlurReady() const noexcept { return m_initialized && m_mblurReady && m_pingHDRRT.IsReady(); }
+    /** @brief Indica si el shader y target de God Rays están listos. @return true si está listo. */
     [[nodiscard]] bool IsGodRaysReady() const noexcept { return m_initialized && m_godRaysReady && m_godRaysRT.IsReady(); }
+    /** @brief Indica si el shader y target de Sobel Outline están listos. @return true si está listo. */
     [[nodiscard]] bool IsSobelReady() const noexcept { return m_initialized && m_sobelReady && m_pingHDRRT.IsReady(); }
 
+    /** @brief Obtiene el ancho de resolución completa en píxeles. @return Ancho en píxeles. */
     [[nodiscard]] uint32_t GetWidth() const noexcept { return m_width; }
+    /** @brief Obtiene el alto de resolución completa en píxeles. @return Alto en píxeles. */
     [[nodiscard]] uint32_t GetHeight() const noexcept { return m_height; }
+    /** @brief Obtiene el ancho de media resolución en píxeles. @return Ancho en píxeles. */
     [[nodiscard]] uint32_t GetHalfWidth() const noexcept { return m_halfWidth; }
+    /** @brief Obtiene el alto de media resolución en píxeles. @return Alto en píxeles. */
     [[nodiscard]] uint32_t GetHalfHeight() const noexcept { return m_halfHeight; }
+    /** @brief Obtiene el ancho del buffer de God Rays en píxeles. @return Ancho en píxeles. */
     [[nodiscard]] uint32_t GetGodRaysWidth() const noexcept { return m_godRaysWidth; }
+    /** @brief Obtiene el alto del buffer de God Rays en píxeles. @return Alto en píxeles. */
     [[nodiscard]] uint32_t GetGodRaysHeight() const noexcept { return m_godRaysHeight; }
 
+    /**
+     * @brief Ejecuta los efectos cinemáticos habilitados sobre la textura HDR de escena.
+     * @param sceneHdrTex Textura HDR de entrada de la escena.
+     * @param depthTex Textura de profundidad de la escena.
+     * @param params Parámetros de configuración de los efectos cinemáticos.
+     * @return Textura HDR resultante tras aplicar los efectos activos.
+     */
     [[nodiscard]] const GX2Texture* Execute(const GX2Texture* sceneHdrTex,
                                             const GX2Texture* depthTex,
                                             const CinematicPostParams& params);
 
+    /**
+     * @brief Obtiene la textura generada por el pase de God Rays.
+     * @return Puntero a la textura GX2 o nullptr si no está lista.
+     */
     [[nodiscard]] GX2Texture* GetGodRaysTexture() noexcept {
         return m_godRaysRT.IsReady() ? m_godRaysRT.GetColorTexture() : nullptr;
     }
 
     /**
-     * @brief Calcula la inversa general de una matriz 4x4 (p.ej. para Motion Blur prevVP * invCurrVP).
+     * @brief Calcula la inversa general de una matriz 4x4 (por ejemplo para Motion Blur).
+     * @param inMat Matriz de entrada 4x4.
+     * @param outInv Matriz inversa resultante.
+     * @return true si la matriz es invertible; false si es singular.
      */
     [[nodiscard]] static bool InvertMatrix4x4(const Matrix4x4& inMat, Matrix4x4& outInv) noexcept {
         const float* m = inMat.m;

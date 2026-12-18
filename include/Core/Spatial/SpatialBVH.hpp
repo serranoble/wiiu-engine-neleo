@@ -21,17 +21,28 @@ namespace Neleo {
  * Frustum Culling jerárquico y aceleración de trazado de rayos.
  */
 struct SpatialAABB {
-    Point3D min{ 1e30f,  1e30f,  1e30f};
-    Point3D max{-1e30f, -1e30f, -1e30f};
+    Point3D min{ 1e30f,  1e30f,  1e30f}; ///< Esquina mínima de la caja delimitadora.
+    Point3D max{-1e30f, -1e30f, -1e30f}; ///< Esquina máxima de la caja delimitadora.
 
     constexpr SpatialAABB() noexcept = default;
+
+    /**
+     * @brief Construye una caja delimitadora a partir de sus esquinas mínima y máxima.
+     * @param mn Coordenada mínima.
+     * @param mx Coordenada máxima.
+     */
     constexpr SpatialAABB(const Point3D& mn, const Point3D& mx) noexcept : min(mn), max(mx) {}
 
+    /** @brief Reinicia la caja delimitadora a un volumen vacío invertido. */
     void Reset() noexcept {
         min = { 1e30f,  1e30f,  1e30f};
         max = {-1e30f, -1e30f, -1e30f};
     }
 
+    /**
+     * @brief Expande la caja para incluir un punto dado.
+     * @param p Punto 3D a incluir.
+     */
     void Expand(const Point3D& p) noexcept {
         min.x = std::min(min.x, p.x);
         min.y = std::min(min.y, p.y);
@@ -41,6 +52,10 @@ struct SpatialAABB {
         max.z = std::max(max.z, p.z);
     }
 
+    /**
+     * @brief Expande la caja para incluir otra caja delimitadora.
+     * @param other Caja AABB a unir.
+     */
     void Expand(const SpatialAABB& other) noexcept {
         min.x = std::min(min.x, other.min.x);
         min.y = std::min(min.y, other.min.y);
@@ -50,6 +65,10 @@ struct SpatialAABB {
         max.z = std::max(max.z, other.max.z);
     }
 
+    /**
+     * @brief Calcula el centro geométrico de la caja.
+     * @return Punto central.
+     */
     [[nodiscard]] Point3D Center() const noexcept {
         return Point3D{
             (min.x + max.x) * 0.5f,
@@ -58,6 +77,10 @@ struct SpatialAABB {
         };
     }
 
+    /**
+     * @brief Calcula las dimensiones (extensión) de la caja en cada eje.
+     * @return Vector con el tamaño en X, Y y Z.
+     */
     [[nodiscard]] Point3D Extent() const noexcept {
         return Point3D{
             max.x - min.x,
@@ -66,12 +89,21 @@ struct SpatialAABB {
         };
     }
 
+    /**
+     * @brief Calcula el área superficial total de la caja (útil para heurística SAH).
+     * @return Área superficial; 0 si la caja es inválida o vacía.
+     */
     [[nodiscard]] float SurfaceArea() const noexcept {
         Point3D e = Extent();
         if (e.x < 0.0f || e.y < 0.0f || e.z < 0.0f) return 0.0f;
         return 2.0f * (e.x * e.y + e.y * e.z + e.z * e.x);
     }
 
+    /**
+     * @brief Comprueba si esta caja se solapa con otra AABB.
+     * @param o Otra caja delimitadora.
+     * @return true si existe intersección.
+     */
     [[nodiscard]] bool IntersectsAABB(const SpatialAABB& o) const noexcept {
         return (min.x <= o.max.x && max.x >= o.min.x) &&
                (min.y <= o.max.y && max.y >= o.min.y) &&
@@ -127,9 +159,9 @@ struct SpatialAABB {
  * @brief Primitiva de entrada para construcción del árbol BVH.
  */
 struct BVHPrimitive {
-    SpatialAABB bounds;
-    Point3D centroid{0.0f, 0.0f, 0.0f};
-    uint32_t userId{0};
+    SpatialAABB bounds;               ///< Caja envolvente AABB de la primitiva.
+    Point3D centroid{0.0f, 0.0f, 0.0f}; ///< Centroide de la primitiva usado en particionado SAH.
+    uint32_t userId{0};               ///< Identificador de usuario asociado.
 };
 
 /**
@@ -138,9 +170,9 @@ struct BVHPrimitive {
  * Si primCount == 0: nodo interno (hijo izquierdo = leftFirst, hijo derecho = leftFirst + 1).
  */
 struct alignas(32) BVHNode {
-    SpatialAABB bounds;     // 24 bytes
-    uint32_t leftFirst{0};  // 4 bytes
-    uint32_t primCount{0};  // 4 bytes
+    SpatialAABB bounds;     ///< Caja envolvente AABB del nodo (24 bytes).
+    uint32_t leftFirst{0};  ///< Índice inicial de primitivas (hoja) o hijo izquierdo (interno).
+    uint32_t primCount{0};  ///< Número de primitivas en hoja (> 0) o 0 si es nodo interno.
 };
 static_assert(sizeof(BVHNode) == 32, "BVHNode debe caber exactamente en una linea de cache L1D de 32B");
 
@@ -148,45 +180,60 @@ static_assert(sizeof(BVHNode) == 32, "BVHNode debe caber exactamente en una line
  * @brief Resultado de consulta RayCast sobre el BVH.
  */
 struct BVHRayHit {
-    bool hit{false};
-    float distance{1e30f};
-    uint32_t userId{0};
-    uint32_t nodesVisited{0};
+    bool hit{false};         ///< Indica si hubo intersección válida.
+    float distance{1e30f};   ///< Distancia desde el origen del rayo hasta el impacto.
+    uint32_t userId{0};      ///< Identificador de la primitiva impactada.
+    uint32_t nodesVisited{0};///< Número de nodos BVH visitados durante la consulta.
 };
 
 /**
- * @brief [Jason Gregory Cap. 11.1: "Bounding Volume Hierarchy (BVH)"]
- * Árbol de particionamiento espacial plano y determinista.
+ * @brief Árbol de particionamiento espacial plano y determinista (BVH).
  * - Cero punteros por nodo (indexación por enteros uint32_t).
- * - Recorrido iterativo con pila local en stack (0 alocaciones en consultas).
+ * - Recorrido iterativo con pila local en stack (0 asignaciones en consultas).
  * - Soporta reconstrucción rápida por fotograma para objetos dinámicos (reutiliza memoria).
  */
 class SpatialBVH {
 public:
+    /// @brief Construye un árbol BVH vacío.
     SpatialBVH() = default;
 
     /**
      * @brief Reserva capacidad inicial para evitar realocaciones durante el ciclo de juego.
+     * @param maxPrimitives Número máximo esperado de primitivas.
      */
     void Reserve(size_t maxPrimitives);
 
     /**
      * @brief Construye o reconstruye el árbol BVH usando división por Surface Area Heuristic (SAH).
+     * @param primitives Arreglo de primitivas de entrada.
+     * @param count Número de primitivas en el arreglo.
      */
     void Build(const BVHPrimitive* primitives, size_t count);
 
     /**
      * @brief Consulta iterativa contra los 6 planos del Frustum en O(log N).
+     * @param planes Arreglo de 6 planos normalizados del frustum.
+     * @param outUserIds Arreglo de salida con los userId visibles.
+     * @param maxOut Capacidad máxima de outUserIds.
+     * @param outCount Número total de resultados escritos en outUserIds.
      */
     void QueryFrustum(const FrustumPlane planes[6], uint32_t* outUserIds, size_t maxOut, size_t& outCount) const noexcept;
 
     /**
      * @brief Consulta iterativa por rango AABB en O(log N).
+     * @param queryBox Caja AABB de consulta.
+     * @param outUserIds Arreglo de salida con los userId intersecados.
+     * @param maxOut Capacidad máxima de outUserIds.
+     * @param outCount Número total de resultados escritos en outUserIds.
      */
     void QueryAABB(const SpatialAABB& queryBox, uint32_t* outUserIds, size_t maxOut, size_t& outCount) const noexcept;
 
     /**
      * @brief Trazado de rayo iterativo sobre los volúmenes del árbol BVH.
+     * @param origin Origen del rayo.
+     * @param dir Dirección normalizada del rayo.
+     * @param maxDist Distancia máxima de búsqueda.
+     * @param outHit Estructura de salida con el resultado del impacto.
      */
     void RayCast(const Point3D& origin, const Point3D& dir, float maxDist, BVHRayHit& outHit) const noexcept;
 
@@ -233,10 +280,15 @@ public:
      */
     [[nodiscard]] size_t PackNodesForGPU(float* outVec4Buffer, size_t maxNodes) const noexcept;
 
+    /// @brief Devuelve la lista constante de nodos del BVH.
     [[nodiscard]] const std::vector<BVHNode>& GetNodes() const noexcept { return m_nodes; }
+    /// @brief Devuelve el arreglo constante de índices de primitivas reordenados.
     [[nodiscard]] const std::vector<uint32_t>& GetPrimIndices() const noexcept { return m_primIndices; }
+    /// @brief Devuelve el número total de nodos del árbol.
     [[nodiscard]] size_t GetNodeCount() const noexcept { return m_nodes.size(); }
+    /// @brief Devuelve el número de primitivas indexadas.
     [[nodiscard]] size_t GetPrimitiveCount() const noexcept { return m_primCount; }
+    /// @brief Indica si el árbol BVH está vacío.
     [[nodiscard]] bool IsEmpty() const noexcept { return m_nodes.empty() || m_primCount == 0; }
 
 private:

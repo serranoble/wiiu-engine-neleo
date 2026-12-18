@@ -28,35 +28,76 @@ namespace Neleo {
  */
 class AssetManager {
 public:
-    static constexpr size_t BURST_CHUNK_SIZE = 256 * 1024; // 256 KB por ráfaga de E/S
+    static constexpr size_t BURST_CHUNK_SIZE = 256 * 1024; ///< Tamaño de ráfaga de E/S en bytes (256 KB).
 
-    // Resuelve la ruta efectiva de un asset buscando en todos los puntos de montaje estándar.
-    // Retorna la ruta resuelta si existe, o string vacío si no se encuentra.
-    // Opcionalmente llena outFileSize con el tamaño en bytes.
+    /**
+     * @brief Resuelve la ruta efectiva de un asset buscando en todos los puntos de montaje estándar.
+     * @param filepath Ruta relativa del asset.
+     * @param outFileSize Puntero opcional para recibir el tamaño del archivo en bytes.
+     * @return Ruta resuelta si existe, o cadena vacía si no se encuentra.
+     */
     static std::string ResolvePath(const std::string& filepath, int64_t* outFileSize = nullptr);
 
-    // Comprueba si un archivo existe y es legible en cualquiera de las rutas estándar.
+    /**
+     * @brief Comprueba si un archivo existe y es legible en cualquiera de las rutas estándar.
+     * @param filepath Ruta relativa del asset.
+     * @return true si el archivo existe.
+     */
     [[nodiscard]] static bool FileExists(const std::string& filepath);
 
-    // Valida una lista de assets requeridos. Retorna true si todos están presentes.
-    // Llena outMissing con las rutas de los archivos no encontrados.
-    // Opcionalmente acumula el tamaño total en bytes en outTotalBytes.
+    /**
+     * @brief Valida una lista de assets requeridos.
+     * @param requiredAssets Lista de rutas relativas a verificar.
+     * @param outMissing Vector de salida con las rutas de los archivos no encontrados.
+     * @param outTotalBytes Puntero opcional para acumular el tamaño total en bytes.
+     * @return true si todos los assets están presentes.
+     */
     static bool ValidateAssets(const std::vector<std::string>& requiredAssets,
                                std::vector<std::string>& outMissing,
                                uint32_t* outTotalBytes = nullptr);
 
-    // Carga un archivo binario completo a un buffer en RAM mediante ráfagas de 256 KB.
+    /**
+     * @brief Carga un archivo binario completo a un búfer en RAM mediante ráfagas de 256 KB.
+     * @param filepath Ruta relativa del archivo a cargar.
+     * @param outBuffer Búfer de salida redimensionado al tamaño exacto del archivo.
+     * @return true si la lectura fue exitosa.
+     */
     static bool LoadBinaryFile(const std::string& filepath, std::vector<uint8_t>& outBuffer);
 
-    // Prefijos canónicos de búsqueda para el entorno Aroma, Cemu y PC local.
+    /**
+     * @brief Devuelve los prefijos canónicos de búsqueda para Aroma, Cemu y PC local.
+     * @return Referencia constante al vector de prefijos.
+     */
     static const std::vector<std::string>& GetSearchPrefixes();
 
-    // Telemetría atómica de progreso para carga asíncrona en segundo plano (Core 2 -> Core 1)
-    // Utiliza std::atomic<uint32_t> para instrucciones nativas lock-free de 32 bits (lwarx/stwcx.) en PowerPC Espresso.
+    /**
+     * @brief Reinicia los contadores atómicos de progreso de carga asíncrona.
+     * @param totalExpectedBytes Total de bytes esperados para la operación.
+     */
     static void ResetAsyncProgress(uint32_t totalExpectedBytes = 0) noexcept;
+
+    /**
+     * @brief Obtiene el total de bytes cargados de forma asíncrona hasta el momento.
+     * @return Bytes cargados.
+     */
     [[nodiscard]] static uint32_t GetAsyncBytesLoaded() noexcept;
+
+    /**
+     * @brief Obtiene el total de bytes esperados en la carga asíncrona actual.
+     * @return Bytes totales esperados.
+     */
     [[nodiscard]] static uint32_t GetAsyncTotalBytes() noexcept;
+
+    /**
+     * @brief Calcula la proporción normalizada de progreso de carga asíncrona.
+     * @return Valor en el rango [0.0, 1.0].
+     */
     [[nodiscard]] static float GetAsyncProgressRatio() noexcept;
+
+    /**
+     * @brief Obtiene la cantidad de archivos completados en la carga asíncrona actual.
+     * @return Número de archivos cargados.
+     */
     [[nodiscard]] static uint32_t GetAsyncFilesLoaded() noexcept;
 
 private:

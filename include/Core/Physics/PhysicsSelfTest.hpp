@@ -15,6 +15,10 @@ namespace Neleo::Physics {
  */
 class PhysicsSelfTest {
 public:
+    /**
+     * @brief Ejecuta todas las pruebas unitarias del subsistema de física.
+     * @param outReport Reporte de autodiagnóstico donde se registran los resultados.
+     */
     static void RunAll(Diagnostics::EngineSelfTestReport& outReport);
 };
 

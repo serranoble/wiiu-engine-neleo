@@ -24,10 +24,10 @@ namespace Neleo {
  * Almacena impulsos acumulados para Sequential Impulses con fricción de Coulomb (Erin Catto GDC).
  */
 struct RigidBodyContact {
-    Entity entityA{Entity::Null};
-    Entity entityB{Entity::Null};
-    int16_t proxyIdxA{-1};                  ///< Indice cacheado O(1) en m_proxies para evitar busqueda lineal en solver.
-    int16_t proxyIdxB{-1};
+    Entity entityA{Entity::Null};             ///< Primera entidad involucrada en el contacto.
+    Entity entityB{Entity::Null};             ///< Segunda entidad involucrada en el contacto.
+    int16_t proxyIdxA{-1};                  ///< Índice cacheado O(1) en m_proxies para evitar búsqueda lineal en solver.
+    int16_t proxyIdxB{-1};                  ///< Índice cacheado O(1) en m_proxies para entityB.
     Point3D normal{0.0f, 1.0f, 0.0f};       ///< Vector unitario normal que apunta desde A hacia B.
     Point3D contactPoint{0.0f, 0.0f, 0.0f}; ///< Punto representativo de contacto en coordenadas de mundo.
     float penetration{0.0f};                ///< Profundidad de interpenetración métrica (>= 0).
@@ -50,8 +50,8 @@ enum class PhysicsConstraintType : uint8_t {
  * @brief Restricción bilateral o elástica entre entityA y entityB (o mundo si entityB == Entity::Null).
  */
 struct PhysicsConstraint {
-    PhysicsConstraintType type{PhysicsConstraintType::Distance};
-    Entity entityA{Entity::Null};
+    PhysicsConstraintType type{PhysicsConstraintType::Distance}; ///< Tipo de restricción o articulación física.
+    Entity entityA{Entity::Null};           ///< Primera entidad restringida.
     Entity entityB{Entity::Null};           ///< Si es Entity::Null, localAnchorB representa la posición fija en mundo.
     Point3D localAnchorA{0.0f, 0.0f, 0.0f}; ///< Desplazamiento en espacio local de entityA.
     Point3D localAnchorB{0.0f, 0.0f, 0.0f}; ///< Desplazamiento en espacio local de entityB (o mundo si entityB es inválido).
@@ -59,14 +59,14 @@ struct PhysicsConstraint {
     Point3D localAxisB{0.0f, 1.0f, 0.0f};   ///< Eje local de bisagra en entityB o mundo.
     Point3D localRefAxisA{1.0f, 0.0f, 0.0f}; ///< Eje de referencia ortogonal a localAxisA para medir ángulo de giro.
     Point3D localRefAxisB{1.0f, 0.0f, 0.0f}; ///< Eje de referencia ortogonal a localAxisB.
-    float restLength{1.0f};
+    float restLength{1.0f};                 ///< Longitud de reposo para restricciones Distance y Spring.
     float compliance{0.0f};                 ///< Inversa de rigidez XPBD (0.0 = unión rígida).
     float stiffness{40.0f};                 ///< Constante elástica k para Spring (N/m).
     float damping{4.0f};                    ///< Amortiguamiento viscoso c para Spring (N*s/m).
     bool enableLimits{false};               ///< true para restringir el giro de Hinge a [minAngleRad, maxAngleRad].
     float minAngleRad{-3.14159265f};        ///< Límite angular inferior en radianes.
     float maxAngleRad{3.14159265f};         ///< Límite angular superior en radianes.
-    bool active{true};
+    bool active{true};                      ///< Indica si la restricción está activa en el solver.
 
     /**
      * @brief Factoría para construir una restricción Hinge (bisagra) con ejes ortogonales de referencia.
@@ -110,16 +110,16 @@ struct PhysicsConstraint {
  * @brief Métricas instantáneas de rendimiento y estado del solver físico (Cap. 14).
  */
 struct PhysicsTelemetry {
-    uint32_t activeBodies{0};
-    uint32_t sleepingBodies{0};
-    uint32_t activeContacts{0};
-    uint32_t activeConstraints{0};
-    uint32_t solverIterations{8};
-    uint32_t substeps{2};
+    uint32_t activeBodies{0};       ///< Número de cuerpos dinámicos activos (despiertos).
+    uint32_t sleepingBodies{0};     ///< Número de cuerpos en estado de hibernación.
+    uint32_t activeContacts{0};     ///< Número de contactos resueltos en el último paso.
+    uint32_t activeConstraints{0};  ///< Número de restricciones activas en el último paso.
+    uint32_t solverIterations{8};   ///< Iteraciones configuradas del solver secuencial de impulsos.
+    uint32_t substeps{2};           ///< Subpasos configurados por frame.
 };
 
 /**
- * @brief [Hito 131] Subsistema Completo de Dinámica de Cuerpos Rígidos, Restricciones y Personajes (Cap. 14).
+ * @brief Subsistema completo de dinámica de cuerpos rígidos, restricciones y personajes.
  *
  * Implementación Data-Oriented C++20 sin asignaciones dinámicas por frame (0 heap allocs):
  * - Sub-stepping fijo con integración Semi-Implicit Euler e integración de cuaterniones SO(3).
@@ -130,10 +130,11 @@ struct PhysicsTelemetry {
  */
 class RigidBodyPhysicsSystem {
 public:
-    static constexpr size_t MAX_BODY_PROXIES = 128;
-    static constexpr size_t MAX_CONTACTS     = 256;
-    static constexpr size_t MAX_CONSTRAINTS  = 64;
+    static constexpr size_t MAX_BODY_PROXIES = 128; ///< Capacidad máxima de proxies de cuerpos por paso.
+    static constexpr size_t MAX_CONTACTS     = 256; ///< Capacidad máxima de contactos simultáneos.
+    static constexpr size_t MAX_CONSTRAINTS  = 64;  ///< Capacidad máxima de restricciones simultáneas.
 
+    /** @brief Constructor por defecto. */
     RigidBodyPhysicsSystem() = default;
 
     /**
@@ -230,20 +231,62 @@ public:
                                                Point3D& outContactPoint,
                                                float& outPenetration) noexcept;
 
+    /**
+     * @brief Establece el vector de aceleración gravitacional del mundo físico.
+     * @param gravity Vector de gravedad en m/s².
+     */
     void SetGravity(const Point3D& gravity) noexcept { m_gravity = gravity; }
+
+    /**
+     * @brief Obtiene el vector de gravedad actual.
+     * @return Referencia constante al vector de gravedad.
+     */
     [[nodiscard]] const Point3D& GetGravity() const noexcept { return m_gravity; }
 
+    /**
+     * @brief Configura el número de iteraciones del solver de impulsos (acotado a [1, 24]).
+     * @param iterations Número de iteraciones por subpaso.
+     */
     void SetSolverIterations(uint32_t iterations) noexcept {
         m_solverIterations = (iterations > 0U && iterations <= 24U) ? iterations : 8U;
     }
+
+    /**
+     * @brief Configura el número de subpasos de integración por frame (acotado a [1, 8]).
+     * @param substeps Número de subpasos.
+     */
     void SetSubsteps(uint32_t substeps) noexcept {
         m_substeps = (substeps > 0U && substeps <= 8U) ? substeps : 2U;
     }
 
+    /**
+     * @brief Obtiene la telemetría instantánea del último paso de simulación.
+     * @return Referencia constante a PhysicsTelemetry.
+     */
     [[nodiscard]] const PhysicsTelemetry& GetTelemetry() const noexcept { return m_telemetry; }
+
+    /**
+     * @brief Obtiene el número de contactos activos generados en el último paso.
+     * @return Cantidad de contactos.
+     */
     [[nodiscard]] size_t GetContactCount() const noexcept { return m_contactCount; }
+
+    /**
+     * @brief Obtiene el arreglo de contactos del último paso.
+     * @return Puntero constante al arreglo de contactos.
+     */
     [[nodiscard]] const RigidBodyContact* GetContacts() const noexcept { return m_contacts.data(); }
+
+    /**
+     * @brief Obtiene el número de restricciones registradas.
+     * @return Cantidad de restricciones.
+     */
     [[nodiscard]] size_t GetConstraintCount() const noexcept { return m_constraintCount; }
+
+    /**
+     * @brief Obtiene el arreglo de restricciones registradas.
+     * @return Puntero constante al arreglo de restricciones.
+     */
     [[nodiscard]] const PhysicsConstraint* GetConstraints() const noexcept { return m_constraints.data(); }
 
 private:

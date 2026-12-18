@@ -24,13 +24,13 @@ namespace Neleo {
  * @brief Preset estándar 16:9 para escalado dinámico interno sobre `RHIFullscreenShader`.
  */
 struct RHIResolutionPreset {
-    uint32_t width{1280};
-    uint32_t height{720};
-    const char* shortLabel{"720p"};
+    uint32_t width{1280};        ///< Ancho del preset en píxeles.
+    uint32_t height{720};        ///< Alto del preset en píxeles.
+    const char* shortLabel{"720p"}; ///< Etiqueta corta descriptiva (ej. "720p").
 };
 
 /**
- * @brief [Jason Gregory Cap. 10-11 / RHI] Pase Fullscreen reutilizable sobre GPU AMD Latte (GX2).
+ * @brief Pase Fullscreen reutilizable sobre GPU AMD Latte (GX2) y OpenGL 3.3.
  *
  * Encapsula la carga de shaders `.gsh` (Direct GFD), creación del VBO de quad,
  * reflexión de offsets de uniformes de píxel, escalado bilineal por hardware desde resoluciones
@@ -38,7 +38,9 @@ struct RHIResolutionPreset {
  */
 class RHIFullscreenShader {
 public:
+    /// Número de presets estándar 16:9 disponibles.
     static constexpr size_t STANDARD_16X9_PRESET_COUNT = 5;
+    /// Tabla de presets estándar 16:9 para escalado dinámico.
     static constexpr RHIResolutionPreset STANDARD_16X9_PRESETS[STANDARD_16X9_PRESET_COUNT] = {
         {  640u, 360u, "360p" }, // 16:9 nHD (25.0% píxeles)
         {  854u, 480u, "480p" }, // 16:9 FWVGA GamePad (44.5% píxeles)
@@ -47,29 +49,46 @@ public:
         { 1280u, 720u, "720p" }  // 16:9 HD nativo (100.0% píxeles)
     };
 
+    /**
+     * @brief Vinculación explícita de objetivos de color y profundidad de salida.
+     */
     struct OutputTargetBinding {
 #if defined(__WIIU__) || defined(__wiiu__)
-        GX2ColorBuffer* colorBuffer{nullptr};
-        GX2DepthBuffer* depthBuffer{nullptr};
+        GX2ColorBuffer* colorBuffer{nullptr}; ///< Puntero al buffer de color GX2.
+        GX2DepthBuffer* depthBuffer{nullptr}; ///< Puntero al buffer de profundidad GX2.
 #else
-        void* colorBuffer{nullptr};
-        void* depthBuffer{nullptr};
+        void* colorBuffer{nullptr};           ///< Puntero opaco al buffer de color.
+        void* depthBuffer{nullptr};           ///< Puntero opaco al buffer de profundidad.
 #endif
-        uint32_t width{1280};
-        uint32_t height{720};
+        uint32_t width{1280};                 ///< Ancho del objetivo en píxeles.
+        uint32_t height{720};                 ///< Alto del objetivo en píxeles.
     };
 
+    /**
+     * @brief Guardia RAII para establecer y limpiar los objetivos activos del frame.
+     */
     class ScopedActiveFrameTargets {
     public:
 #if defined(__WIIU__) || defined(__wiiu__)
+        /**
+         * @brief Establece los objetivos activos del frame al construir la guardia.
+         * @param colorBuffer Buffer de color GX2 activo.
+         * @param depthBuffer Buffer de profundidad GX2 activo.
+         */
         ScopedActiveFrameTargets(GX2ColorBuffer* colorBuffer, GX2DepthBuffer* depthBuffer) noexcept {
             RHIFullscreenShader::SetActiveFrameTargets(colorBuffer, depthBuffer);
         }
 #else
+        /**
+         * @brief Establece los objetivos activos del frame al construir la guardia.
+         * @param colorBuffer Puntero al buffer de color activo.
+         * @param depthBuffer Puntero al buffer de profundidad activo.
+         */
         ScopedActiveFrameTargets(void* colorBuffer, void* depthBuffer) noexcept {
             RHIFullscreenShader::SetActiveFrameTargets(colorBuffer, depthBuffer);
         }
 #endif
+        /// Restaura/limpia los objetivos activos del frame al destruir la guardia.
         ~ScopedActiveFrameTargets() noexcept {
             RHIFullscreenShader::ClearActiveFrameTargets();
         }
@@ -77,7 +96,9 @@ public:
         ScopedActiveFrameTargets& operator=(const ScopedActiveFrameTargets&) = delete;
     };
 
+    /// Constructor por defecto.
     RHIFullscreenShader() = default;
+    /// Destructor que libera los recursos de shader y buffers.
     ~RHIFullscreenShader() { Shutdown(); }
 
     RHIFullscreenShader(const RHIFullscreenShader&) = delete;
@@ -86,30 +107,107 @@ public:
     RHIFullscreenShader& operator=(RHIFullscreenShader&&) = delete;
 
 #if defined(__WIIU__) || defined(__wiiu__)
+    /**
+     * @brief Establece los objetivos de color y profundidad activos del frame.
+     * @param colorBuffer Buffer de color GX2.
+     * @param depthBuffer Buffer de profundidad GX2.
+     */
     static void SetActiveFrameTargets(GX2ColorBuffer* colorBuffer, GX2DepthBuffer* depthBuffer) noexcept;
 #else
+    /**
+     * @brief Establece los objetivos de color y profundidad activos del frame.
+     * @param colorBuffer Puntero al buffer de color.
+     * @param depthBuffer Puntero al buffer de profundidad.
+     */
     static void SetActiveFrameTargets(void* colorBuffer, void* depthBuffer) noexcept;
 #endif
+    /// Limpia los objetivos activos del frame.
     static void ClearActiveFrameTargets() noexcept;
+
+    /**
+     * @brief Asigna un objetivo de salida explícito para este pase.
+     * @param target Configuración del objetivo de salida.
+     */
     void SetOutputTarget(const OutputTargetBinding& target) noexcept;
+
+    /// Limpia el objetivo de salida explícito.
     void ClearOutputTarget() noexcept;
 
+    /**
+     * @brief Precarga en memoria el binario del shader desde disco.
+     * @param shaderAssetPath Ruta del archivo de shader.
+     * @return true si la precarga fue exitosa.
+     */
     [[nodiscard]] bool PreloadBinary(const char* shaderAssetPath);
+
+    /**
+     * @brief Inicializa el shader fullscreen desde archivo o datos de respaldo.
+     * @param shaderAssetPath Ruta del archivo de shader.
+     * @param fallbackData Puntero opcional a datos binarios de respaldo.
+     * @param fallbackSize Tamaño en bytes de los datos de respaldo.
+     * @return true si la inicialización fue exitosa.
+     */
     [[nodiscard]] bool Initialize(const char* shaderAssetPath,
                                   const uint8_t* fallbackData = nullptr,
                                   size_t fallbackSize = 0);
+
+    /**
+     * @brief Habilita el escalador offscreen hasta la resolución máxima indicada.
+     * @param maxWidth Ancho máximo en píxeles.
+     * @param maxHeight Alto máximo en píxeles.
+     * @return true si el escalador offscreen se inicializó correctamente.
+     */
     [[nodiscard]] bool EnableOffscreenScaler(uint32_t maxWidth = 1280, uint32_t maxHeight = 720);
+
+    /// Libera todos los recursos GPU asociados al pase fullscreen.
     void Shutdown();
 
+    /**
+     * @brief Indica si el shader está listo para renderizar.
+     * @return true si está inicializado y listo.
+     */
     [[nodiscard]] bool IsReady() const noexcept;
+
+    /**
+     * @brief Obtiene el offset de un uniforme de píxel por nombre.
+     * @param uniformName Nombre del uniforme en el shader.
+     * @return Offset del uniforme o -1 si no existe.
+     */
     [[nodiscard]] int32_t GetPixelUniformOffset(const char* uniformName) const noexcept;
 
+    /**
+     * @brief Enlaza el pipeline con el viewport especificado.
+     * @param viewportW Ancho del viewport en píxeles.
+     * @param viewportH Alto del viewport en píxeles.
+     */
     void BindPipeline(uint32_t viewportW = 1280, uint32_t viewportH = 720) noexcept;
+
+    /**
+     * @brief Enlaza el pipeline con el viewport y objetivo de salida especificados.
+     * @param viewportW Ancho del viewport en píxeles.
+     * @param viewportH Alto del viewport en píxeles.
+     * @param outputTarget Objetivo de salida explícito (opcional).
+     */
     void BindPipeline(uint32_t viewportW, uint32_t viewportH, const OutputTargetBinding* outputTarget) noexcept;
+
+    /**
+     * @brief Enlaza el pipeline usando un preset de resolución 16:9.
+     * @param preset Preset de resolución 16:9.
+     * @param outputTarget Objetivo de salida explícito (opcional).
+     */
     void BindPipeline(const RHIResolutionPreset& preset, const OutputTargetBinding* outputTarget = nullptr) noexcept {
         BindPipeline(preset.width, preset.height, outputTarget);
     }
+
+    /**
+     * @brief Envía un arreglo de flotantes (vec4) a un uniforme de píxel.
+     * @param offset Offset del uniforme obtenido con GetPixelUniformOffset.
+     * @param floatCount Cantidad de valores float a escribir.
+     * @param data Puntero a los datos flotantes.
+     */
     void SetPixelUniform4fv(int32_t offset, uint32_t floatCount, const float* data) const noexcept;
+
+    /// Dibuja el quad de pantalla completa.
     void DrawQuad() noexcept;
 
 private:

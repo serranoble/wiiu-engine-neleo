@@ -22,11 +22,11 @@ namespace Neleo {
  * @brief Fases del ciclo de vida en la máquina de estados de transición de escenas.
  */
 enum class TransitionPhase : uint8_t {
-    Idle = 0,          // Escena activa en ejecución normal
-    DrainingGPU,       // Espera a que la GPU Latte concluya comandos en vuelo (GX2DrawDone)
-    UnloadingScene,    // Invocación de OnExit(), destrucción de escena y auditoría de memoria
-    LoadingScene,      // Validación de assets, instanciación e invocación de OnEnter()
-    Finalizing         // Snap a 100%, presentación fluida y retorno a Idle
+    Idle = 0,          ///< Escena activa en ejecución normal.
+    DrainingGPU,       ///< Espera a que la GPU concluya comandos en vuelo.
+    UnloadingScene,    ///< Invocación de OnExit(), destrucción de escena y auditoría de memoria.
+    LoadingScene,      ///< Validación de assets, instanciación e invocación de OnEnter().
+    Finalizing         ///< Ajuste a 100%, presentación fluida y retorno a Idle.
 };
 
 /**
@@ -40,46 +40,166 @@ enum class TransitionPhase : uint8_t {
  */
 class SceneManager {
 public:
+    /**
+     * @brief Obtiene la instancia única del gestor de escenas.
+     * @return Referencia al singleton SceneManager.
+     */
     static SceneManager& Instance() {
         static SceneManager instance;
         return instance;
     }
 
+    /**
+     * @brief Función fábrica para instanciar escenas de menú sin parámetros.
+     */
     using SceneFactoryFn = std::function<std::unique_ptr<IScene>()>;
+
+    /**
+     * @brief Función fábrica para instanciar la escena de opciones con callback de retorno.
+     */
     using OptionsSceneFactoryFn = std::function<std::unique_ptr<IScene>(std::function<void()> onBack)>;
 
+    /**
+     * @brief Registra la fábrica para crear el menú principal.
+     * @param factory Función fábrica del menú principal.
+     */
     void SetHomeMenuFactory(SceneFactoryFn factory) { m_homeMenuFactory = std::move(factory); }
+
+    /**
+     * @brief Registra la fábrica para crear el menú de modelos 3D.
+     * @param factory Función fábrica del menú de modelos.
+     */
     void SetModelsMenuFactory(SceneFactoryFn factory) { m_modelsMenuFactory = std::move(factory); }
+
+    /**
+     * @brief Registra la fábrica para crear la escena de opciones.
+     * @param factory Función fábrica de la escena de opciones.
+     */
     void SetOptionsSceneFactory(OptionsSceneFactoryFn factory) { m_optionsSceneFactory = std::move(factory); }
 
+    /**
+     * @brief Inicia la transición hacia el menú principal si hay una fábrica registrada.
+     * @return true si se inició la navegación.
+     */
     bool NavigateToHomeMenu();
+
+    /**
+     * @brief Navega al menú padre correspondiente según el contexto de la escena actual.
+     * @param fromPureGX2 Indica si la escena origen utiliza renderizado GX2 puro.
+     * @return true si se inició la navegación.
+     */
     bool NavigateToParentMenu(bool fromPureGX2 = false);
+
+    /**
+     * @brief Navega hacia la escena de opciones.
+     * @param fromPureGX2 Indica si la escena origen utiliza renderizado GX2 puro.
+     * @return true si se inició la navegación.
+     */
     bool NavigateToOptions(bool fromPureGX2 = false);
 
+    /**
+     * @brief Solicita el cambio a una nueva escena mediante la máquina de estados de transición.
+     * @param newScene Puntero único a la nueva escena destino.
+     */
     void ChangeScene(std::unique_ptr<IScene> newScene);
+
+    /**
+     * @brief Actualiza la escena activa, las transiciones, la pausa y los overlays.
+     * @param dt Delta de tiempo en segundos.
+     */
     void Update(float dt);
+
+    /**
+     * @brief Renderiza la escena activa, la pantalla de transición, la pausa o los overlays.
+     */
     void Render();
 
+    /**
+     * @brief Obtiene un puntero a la escena actualmente activa.
+     * @return Puntero a IScene o nullptr si no hay escena activa.
+     */
     [[nodiscard]] IScene* GetCurrentScene() const noexcept { return m_currentScene.get(); }
+
+    /**
+     * @brief Indica si hay una transición de escena en curso.
+     * @return true si la fase de transición es distinta de Idle.
+     */
     [[nodiscard]] bool IsTransitioning() const noexcept { return m_transitionPhase != TransitionPhase::Idle; }
+
+    /**
+     * @brief Obtiene la fase actual de la máquina de estados de transición.
+     * @return Fase actual de transición.
+     */
     [[nodiscard]] TransitionPhase GetTransitionPhase() const noexcept { return m_transitionPhase; }
+
+    /**
+     * @brief Obtiene el progreso normalizado de la transición actual.
+     * @return Valor entre 0.0 y 1.0.
+     */
     [[nodiscard]] float GetTransitionProgress() const noexcept { return m_transitionProgress; }
 
+    /**
+     * @brief Indica si el limitador de FPS (VSync) está habilitado.
+     * @return true si el límite de FPS está activo.
+     */
     bool IsFPSLimitEnabled() const noexcept { return m_fpsLimitEnabled; }
+
+    /**
+     * @brief Activa o desactiva el limitador de FPS.
+     * @param enabled true para habilitar el límite de FPS, false para deshabilitarlo.
+     */
     void SetFPSLimitEnabled(bool enabled);
+
+    /**
+     * @brief Alterna el estado del limitador de FPS.
+     */
     void ToggleFPSLimit();
 
-    // Sistema de Pausa Centralizado y Modal Global
+    /**
+     * @brief Indica si el juego se encuentra en estado de pausa global.
+     * @return true si está pausado.
+     */
     [[nodiscard]] bool IsPaused() const noexcept { return m_isPaused; }
+
+    /**
+     * @brief Establece el estado de pausa global y notifica a la escena activa.
+     * @param paused true para pausar, false para reanudar.
+     */
     void SetPaused(bool paused);
+
+    /**
+     * @brief Alterna el estado de pausa global.
+     */
     void TogglePause();
 
-    // [OPT-233 / OPT-314] Pila de Modales y Overlays Compositados
+    /**
+     * @brief Obtiene la pila de modales y overlays compositados.
+     * @return Referencia mutable a ModalStack.
+     */
     [[nodiscard]] ModalStack& GetModalStack() noexcept { return m_modalStack; }
+
+    /**
+     * @brief Obtiene la pila de modales y overlays compositados en modo solo lectura.
+     * @return Referencia constante a ModalStack.
+     */
     [[nodiscard]] const ModalStack& GetModalStack() const noexcept { return m_modalStack; }
+
+    /**
+     * @brief Apila un overlay en la pila modal del gestor de escenas.
+     * @param overlay Puntero único al overlay a apilar.
+     * @return true si se apiló correctamente.
+     */
     bool PushOverlay(std::unique_ptr<ISceneOverlay> overlay) { return m_modalStack.Push(std::move(overlay)); }
+
+    /**
+     * @brief Retira el overlay superior de la pila modal.
+     * @return true si se retiró un overlay.
+     */
     bool PopOverlay() { return m_modalStack.Pop(); }
 
+    /**
+     * @brief Limpia la escena actual, las escenas pendientes y la pila de overlays.
+     */
     void Clear();
 
 private:

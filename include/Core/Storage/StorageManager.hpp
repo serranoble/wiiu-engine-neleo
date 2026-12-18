@@ -15,25 +15,35 @@
 namespace Neleo {
 
 /**
- * @brief [Hito 125 - OPT-396 - Jason Gregory Cap. 5.2 / Cap. 5.3]
- * Capa de Abstracción de Almacenamiento (SAL) y Sistema de Archivos Virtual (VFS).
- * 
+ * @brief Capa de Abstracción de Almacenamiento (SAL) y Sistema de Archivos Virtual (VFS).
+ *
  * Centraliza la resolución de rutas de guardado, desacopla el motor del silicio específico
- * (Wii U SD/MLC, Switch nn::fs, PC Windows/Linux) e implementa el patrón "Shadow Copying"
- * de salvaguarda atómica para prevenir corrupción de datos bajo normativas Nintendo Lot Check / TRC.
+ * (Wii U SD/MLC, PC Windows/Linux) e implementa el patrón "Shadow Copying"
+ * de salvaguarda atómica para prevenir corrupción de datos.
  */
 class StorageManager {
 public:
     StorageManager() = delete;
 
+    /**
+     * @brief Configura el nombre de la carpeta de aplicación para rutas de guardado.
+     * @param folderName Nombre de la carpeta de aplicación.
+     */
     static void SetAppFolderName(std::string_view folderName) noexcept;
+
+    /// @brief Inicializa el subsistema de almacenamiento y asegura el directorio raíz.
     static void Initialize();
+
+    /// @brief Finaliza el subsistema de almacenamiento esperando tareas pendientes.
     static void Shutdown();
+
+    /// @brief Indica si StorageManager fue inicializado.
+    /// @return true si Initialize() se ejecutó correctamente.
     [[nodiscard]] static bool IsInitialized() noexcept;
 
     // Prefijos de montaje lógicos canónicos
-    static constexpr std::string_view VFS_PREFIX_SAVE = "save:/";
-    static constexpr std::string_view VFS_PREFIX_CONTENT = "content:/";
+    static constexpr std::string_view VFS_PREFIX_SAVE = "save:/";       ///< Prefijo lógico para el espacio de guardado.
+    static constexpr std::string_view VFS_PREFIX_CONTENT = "content:/"; ///< Prefijo lógico para contenido de solo lectura.
 
     /**
      * @brief Resuelve una ruta lógica ("save:/config.ini") o relativa a la ruta física de guardado.
@@ -63,8 +73,12 @@ public:
     [[nodiscard]] static bool SaveFileExists(std::string_view relativePath);
 
     /**
-     * @brief Patrón de Salvaguarda Atómica (Shadow Copying) de Jason Gregory (Cap. 5.3.3).
-     * Escribe a <path>.tmp, sincroniza buffers a disco (fflush/fsync) y renombra atómicamente.
+     * @brief Patrón de salvaguarda atómica (Shadow Copying).
+     * Escribe a `<path>.tmp`, sincroniza búferes a disco (fflush/fsync) y renombra atómicamente.
+     * @param relativePath Ruta lógica o relativa del archivo de guardado.
+     * @param data Puntero a los datos a escribir.
+     * @param size Tamaño en bytes de los datos.
+     * @return true si el guardado atómico fue exitoso.
      */
     static bool SaveFileAtomic(std::string_view relativePath, const void* data, size_t size);
 
@@ -98,10 +112,22 @@ public:
                               bool signWithHmac = false,
                               std::string_view hmacKey = DEFAULT_SAVE_HMAC_KEY);
 
+    /**
+     * @brief Indica si hay un guardado asíncrono en curso.
+     * @return true si existe una operación asíncrona pendiente.
+     */
     [[nodiscard]] static bool IsAsyncSavePending() noexcept;
+
+    /** @brief Espera de forma bloqueante a que finalicen todos los guardados asíncronos pendientes. */
     static void WaitForAsyncSaves() noexcept;
+
+    /**
+     * @brief Consulta si el último guardado asíncrono finalizó con éxito.
+     * @return true si la última operación asíncrona fue exitosa.
+     */
     [[nodiscard]] static bool GetLastAsyncSaveSuccess() noexcept;
 
+    /// @brief Clave HMAC-SHA256 por defecto para verificación de integridad de archivos de guardado.
     static constexpr std::string_view DEFAULT_SAVE_HMAC_KEY = "WiiU_Engine_C++20_SaveIntegrity_v1";
 
 private:

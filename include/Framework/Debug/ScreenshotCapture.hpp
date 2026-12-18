@@ -14,7 +14,7 @@
 namespace Neleo {
 
 /**
- * @brief [Fase 4a - Jason Gregory Cap. 10.7] Captura Asincrona de Framebuffer a `.tga` (24-bit BGR).
+ * @brief Captura asíncrona de framebuffer a `.tga` (24-bit BGR).
  *
  * - Reserva un unico bufer de staging RGBA8 de 1280x720 (~3.51 MiB) en MEM2 durante `Initialize()`.
  * - Wii U (`ScreenshotCaptureGX2.cpp`): copia el ColorBuffer activo a superficie lineal con
@@ -25,11 +25,15 @@ namespace Neleo {
  */
 class ScreenshotCapture {
 public:
-    static constexpr uint32_t MAX_WIDTH = 1280u;
-    static constexpr uint32_t MAX_HEIGHT = 720u;
-    static constexpr size_t TGA_HEADER_BYTES = 18u;
-    static constexpr size_t BUFFER_BYTES = static_cast<size_t>(MAX_WIDTH) * static_cast<size_t>(MAX_HEIGHT) * 4u;
+    static constexpr uint32_t MAX_WIDTH = 1280u;      ///< Ancho máximo soportado para captura en píxeles.
+    static constexpr uint32_t MAX_HEIGHT = 720u;      ///< Alto máximo soportado para captura en píxeles.
+    static constexpr size_t TGA_HEADER_BYTES = 18u;   ///< Tamaño en bytes de la cabecera TGA sin compresión.
+    static constexpr size_t BUFFER_BYTES = static_cast<size_t>(MAX_WIDTH) * static_cast<size_t>(MAX_HEIGHT) * 4u; ///< Capacidad total del búfer de staging RGBA8 en bytes.
 
+    /**
+     * @brief Obtiene la instancia única del sistema de captura de pantalla.
+     * @return Referencia al singleton ScreenshotCapture.
+     */
     static ScreenshotCapture& Instance() noexcept;
 
     ScreenshotCapture(const ScreenshotCapture&) = delete;
@@ -37,7 +41,15 @@ public:
     ScreenshotCapture(ScreenshotCapture&&) = delete;
     ScreenshotCapture& operator=(ScreenshotCapture&&) = delete;
 
+    /**
+     * @brief Inicializa el búfer de staging y prepara el sistema de captura.
+     * @return true si la inicialización tuvo éxito.
+     */
     bool Initialize() noexcept;
+
+    /**
+     * @brief Espera guardados pendientes y libera el búfer de staging.
+     */
     void Shutdown() noexcept;
 
     /**
@@ -51,31 +63,78 @@ public:
      */
     void ProcessPendingCapture() noexcept;
 
+    /**
+     * @brief Bloquea hasta que finalice cualquier guardado asíncrono en curso.
+     */
     void WaitForPendingSave() noexcept;
 
+    /**
+     * @brief Indica si el sistema de captura está inicializado.
+     * @return true si está inicializado.
+     */
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+
+    /**
+     * @brief Indica si hay una solicitud de captura pendiente de lectura en GPU.
+     * @return true si hay una captura pendiente.
+     */
     [[nodiscard]] bool IsCapturePending() const noexcept { return m_captureRequested.load(std::memory_order_acquire); }
+
+    /**
+     * @brief Indica si hay una escritura de archivo `.tga` en progreso en segundo plano.
+     * @return true si hay un guardado en curso.
+     */
     [[nodiscard]] bool IsSaveInFlight() const noexcept {
         return m_saveInFlight.load(std::memory_order_acquire) ||
                (m_saveCounter.load(std::memory_order_acquire) != 0u);
     }
+
+    /**
+     * @brief Indica si la última captura completada tuvo éxito.
+     * @return true si la última captura se guardó correctamente.
+     */
     [[nodiscard]] bool GetLastCaptureSuccess() const noexcept { return m_lastCaptureOk.load(std::memory_order_acquire); }
+
+    /**
+     * @brief Obtiene el número total de capturas realizadas en la sesión.
+     * @return Cantidad de capturas completadas.
+     */
     [[nodiscard]] uint32_t GetCapturedCount() const noexcept { return m_capturedCount.load(std::memory_order_acquire); }
+
+    /**
+     * @brief Obtiene la capacidad reservada del búfer de píxeles en bytes.
+     * @return Capacidad del búfer en bytes.
+     */
     [[nodiscard]] size_t GetBufferCapacityBytes() const noexcept { return m_bufferCapacity; }
 
     /**
-     * @brief Construye una cabecera TGA sin compresion de 18 bytes (24-bit BGR, origen inferior-izquierdo).
+     * @brief Construye una cabecera TGA sin compresión de 18 bytes (24-bit BGR, origen inferior-izquierdo).
+     * @param width Ancho de la imagen en píxeles.
+     * @param height Alto de la imagen en píxeles.
+     * @param outHeader Arreglo de salida donde se escribirá la cabecera.
      */
     static void BuildTgaHeader24(uint16_t width, uint16_t height,
                                  std::array<uint8_t, TGA_HEADER_BYTES>& outHeader) noexcept;
 
     /**
-     * @brief Convierte una fila de pixeles RGBA8 a BGR8 para formato TGA de 24 bits.
+     * @brief Convierte una fila de píxeles RGBA8 a BGR8 para formato TGA de 24 bits.
+     * @param srcRgba Puntero a la fila origen en formato RGBA8.
+     * @param width Cantidad de píxeles en la fila.
+     * @param dstBgr Puntero al búfer destino en formato BGR8.
      */
     static void ConvertRgbaRowToBgr24(const uint8_t* srcRgba, uint32_t width, uint8_t* dstBgr) noexcept;
 
     /**
-     * @brief Escribe un archivo `.tga` de 24 bits desde un bufer RGBA8 en memoria sin alocaciones dinamicas.
+     * @brief Escribe un archivo `.tga` de 24 bits desde un búfer RGBA8 en memoria sin asignaciones dinámicas.
+     * @param filePath Ruta del archivo de salida.
+     * @param rgbaPixels Puntero a los píxeles RGBA8 en memoria.
+     * @param width Ancho de la imagen en píxeles.
+     * @param height Alto de la imagen en píxeles.
+     * @param rowPitchPixels Paso entre filas en píxeles.
+     * @param flipVertical true para invertir verticalmente las filas al escribir.
+     * @param rowScratch Búfer temporal para convertir una fila a BGR8.
+     * @param rowScratchBytes Tamaño del búfer temporal en bytes.
+     * @return true si el archivo se escribió correctamente.
      */
     static bool WriteTgaFromRgbaBuffer(const char* filePath,
                                        const uint8_t* rgbaPixels,

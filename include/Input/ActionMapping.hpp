@@ -44,6 +44,11 @@ enum class InputContext : uint8_t {
     DebugConsole = 3    // Terminal de desarrollo / CVars en vivo
 };
 
+/**
+ * @brief Convierte una acción lógica a su máscara de bits correspondiente.
+ * @param action Acción de entrada a convertir.
+ * @return Máscara de 32 bits con el bit de la acción activado, o 0 si excede 31.
+ */
 [[nodiscard]] inline constexpr uint32_t ActionToBit(InputAction action) noexcept {
     return (static_cast<uint32_t>(action) < 32u) ? (1u << static_cast<uint32_t>(action)) : 0u;
 }
@@ -53,6 +58,12 @@ enum class InputContext : uint8_t {
  */
 class ActionMap {
 public:
+    /**
+     * @brief Obtiene el valor analógico o digital normalizado de una acción de eje.
+     * @param pad Estado del mando virtual.
+     * @param action Acción lógica consultada.
+     * @return Valor en rango [-1.0, 1.0] o [0.0, 1.0] según la acción.
+     */
     [[nodiscard]] static float GetAxis(const VirtualGamepad& pad, InputAction action) noexcept {
         switch (action) {
             case InputAction::MoveX:
@@ -88,6 +99,12 @@ public:
         }
     }
 
+    /**
+     * @brief Indica si una acción lógica se encuentra mantenida actualmente.
+     * @param pad Estado del mando virtual.
+     * @param action Acción lógica consultada.
+     * @return true si la acción está activa.
+     */
     [[nodiscard]] static bool IsActionHeld(const VirtualGamepad& pad, InputAction action) noexcept {
         switch (action) {
             case InputAction::Jump:
@@ -115,6 +132,12 @@ public:
         }
     }
 
+    /**
+     * @brief Indica si una acción lógica fue disparada en el fotograma actual (flanco de subida).
+     * @param pad Estado del mando virtual.
+     * @param action Acción lógica consultada.
+     * @return true si la acción se activó en este fotograma.
+     */
     [[nodiscard]] static bool WasActionTriggered(const VirtualGamepad& pad, InputAction action) noexcept {
         switch (action) {
             case InputAction::Jump:

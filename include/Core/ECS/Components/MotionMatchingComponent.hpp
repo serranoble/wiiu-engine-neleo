@@ -19,7 +19,7 @@
 namespace Neleo {
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.12] Vector de caracteristicas compacto (64 B, alineado a 32 B L1D).
+ * @brief Vector de características compacto (64 B, alineado a 32 B L1D).
  *
  * Agrupa 16 canales float (4 bloques SimdVec4):
  * - [0..5]   Trayectoria futura XZ a +0.2s, +0.4s, +0.6s
@@ -29,27 +29,32 @@ namespace Neleo {
  * - [14..15] Velocidad vertical de pie izquierdo y pie derecho
  */
 struct alignas(32) MotionFeatureVector {
-    static constexpr uint32_t CHANNEL_COUNT = 16u;
+    static constexpr uint32_t CHANNEL_COUNT = 16u; ///< Número total de canales flotantes en el vector.
 
-    static constexpr uint32_t TRAJ0_X = 0u;
-    static constexpr uint32_t TRAJ0_Z = 1u;
-    static constexpr uint32_t TRAJ1_X = 2u;
-    static constexpr uint32_t TRAJ1_Z = 3u;
-    static constexpr uint32_t TRAJ2_X = 4u;
-    static constexpr uint32_t TRAJ2_Z = 5u;
-    static constexpr uint32_t TRAJ_DIR_X = 6u;
-    static constexpr uint32_t TRAJ_DIR_Z = 7u;
-    static constexpr uint32_t LEFT_FOOT_X = 8u;
-    static constexpr uint32_t LEFT_FOOT_Z = 9u;
-    static constexpr uint32_t RIGHT_FOOT_X = 10u;
-    static constexpr uint32_t RIGHT_FOOT_Z = 11u;
-    static constexpr uint32_t HIP_VEL_X = 12u;
-    static constexpr uint32_t HIP_VEL_Z = 13u;
-    static constexpr uint32_t LEFT_FOOT_VY = 14u;
-    static constexpr uint32_t RIGHT_FOOT_VY = 15u;
+    static constexpr uint32_t TRAJ0_X = 0u;        ///< Canal X del punto de trayectoria +0.2s.
+    static constexpr uint32_t TRAJ0_Z = 1u;        ///< Canal Z del punto de trayectoria +0.2s.
+    static constexpr uint32_t TRAJ1_X = 2u;        ///< Canal X del punto de trayectoria +0.4s.
+    static constexpr uint32_t TRAJ1_Z = 3u;        ///< Canal Z del punto de trayectoria +0.4s.
+    static constexpr uint32_t TRAJ2_X = 4u;        ///< Canal X del punto de trayectoria +0.6s.
+    static constexpr uint32_t TRAJ2_Z = 5u;        ///< Canal Z del punto de trayectoria +0.6s.
+    static constexpr uint32_t TRAJ_DIR_X = 6u;     ///< Componente X de dirección frontal proyectada.
+    static constexpr uint32_t TRAJ_DIR_Z = 7u;     ///< Componente Z de dirección frontal proyectada.
+    static constexpr uint32_t LEFT_FOOT_X = 8u;    ///< Posición relativa X del pie izquierdo.
+    static constexpr uint32_t LEFT_FOOT_Z = 9u;    ///< Posición relativa Z del pie izquierdo.
+    static constexpr uint32_t RIGHT_FOOT_X = 10u;  ///< Posición relativa X del pie derecho.
+    static constexpr uint32_t RIGHT_FOOT_Z = 11u;  ///< Posición relativa Z del pie derecho.
+    static constexpr uint32_t HIP_VEL_X = 12u;     ///< Velocidad lineal X de cadera.
+    static constexpr uint32_t HIP_VEL_Z = 13u;     ///< Velocidad lineal Z de cadera.
+    static constexpr uint32_t LEFT_FOOT_VY = 14u;  ///< Velocidad vertical Y del pie izquierdo.
+    static constexpr uint32_t RIGHT_FOOT_VY = 15u; ///< Velocidad vertical Y del pie derecho.
 
-    float v[CHANNEL_COUNT]{};
+    float v[CHANNEL_COUNT]{}; ///< Arreglo contiguo de 16 canales de características.
 
+    /**
+     * @brief Crea un vector de pesos uniformes para todos los canales.
+     * @param w Peso escalar aplicado a cada canal.
+     * @return Vector de características con pesos uniformes.
+     */
     [[nodiscard]] static constexpr MotionFeatureVector UniformWeights(float w = 1.0f) noexcept {
         MotionFeatureVector out{};
         for (uint32_t i = 0u; i < CHANNEL_COUNT; ++i) {
@@ -58,17 +63,35 @@ struct alignas(32) MotionFeatureVector {
         return out;
     }
 
+    /**
+     * @brief Asigna un punto de trayectoria futura XZ.
+     * @param idx Índice del punto [0..2].
+     * @param x Coordenada X relativa.
+     * @param z Coordenada Z relativa.
+     */
     void SetTrajectoryPoint(uint32_t idx, float x, float z) noexcept {
         if (idx >= 3u) return;
         v[idx * 2u + 0u] = x;
         v[idx * 2u + 1u] = z;
     }
 
+    /**
+     * @brief Asigna la dirección frontal proyectada en el plano XZ.
+     * @param dx Componente X de dirección.
+     * @param dz Componente Z de dirección.
+     */
     void SetTrajectoryDir(float dx, float dz) noexcept {
         v[TRAJ_DIR_X] = dx;
         v[TRAJ_DIR_Z] = dz;
     }
 
+    /**
+     * @brief Asigna las posiciones relativas XZ de ambos pies.
+     * @param lx Posición X del pie izquierdo.
+     * @param lz Posición Z del pie izquierdo.
+     * @param rx Posición X del pie derecho.
+     * @param rz Posición Z del pie derecho.
+     */
     void SetFeetPosXZ(float lx, float lz, float rx, float rz) noexcept {
         v[LEFT_FOOT_X] = lx;
         v[LEFT_FOOT_Z] = lz;
@@ -76,11 +99,21 @@ struct alignas(32) MotionFeatureVector {
         v[RIGHT_FOOT_Z] = rz;
     }
 
+    /**
+     * @brief Asigna la velocidad lineal XZ de la cadera.
+     * @param vx Velocidad en X.
+     * @param vz Velocidad en Z.
+     */
     void SetHipVelXZ(float vx, float vz) noexcept {
         v[HIP_VEL_X] = vx;
         v[HIP_VEL_Z] = vz;
     }
 
+    /**
+     * @brief Asigna las velocidades verticales de ambos pies.
+     * @param lvy Velocidad Y del pie izquierdo.
+     * @param rvy Velocidad Y del pie derecho.
+     */
     void SetFeetVelY(float lvy, float rvy) noexcept {
         v[LEFT_FOOT_VY] = lvy;
         v[RIGHT_FOOT_VY] = rvy;
@@ -94,23 +127,25 @@ static_assert(alignof(MotionFeatureVector) == 32, "MotionFeatureVector must be 3
  * @brief Referencia ligera a un fotograma indexado dentro de un clip de animacion.
  */
 struct MotionPoseRef {
-    uint16_t clipIndex{0u};
-    uint16_t flags{0u};
-    float sampleTime{0.0f};
+    uint16_t clipIndex{0u}; ///< Índice del clip de animación en la base de datos.
+    uint16_t flags{0u};     ///< Banderas auxiliares de pose.
+    float sampleTime{0.0f}; ///< Tiempo de muestreo dentro del clip en segundos.
 };
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.12] Base de datos contigua Zero-Alloc para Motion Matching.
+ * @brief Base de datos contigua Zero-Alloc para Motion Matching.
  *
  * Almacenamiento SoA acotado (2,048 frames x 64 B ~= 131 KB) residente en cache L2 de Espresso,
  * con pre-normalizacion Z-score y busqueda lineal SIMD mediante SimdVec4::Dot4.
  */
 class MotionMatchingDatabase {
 public:
-    static constexpr uint32_t MAX_CLIPS = 16u;
-    static constexpr uint32_t MAX_FRAMES = 2048u;
+    static constexpr uint32_t MAX_CLIPS = 16u;    ///< Número máximo de clips registrables.
+    static constexpr uint32_t MAX_FRAMES = 2048u; ///< Número máximo de fotogramas indexables.
 
+    /** @brief Constructor por defecto. */
     MotionMatchingDatabase() noexcept = default;
+    /** @brief Destructor por defecto. */
     ~MotionMatchingDatabase() noexcept = default;
 
     MotionMatchingDatabase(const MotionMatchingDatabase&) = delete;
@@ -118,6 +153,7 @@ public:
     MotionMatchingDatabase(MotionMatchingDatabase&&) = delete;
     MotionMatchingDatabase& operator=(MotionMatchingDatabase&&) = delete;
 
+    /** @brief Reinicia la base de datos eliminando todos los clips y fotogramas. */
     void Clear() noexcept {
         m_clipCount = 0u;
         m_frameCount = 0u;
@@ -127,6 +163,11 @@ public:
         m_invStdDev = MotionFeatureVector::UniformWeights(1.0f);
     }
 
+    /**
+     * @brief Registra un clip de animación en la base de datos.
+     * @param clip Puntero al clip de animación.
+     * @return Índice asignado al clip, o 0xFFFF si falló o está llena.
+     */
     [[nodiscard]] uint16_t AddClip(const AnimationClip* clip) noexcept {
         if (!clip || m_clipCount >= MAX_CLIPS) return 0xFFFFu;
         const uint16_t idx = static_cast<uint16_t>(m_clipCount++);
@@ -134,6 +175,13 @@ public:
         return idx;
     }
 
+    /**
+     * @brief Añade un fotograma indexado con su vector de características.
+     * @param clipIndex Índice del clip previamente registrado.
+     * @param sampleTime Tiempo de muestreo en segundos.
+     * @param features Vector de características del fotograma.
+     * @return true si se añadió correctamente; false si excede capacidad o hay parámetros inválidos.
+     */
     [[nodiscard]] bool AddFrame(uint16_t clipIndex,
                                 float sampleTime,
                                 const MotionFeatureVector& features) noexcept {
@@ -153,6 +201,7 @@ public:
         return true;
     }
 
+    /** @brief Calcula media y desviación estándar por canal y normaliza todos los fotogramas (Z-score). */
     void ComputeNormalizationStats() noexcept {
         if (m_frameCount == 0u) {
             m_mean = MotionFeatureVector{};
@@ -193,6 +242,13 @@ public:
         m_normalized = true;
     }
 
+    /**
+     * @brief Evalúa el costo ponderado SIMD entre una consulta y una entrada normalizada.
+     * @param entryIdx Índice del fotograma en la base de datos.
+     * @param query Vector de consulta sin normalizar.
+     * @param weights Pesos por canal.
+     * @return Costo cuadrático ponderado, o float::max() si no está normalizada o fuera de rango.
+     */
     [[nodiscard]] float EvaluateEntryCost(uint32_t entryIdx,
                                           const MotionFeatureVector& query,
                                           const MotionFeatureVector& weights) const noexcept {
@@ -217,6 +273,15 @@ public:
         return ComputeEntryCostSIMD(m_normFeatures[entryIdx], q0, q1, q2, q3, w0, w1, w2, w3);
     }
 
+    /**
+     * @brief Busca linealmente mediante SIMD el fotograma con menor costo respecto a la consulta.
+     * @param query Vector de características deseado.
+     * @param weights Pesos por canal.
+     * @param[out] outPoseRef Referencia al mejor fotograma encontrado.
+     * @param[out] outBestIndex Puntero opcional para recibir el índice del mejor fotograma.
+     * @param[out] outBestCost Puntero opcional para recibir el costo mínimo encontrado.
+     * @return true si la búsqueda fue válida; false si la base de datos está vacía o sin normalizar.
+     */
     [[nodiscard]] bool QueryBestMatch(const MotionFeatureVector& query,
                                       const MotionFeatureVector& weights,
                                       MotionPoseRef& outPoseRef,
@@ -256,12 +321,20 @@ public:
         return true;
     }
 
+    /**
+     * @brief Obtiene el puntero al clip de animación por su índice.
+     * @param clipIndex Índice del clip.
+     * @return Puntero al clip o nullptr si está fuera de rango.
+     */
     [[nodiscard]] const AnimationClip* GetClip(uint16_t clipIndex) const noexcept {
         return (clipIndex < m_clipCount) ? m_clips[clipIndex] : nullptr;
     }
 
+    /** @brief Retorna la cantidad de fotogramas indexados. */
     [[nodiscard]] uint32_t GetFrameCount() const noexcept { return m_frameCount; }
+    /** @brief Retorna la cantidad de clips registrados. */
     [[nodiscard]] uint32_t GetClipCount() const noexcept { return m_clipCount; }
+    /** @brief Indica si las estadísticas de normalización Z-score están actualizadas. */
     [[nodiscard]] bool IsNormalized() const noexcept { return m_normalized; }
 
 private:
@@ -309,20 +382,27 @@ private:
 };
 
 /**
- * @brief [GEA 4a Ed. Cap. 13.12] Componente ECS de Motion Matching conectado a AnimatorComponent.
+ * @brief Componente ECS de Motion Matching conectado a AnimatorComponent.
  */
 struct MotionMatchingComponent {
-    const MotionMatchingDatabase* database{nullptr};
-    MotionFeatureVector desiredQuery{};
-    MotionFeatureVector featureWeights{MotionFeatureVector::UniformWeights(1.0f)};
-    float searchInterval{0.10f};
-    float timeSinceSearch{0.0f};
-    float blendDuration{0.18f};
-    float minCostImprovement{0.05f};
-    uint32_t currentEntryIndex{0xFFFFFFFFu};
-    float lastMatchCost{0.0f};
-    bool enabled{false};
+    const MotionMatchingDatabase* database{nullptr}; ///< Base de datos de poses y características.
+    MotionFeatureVector desiredQuery{};               ///< Vector de consulta deseado en el frame actual.
+    MotionFeatureVector featureWeights{MotionFeatureVector::UniformWeights(1.0f)}; ///< Pesos por canal.
+    float searchInterval{0.10f};                      ///< Intervalo entre búsquedas en segundos.
+    float timeSinceSearch{0.0f};                     ///< Tiempo acumulado desde la última búsqueda.
+    float blendDuration{0.18f};                       ///< Duración de transición al cambiar de pose.
+    float minCostImprovement{0.05f};                  ///< Mejora mínima de costo requerida para cambiar de clip.
+    uint32_t currentEntryIndex{0xFFFFFFFFu};          ///< Índice de la entrada actualmente activa.
+    float lastMatchCost{0.0f};                        ///< Costo de la última coincidencia seleccionada.
+    bool enabled{false};                              ///< true si Motion Matching está activo.
 
+    /**
+     * @brief Configura el componente de Motion Matching con una base de datos y parámetros de búsqueda.
+     * @param db Puntero a la base de datos de poses.
+     * @param interval Intervalo entre búsquedas en segundos.
+     * @param blend Duración de mezcla entre transiciones en segundos.
+     * @param improvement Mejora mínima de costo para aceptar un cambio.
+     */
     void Configure(const MotionMatchingDatabase* db,
                    float interval = 0.10f,
                    float blend = 0.18f,

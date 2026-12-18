@@ -16,29 +16,39 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-457] Clave bitmask de permutaciones PBR compiladas (Capa 3).
+ * @brief Clave bitmask de permutaciones PBR compiladas.
  *
- * Seleccion O(1) de la variante minima de shader GX2 necesaria para cada malla,
- * evitando codigo muerto (TBN, bucles de luces o PCF) y maximizando la ocupacion
+ * Permite seleccionar en O(1) la variante mínima de shader GX2 necesaria para cada malla,
+ * evitando código muerto (TBN, bucles de luces o PCF) y maximizando la ocupación
  * de wavefronts en AMD Latte R700.
  */
 enum ShaderVariantFlags : uint8_t {
-    SHADER_VARIANT_NONE       = 0u,
-    SHADER_VARIANT_MULTILIGHT = 1u << 0u,
-    SHADER_VARIANT_NORMAL_MAP = 1u << 1u,
-    SHADER_VARIANT_SHADOWS    = 1u << 2u
+    SHADER_VARIANT_NONE       = 0u,       ///< Sin características adicionales habilitadas.
+    SHADER_VARIANT_MULTILIGHT = 1u << 0u, ///< Habilita evaluación de múltiples luces puntuales.
+    SHADER_VARIANT_NORMAL_MAP = 1u << 1u, ///< Habilita mapeo de normales mediante espacio tangente.
+    SHADER_VARIANT_SHADOWS    = 1u << 2u  ///< Habilita muestreo de mapas de sombras con PCF.
 };
 
+/**
+ * @brief Índice discreto de variante PBR compilada.
+ */
 enum class PBRVariantIndex : uint8_t {
-    DirOnly       = 0u, // MULTILIGHT=0, NORMAL_MAP=0, SHADOWS=0 (24 floats)
-    DirBump       = 1u, // MULTILIGHT=0, NORMAL_MAP=1, SHADOWS=0 (24 floats)
-    MultiLight    = 2u, // MULTILIGHT=1, NORMAL_MAP=0, SHADOWS=0 (68 floats)
-    MultiBump     = 3u, // MULTILIGHT=1, NORMAL_MAP=1, SHADOWS=0 (68 floats)
-    ShadowDir     = 4u, // MULTILIGHT=0, NORMAL_MAP=1, SHADOWS=1 (28 floats — G3 sin luces extra)
-    Shadow        = 5u, // MULTILIGHT=1, NORMAL_MAP=1, SHADOWS=1 (72 floats)
-    Count         = 6u
+    DirOnly       = 0u, ///< Solo luz direccional, sin normal map ni sombras (24 floats).
+    DirBump       = 1u, ///< Luz direccional con normal map, sin sombras (24 floats).
+    MultiLight    = 2u, ///< Múltiples luces puntuales, sin normal map ni sombras (68 floats).
+    MultiBump     = 3u, ///< Múltiples luces puntuales con normal map, sin sombras (68 floats).
+    ShadowDir     = 4u, ///< Luz direccional con normal map y sombras (28 floats).
+    Shadow        = 5u, ///< Múltiples luces puntuales con normal map y sombras (72 floats).
+    Count         = 6u  ///< Número total de variantes PBR disponibles.
 };
 
+/**
+ * @brief Construye una clave bitmask de variante de shader a partir de banderas booleanas.
+ * @param hasMultiLight Indica si la malla requiere múltiples luces puntuales.
+ * @param hasNormalMap Indica si la malla utiliza mapa de normales.
+ * @param hasShadows Indica si la malla recibe sombras proyectadas.
+ * @return Clave de bits combinada de tipo ShaderVariantFlags.
+ */
 [[nodiscard]] constexpr uint8_t MakeShaderVariantKey(bool hasMultiLight,
                                                      bool hasNormalMap,
                                                      bool hasShadows) noexcept {
@@ -49,6 +59,11 @@ enum class PBRVariantIndex : uint8_t {
     return key;
 }
 
+/**
+ * @brief Selecciona el índice de variante PBR correspondiente a una clave de bits.
+ * @param variantKey Clave bitmask generada con MakeShaderVariantKey.
+ * @return Índice de variante PBRVertex/Pixel Shader a utilizar.
+ */
 [[nodiscard]] constexpr PBRVariantIndex SelectPBRVariant(uint8_t variantKey) noexcept {
     const bool multi = (variantKey & SHADER_VARIANT_MULTILIGHT) != 0u;
     const bool bump  = (variantKey & SHADER_VARIANT_NORMAL_MAP) != 0u;
@@ -61,6 +76,12 @@ enum class PBRVariantIndex : uint8_t {
     return bump ? PBRVariantIndex::DirBump : PBRVariantIndex::DirOnly;
 }
 
+/**
+ * @brief Selecciona el dominio de material especializado según el modo de sombreado.
+ * @param domain Dominio de material original.
+ * @param shadingMode Modo de sombreado solicitado (0 para estándar especializado).
+ * @return Dominio de material efectivo a emplear en el pase de renderizado.
+ */
 [[nodiscard]] constexpr MaterialDomain SelectSpecializedPBRDomain(MaterialDomain domain,
                                                                   uint32_t shadingMode) noexcept {
     if (shadingMode == 0u && domain != MaterialDomain::StandardPBR) {
@@ -70,13 +91,19 @@ enum class PBRVariantIndex : uint8_t {
 }
 
 /**
- * @brief [OPT-457] Light-Culling por Bounding Sphere en CPU (Zero-Alloc, O(N)).
+ * @brief Light-Culling por Bounding Sphere en CPU (Zero-Alloc, O(N)).
  *
  * Transforma la esfera envolvente precalculada de StaticMesh al espacio mundo
- * usando la escala maxima de las 3 columnas de modelMatrix, y filtra unicamente
+ * usando la escala máxima de las 3 columnas de modelMatrix, y filtra únicamente
  * las luces puntuales cuyo radio intersecta la esfera del objeto.
  *
  * Reutilizable tanto en Wii U (ForwardRendererGX2) como en PC/ROG Ally (ForwardRendererGL).
+ * @param mesh Malla estática con esfera envolvente precalculada.
+ * @param modelMatrix Matriz de transformación de modelo a mundo.
+ * @param lights Bloque UBO con las luces puntuales activas.
+ * @param outLightIndices Arreglo de salida donde se escriben los índices de luces visibles.
+ * @param maxOut Capacidad máxima del arreglo de salida.
+ * @return Número de luces puntuales que intersectan la esfera envolvente.
  */
 [[nodiscard]] inline uint32_t CullPointLightsForMesh(const StaticMesh& mesh,
                                                      const Matrix4x4& modelMatrix,

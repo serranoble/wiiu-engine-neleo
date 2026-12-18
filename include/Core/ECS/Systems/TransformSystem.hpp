@@ -13,7 +13,7 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-245 / OPT-254] Sistema de Transformación y Cinemática Espacial 3D (TransformSystem).
+ * @brief Sistema de transformación y cinemática espacial 3D (TransformSystem).
  * 
  * Itera linealmente sobre el ComponentPool de TransformComponent y HierarchyComponent.
  * Ejecuta dirty-checking para recalcular matrices TRS únicamente en entidades modificadas,
@@ -21,6 +21,10 @@ namespace Neleo {
  */
 class TransformSystem {
 public:
+    /**
+     * @brief Recalcula las matrices TRS locales y mundiales de las entidades modificadas.
+     * @param world Mundo ECS activo.
+     */
     static void Update(ECSWorld& world);
 };
 

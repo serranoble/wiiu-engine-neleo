@@ -98,36 +98,36 @@ struct AudioEmitter3D {
 struct AudioVoice {
     /** @name Estado y parámetros de reproducción de voz
      *  @{ */
-    bool active{false};
-    uint16_t generation{1};
-    const SoundClip* clip{nullptr};
-    size_t sampleOffset{0};      // Índice entero actual dentro de clip->samples
-    float samplePhase{0.0f};     // Acumulador de fase fraccionario para Doppler / resampleo
-    float dopplerPitch{1.0f};    // Factor de tono efectivo (pitch * dopplerShift)
-    bool isLooping{false};
-    uint8_t priority{50};
-    AudioBus bus{AudioBus::SFX};
-    bool is3D{false};
-    AudioEmitter3D emitter;
+    bool active{false};          ///< Indica si la voz está actualmente activa.
+    uint16_t generation{1};      ///< Generación actual de la ranura para validar handles.
+    const SoundClip* clip{nullptr}; ///< Puntero al clip de audio asociado.
+    size_t sampleOffset{0};      ///< Índice entero actual dentro de `clip->samples`.
+    float samplePhase{0.0f};     ///< Acumulador de fase fraccionario para Doppler y resampleo.
+    float dopplerPitch{1.0f};    ///< Factor de tono efectivo (`pitch * dopplerShift`).
+    bool isLooping{false};       ///< Si la reproducción se repite en bucle.
+    uint8_t priority{50};        ///< Prioridad de la voz para políticas de robo.
+    AudioBus bus{AudioBus::SFX}; ///< Bus de submezcla al que pertenece la voz.
+    bool is3D{false};            ///< true si la voz tiene espacialización 3D.
+    AudioEmitter3D emitter;      ///< Parámetros espaciales y acústicos del emisor.
 
     // Ganancias de volumen estéreo suavizadas (anti-zipper)
-    float currentGainL{0.0f};
-    float currentGainR{0.0f};
-    float targetGainL{0.0f};
-    float targetGainR{0.0f};
+    float currentGainL{0.0f};    ///< Ganancia actual suavizada del canal izquierdo.
+    float currentGainR{0.0f};    ///< Ganancia actual suavizada del canal derecho.
+    float targetGainL{0.0f};     ///< Ganancia objetivo del canal izquierdo.
+    float targetGainR{0.0f};     ///< Ganancia objetivo del canal derecho.
 
     // Filtro Paso Bajo (LPF) de 1 polo para simular oclusión acústica y medio subacuático
     // y[n] = y[n-1] + alpha * (x[n] - y[n-1])
-    float lpfAlpha{1.0f};        // Coeficiente del filtro (1.0 = transparente / sin filtro)
-    float lpfStateL{0.0f};       // Memoria del filtro canal izquierdo
-    float lpfStateR{0.0f};       // Memoria del filtro canal derecho
+    float lpfAlpha{1.0f};        ///< Coeficiente del filtro paso bajo (1.0 = transparente).
+    float lpfStateL{0.0f};       ///< Estado previo del filtro en el canal izquierdo.
+    float lpfStateR{0.0f};       ///< Estado previo del filtro en el canal derecho.
 
     // Telemetría para OSD y debug
-    float distanceToListener{0.0f};
-    float perceivedLoudness{0.0f};
+    float distanceToListener{0.0f}; ///< Distancia calculada respecto al oyente en metros.
+    float perceivedLoudness{0.0f};  ///< Sonoridad percibida usada para virtualización y robo.
 
-    bool isVirtualized{false};
-    bool isSleeping{false};
+    bool isVirtualized{false};   ///< true si la voz fue virtualizada por límite de canales físicos.
+    bool isSleeping{false};      ///< true si la voz está dormida por distancia o silencio.
     /** @} */
 };
 
@@ -137,17 +137,17 @@ struct AudioVoice {
 struct AudioEngineTelemetry {
     /** @name Métricas de voces y oyente
      *  @{ */
-    uint32_t activeVoices{0};
-    uint32_t totalVoices{32};
-    uint32_t virtualizedVoices{0};
-    uint32_t sleepingVoices{0};
-    uint32_t maxVirtualVoices{128};
-    uint32_t stolenVoicesTotal{0};
-    float listenerX{0.0f};
-    float listenerY{0.0f};
-    float listenerZ{0.0f};
-    bool listenerSubmerged{false};
-    float maxOcclusionInScene{0.0f};
+    uint32_t activeVoices{0};          ///< Número de voces físicas activas.
+    uint32_t totalVoices{32};          ///< Capacidad total del pool de voces físicas.
+    uint32_t virtualizedVoices{0};     ///< Número de voces virtualizadas actualmente.
+    uint32_t sleepingVoices{0};        ///< Número de voces dormidas por inaudibilidad.
+    uint32_t maxVirtualVoices{128};    ///< Límite máximo de voces virtuales soportadas.
+    uint32_t stolenVoicesTotal{0};     ///< Total acumulado de voces robadas por prioridad.
+    float listenerX{0.0f};             ///< Coordenada X actual del oyente.
+    float listenerY{0.0f};             ///< Coordenada Y actual del oyente.
+    float listenerZ{0.0f};             ///< Coordenada Z actual del oyente.
+    bool listenerSubmerged{false};     ///< Indica si el oyente está sumergido.
+    float maxOcclusionInScene{0.0f};   ///< Máxima oclusión acústica registrada en la escena.
     /** @} */
 };
 

@@ -17,33 +17,33 @@ namespace Neleo {
  * @brief Modo de filtrado de textura para sprites 2D.
  */
 enum class TextureFilter2D : uint8_t {
-    Nearest  = 0,
-    Bilinear = 1
+    Nearest  = 0, ///< Filtrado vecino más cercano (pixel art).
+    Bilinear = 1  ///< Filtrado bilineal suave.
 };
 
 /**
  * @brief Descripción de una región rectangular dentro de un atlas de texturas 2D.
  */
 struct SpriteRegion {
-    float u0{0.0f};
-    float v0{0.0f};
-    float u1{1.0f};
-    float v1{1.0f};
-    uint16_t pixelW{0u};
-    uint16_t pixelH{0u};
-    float pivotX{0.5f};
-    float pivotY{0.5f};
-    uint32_t nameHash{0u};
+    float u0{0.0f};       ///< Coordenada U izquierda normalizada.
+    float v0{0.0f};       ///< Coordenada V superior normalizada.
+    float u1{1.0f};       ///< Coordenada U derecha normalizada.
+    float v1{1.0f};       ///< Coordenada V inferior normalizada.
+    uint16_t pixelW{0u};  ///< Ancho de la región en píxeles.
+    uint16_t pixelH{0u};  ///< Alto de la región en píxeles.
+    float pivotX{0.5f};   ///< Pivote horizontal normalizado [0..1].
+    float pivotY{0.5f};   ///< Pivote vertical normalizado [0..1].
+    uint32_t nameHash{0u};///< Hash FNV-1a del nombre de la región.
 };
 
 /**
  * @brief Márgenes en píxeles para renderizado escalable 9-slice (paneles, botones y plataformas).
  */
 struct NineSliceBorders {
-    float left{0.0f};
-    float right{0.0f};
-    float top{0.0f};
-    float bottom{0.0f};
+    float left{0.0f};   ///< Margen izquierdo en píxeles.
+    float right{0.0f};  ///< Margen derecho en píxeles.
+    float top{0.0f};    ///< Margen superior en píxeles.
+    float bottom{0.0f}; ///< Margen inferior en píxeles.
 };
 
 /**
@@ -51,7 +51,7 @@ struct NineSliceBorders {
  */
 class TextureAtlas2D {
 public:
-    static constexpr uint32_t MAX_REGIONS = 256u;
+    static constexpr uint32_t MAX_REGIONS = 256u; ///< Máximo de regiones por atlas.
 
     /**
      * @brief Inicializa el atlas con una textura base y sus dimensiones en píxeles.
@@ -177,10 +177,15 @@ public:
         return -1;
     }
 
+    /** @brief Devuelve el puntero a la textura GX2 subyacente del atlas. @return Puntero constante a GX2Texture. */
     [[nodiscard]] const GX2Texture* GetTexture() const noexcept { return m_texture; }
+    /** @brief Devuelve el ancho de la textura del atlas en píxeles. @return Ancho en píxeles. */
     [[nodiscard]] uint32_t GetTextureWidth() const noexcept { return m_texWidth; }
+    /** @brief Devuelve el alto de la textura del atlas en píxeles. @return Alto en píxeles. */
     [[nodiscard]] uint32_t GetTextureHeight() const noexcept { return m_texHeight; }
+    /** @brief Devuelve el filtro de muestreo configurado para el atlas. @return Modo TextureFilter2D. */
     [[nodiscard]] TextureFilter2D GetFilter() const noexcept { return m_filter; }
+    /** @brief Devuelve la cantidad de regiones registradas en el atlas. @return Número de regiones. */
     [[nodiscard]] uint32_t GetRegionCount() const noexcept { return m_regionCount; }
 
 private:

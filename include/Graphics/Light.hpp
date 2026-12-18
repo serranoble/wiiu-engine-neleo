@@ -13,21 +13,31 @@
 
 namespace Neleo {
 
+/**
+ * @brief Parámetros de una luz direccional básica para sombreado por software o CPU.
+ */
 struct DirectionalLight {
-    Point3D direction{-0.5f, -1.0f, -0.7f}; // Dirección de la luz espacial
-    ColorRGBA color{255, 255, 240, 255};      // Color de la luz (Blanco/Cálido)
-    float intensity{1.2f};                    // Intensidad
-    float ambientIntensity{0.25f};            // Luz ambiental global
-};
-
-struct Material {
-    ColorRGBA baseColor{255, 255, 255, 255};
-    float specular{0.6f};
-    float shininess{16.0f};
+    Point3D direction{-0.5f, -1.0f, -0.7f}; ///< Dirección de la luz en el espacio.
+    ColorRGBA color{255, 255, 240, 255};      ///< Color de la luz (blanco cálido por defecto).
+    float intensity{1.2f};                    ///< Intensidad de la luz direccional.
+    float ambientIntensity{0.25f};            ///< Intensidad de la luz ambiental global.
 };
 
 /**
- * @brief Computes Lambertian diffuse + ambient directional lighting for a surface normal.
+ * @brief Propiedades básicas de material para iluminación simple.
+ */
+struct Material {
+    ColorRGBA baseColor{255, 255, 255, 255}; ///< Color base difuso del material.
+    float specular{0.6f};                    ///< Factor de reflectividad especular.
+    float shininess{16.0f};                  ///< Exponente de brillo especular.
+};
+
+/**
+ * @brief Calcula la iluminación difusa lambertiana más componente ambiental para una normal.
+ * @param baseColor Color base de la superficie.
+ * @param normal Vector normal de la superficie.
+ * @param light Luz direccional aplicada.
+ * @return Color resultante con iluminación aplicada y canal alfa preservado.
  */
 inline ColorRGBA CalculateLighting(const ColorRGBA& baseColor, const Point3D& normal, 
                                    const DirectionalLight& light) {
@@ -48,6 +58,13 @@ inline ColorRGBA CalculateLighting(const ColorRGBA& baseColor, const Point3D& no
     return ColorRGBA{r, g, b, baseColor.a};
 }
 
+/**
+ * @brief Alias en minúscula de CalculateLighting por compatibilidad.
+ * @param baseColor Color base de la superficie.
+ * @param normal Vector normal de la superficie.
+ * @param light Luz direccional aplicada.
+ * @return Color resultante con iluminación aplicada.
+ */
 inline ColorRGBA calculateLighting(const ColorRGBA& baseColor, const Point3D& normal, 
                                    const DirectionalLight& light) {
     return CalculateLighting(baseColor, normal, light);

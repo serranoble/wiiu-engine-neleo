@@ -26,14 +26,14 @@ namespace Neleo {
  * - **Cero Asignaciones Dinámicas (0 Heap Allocs a 60 FPS):** Emite vértices directamente hacia el búfer estático
  *   pre-reservado de 48,000 vértices de `Render2DGX2`.
  * - **Desacoplamiento Absoluto:** Funciona de manera estática y universal para cualquier escena del motor (heredera de `GameScene3D`).
- * - **Guarda de Seguridad de Plano Anterior (Near-Plane Clip):** Descarta analíticamente puntos con $cw \le 0.15\text{ m}$
+ * - **Guarda de Seguridad de Plano Anterior (Near-Plane Clip):** Descarta analíticamente puntos con cw <= 0.15 m
  *   para erradicar divisiones por cero, singularidades detrás de la cámara y coordenadas NaN en los rasterizadores de Latte GX2.
  */
 class DebugDraw3D {
 public:
     /**
      * @brief Configura la matriz combinada View-Projection para la proyección de primitivas en el frame actual.
-     * @param vpMatrix Matriz precalculada $M = \text{Proj} \times \text{View}$ en convención column-major.
+     * @param vpMatrix Matriz precalculada M = Proj * View en convención column-major.
      * @param screenWidth Ancho del lienzo virtual en píxeles físicos (por defecto 1280.0f).
      * @param screenHeight Alto del lienzo virtual en píxeles físicos (por defecto 720.0f).
      * @param nearClip Distancia de corte del plano anterior para descarte de seguridad (por defecto 0.15m).
@@ -60,12 +60,12 @@ public:
     /**
      * @brief Proyecta analíticamente una coordenada 3D en espacio de mundo hacia coordenadas de pantalla 2D.
      * 
-     * @param worldPos Posición tridimensional en el mundo $(x, y, z)$.
-     * @param[out] outScreenX Coordenada horizontal resultante en espacio de pantalla $[0, \text{screenWidth}]$.
-     * @param[out] outScreenY Coordenada vertical resultante en espacio de pantalla $[0, \text{screenHeight}]$ (origen superior-izquierdo).
+     * @param worldPos Posición tridimensional en el mundo (x, y, z).
+     * @param[out] outScreenX Coordenada horizontal resultante en espacio de pantalla [0, screenWidth].
+     * @param[out] outScreenY Coordenada vertical resultante en espacio de pantalla [0, screenHeight] (origen superior-izquierdo).
      * @return true si el punto es visible dentro del volumen de visión y delante del plano anterior; false si se descartó.
      * 
-     * @note Aplica división de perspectiva por la coordenada homogénea $cw$. Si $cw \le nearClip$, el punto se descarta
+     * @note Aplica división de perspectiva por la coordenada homogénea cw. Si cw <= nearClip, el punto se descarta
      * para prevenir divisiones por cero y artefactos de proyección invertida en el rasterizador de silicio.
      */
     static bool ProjectToScreen(const Point3D& worldPos, float& outScreenX, float& outScreenY) noexcept;
@@ -84,8 +84,8 @@ public:
      * 
      * Genera las 12 aristas de la caja (4 en base inferior, 4 en tapa superior y 4 pilares verticales de unión).
      * 
-     * @param boxMin Esquina mínima de la caja $(\min_x, \min_y, \min_z)$ en espacio de mundo.
-     * @param boxMax Esquina máxima de la caja $(\max_x, \max_y, \max_z)$ en espacio de mundo.
+     * @param boxMin Esquina mínima de la caja (min_x, min_y, min_z) en espacio de mundo.
+     * @param boxMax Esquina máxima de la caja (max_x, max_y, max_z) en espacio de mundo.
      * @param width Grosor de línea en pantalla.
      * @param color Color cromático de las aristas.
      */
@@ -94,7 +94,7 @@ public:
     /**
      * @brief Dibuja una caja 3D orientada por centro geométrico y semiextensiones.
      * @param center Centro geométrico de la caja en el mundo.
-     * @param halfExtents Distancias desde el centro a cada cara $(\Delta x, \Delta y, \Delta z)$.
+     * @param halfExtents Distancias desde el centro a cada cara (dx, dy, dz).
      * @param width Grosor de línea.
      * @param color Tinte RGBA.
      */
@@ -103,10 +103,10 @@ public:
     /**
      * @brief Dibuja una esfera analítica mediante 3 anillos circulares ortogonales correspondientes a sus meridianos.
      * 
-     * Traza el ecuador en el plano horizontal $XZ$, el meridiano frontal en el plano $XY$ y el meridiano lateral en $YZ$.
+     * Traza el ecuador en el plano horizontal XZ, el meridiano frontal en el plano XY y el meridiano lateral en YZ.
      * 
      * @param center Centro tridimensional de la esfera en espacio de mundo.
-     * @param radius Radio métrico de la esfera ($r > 0$).
+     * @param radius Radio métrico de la esfera (r > 0).
      * @param width Grosor de rasterizado en píxeles.
      * @param color Color de visualización (ej. verde en reposo, rojo brillante en colisión).
      * @param segments Cantidad de subdivisiones angulares por círculo (entre 4 y 64; recomendado 16 a 20).
@@ -148,7 +148,7 @@ public:
      * @param width Grosor del trazo en píxeles.
      * @param color Color de la flecha (ej. amarillo brillante para el vector de deslizamiento MTV).
      * 
-     * @note El cabezal de la flecha se calcula mediante el producto vectorial $\mathbf{side} = \mathbf{dir} \times \mathbf{up}$,
+     * @note El cabezal de la flecha se calcula mediante el producto vectorial side = dir × up,
      * garantizando púas tridimensionales visibles desde cualquier ángulo de cámara.
      */
     static void DrawArrow(const Point3D& start, const Point3D& dir, float length, float width, const ColorRGBA& color) noexcept;

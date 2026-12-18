@@ -12,28 +12,35 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-255] Gestor de Caché y Registro de Estados de Pipeline (PSO Cache).
- * 
+ * @brief Gestor de caché y registro de estados de pipeline (PSO Cache).
+ *
  * Previene el despacho repetitivo de comandos de cambio de registro de hardware
  * a la GPU AMD Latte (`GX2SetDepthOnlyControl`, `GX2SetBlendControl`, etc.)
  * cuando el estado solicitado coincide con el actualmente configurado en silicio.
  */
 class RHIPipelineCache {
 public:
+    /** @brief Devuelve la instancia singleton de RHIPipelineCache. @return Referencia al singleton. */
     static RHIPipelineCache& Instance() noexcept;
 
-    // Aplica el estado de pipeline solicitado suprimiendo llamadas redundantes
+    /** @brief Aplica el estado de pipeline solicitado suprimiendo llamadas redundantes. @param state Estado deseado. */
     void BindState(const RHIPipelineState& state);
 
-    // Invalida el estado en caché forzando reconfiguración en la próxima llamada
+    /** @brief Invalida el estado en caché forzando reconfiguración en la próxima llamada. */
     void Invalidate() noexcept;
 
+    /** @brief Devuelve el hash de 64 bits del estado actual en caché. @return Hash FNV-1a del estado. */
     [[nodiscard]] uint64_t GetCurrentHash() const noexcept { return m_currentHash; }
+    /** @brief Devuelve una referencia constante al estado de pipeline actual. @return Estado actual. */
     [[nodiscard]] const RHIPipelineState& GetCurrentState() const noexcept { return m_currentState; }
+    /** @brief Devuelve el conteo de cambios de estado redundantes omitidos. @return Número de bypasses. */
     [[nodiscard]] uint32_t GetRedundantBypasses() const noexcept { return m_redundantBypasses; }
+    /** @brief Devuelve el conteo de cambios de estado efectivos aplicados a GPU. @return Número de cambios. */
     [[nodiscard]] uint32_t GetStateChanges() const noexcept { return m_stateChanges; }
+    /** @brief Devuelve la máscara de bits modificados en la última transición de estado. @return Máscara RHIStateBits. */
     [[nodiscard]] RHIStateBits GetLastDirtyBits() const noexcept { return m_lastDirtyBits; }
 
+    /** @brief Reinicia los contadores de estadísticas de la caché de pipeline. */
     void ResetStats() noexcept {
         m_redundantBypasses = 0;
         m_stateChanges = 0;

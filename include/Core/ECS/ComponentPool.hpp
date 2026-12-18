@@ -19,17 +19,41 @@ namespace Neleo {
  */
 class IComponentPool {
 public:
+    /** @brief Destructor virtual por defecto. */
     virtual ~IComponentPool() = default;
 
+    /**
+     * @brief Comprueba si la entidad posee un componente en este pool.
+     * @param entity Entidad a consultar.
+     * @return true si la entidad tiene componente; false en caso contrario.
+     */
     [[nodiscard]] virtual bool Has(Entity entity) const noexcept = 0;
+
+    /**
+     * @brief Elimina el componente asociado a la entidad.
+     * @param entity Entidad cuyo componente se eliminará.
+     * @return true si existía y fue eliminado; false en caso contrario.
+     */
     virtual bool Remove(Entity entity) noexcept = 0;
+
+    /** @brief Elimina todos los componentes del pool. */
     virtual void Clear() noexcept = 0;
+
+    /**
+     * @brief Obtiene la cantidad de componentes activos en el pool.
+     * @return Número de componentes almacenados.
+     */
     [[nodiscard]] virtual size_t Size() const noexcept = 0;
+
+    /**
+     * @brief Obtiene la capacidad máxima de componentes del pool.
+     * @return Capacidad máxima.
+     */
     [[nodiscard]] virtual size_t Capacity() const noexcept = 0;
 };
 
 /**
- * @brief [OPT-236] Contenedor de componentes Sparse-Set orientado a datos (Data-Oriented Design).
+ * @brief Contenedor de componentes Sparse-Set orientado a datos (Data-Oriented Design).
  * 
  * Estructura de almacenamiento dual:
  * 1. Arreglo Denso (Dense Data & Dense Entities): Almacena los componentes de forma compacta y contigua.
@@ -47,19 +71,28 @@ public:
 template <typename T, size_t MaxCapacity = 2048>
 class ComponentPool final : public IComponentPool {
 public:
-    static constexpr uint32_t INVALID_INDEX = 0xFFFFFFFF;
+    static constexpr uint32_t INVALID_INDEX = 0xFFFFFFFF; ///< Índice centinela que indica ranura vacía en el arreglo disperso.
 
+    /** @brief Construye el pool inicializando el arreglo disperso con INVALID_INDEX. */
     ComponentPool() {
         m_sparse.fill(INVALID_INDEX);
     }
 
+    /** @brief Destructor por defecto. */
     ~ComponentPool() override = default;
 
     ComponentPool(const ComponentPool&) = delete;
     ComponentPool& operator=(const ComponentPool&) = delete;
+    /** @brief Constructor de movimiento por defecto. */
     ComponentPool(ComponentPool&&) noexcept = default;
+    /** @brief Operador de asignación por movimiento por defecto. */
     ComponentPool& operator=(ComponentPool&&) noexcept = default;
 
+    /**
+     * @brief Comprueba si la entidad posee un componente en este pool.
+     * @param entity Entidad a consultar.
+     * @return true si la entidad tiene componente válido; false en caso contrario.
+     */
     [[nodiscard]] bool Has(Entity entity) const noexcept override {
         if (!entity.IsValid() || entity.Index() >= MaxCapacity) {
             return false;
@@ -68,6 +101,11 @@ public:
         return (denseIdx < m_denseCount) && (m_denseToEntity[denseIdx] == entity);
     }
 
+    /**
+     * @brief Obtiene un puntero mutable al componente de la entidad.
+     * @param entity Entidad a consultar.
+     * @return Puntero al componente, o nullptr si la entidad no lo posee.
+     */
     [[nodiscard]] T* Get(Entity entity) noexcept {
         if (!Has(entity)) {
             return nullptr;
@@ -75,6 +113,11 @@ public:
         return &m_denseData[m_sparse[entity.Index()]];
     }
 
+    /**
+     * @brief Obtiene un puntero constante al componente de la entidad.
+     * @param entity Entidad a consultar.
+     * @return Puntero constante al componente, o nullptr si la entidad no lo posee.
+     */
     [[nodiscard]] const T* Get(Entity entity) const noexcept {
         if (!Has(entity)) {
             return nullptr;
@@ -82,6 +125,13 @@ public:
         return &m_denseData[m_sparse[entity.Index()]];
     }
 
+    /**
+     * @brief Construye o reemplaza in-place el componente de una entidad.
+     * @tparam Args Tipos de argumentos para el constructor de T.
+     * @param entity Entidad destino.
+     * @param args Argumentos reenviados al constructor de T.
+     * @return Referencia al componente almacenado en el arreglo denso.
+     */
     template <typename... Args>
     T& Emplace(Entity entity, Args&&... args) {
         if (Has(entity)) {
@@ -103,6 +153,11 @@ public:
         return m_denseData[denseIdx];
     }
 
+    /**
+     * @brief Elimina el componente de la entidad mediante swap-and-pop.
+     * @param entity Entidad cuyo componente se eliminará.
+     * @return true si existía y fue eliminado; false en caso contrario.
+     */
     bool Remove(Entity entity) noexcept override {
         if (!Has(entity)) {
             return false;
@@ -124,22 +179,49 @@ public:
         return true;
     }
 
+    /** @brief Vacía el pool reiniciando el arreglo disperso y el contador denso. */
     void Clear() noexcept override {
         m_sparse.fill(INVALID_INDEX);
         m_denseCount = 0;
     }
 
+    /**
+     * @brief Obtiene la cantidad de componentes activos.
+     * @return Número de componentes almacenados.
+     */
     [[nodiscard]] size_t Size() const noexcept override { return m_denseCount; }
+
+    /**
+     * @brief Obtiene la capacidad máxima del pool.
+     * @return Capacidad máxima (MaxCapacity).
+     */
     [[nodiscard]] size_t Capacity() const noexcept override { return MaxCapacity; }
 
+    /**
+     * @brief Obtiene un puntero mutable al arreglo denso de componentes.
+     * @return Puntero al primer componente del arreglo denso.
+     */
     [[nodiscard]] T* Data() noexcept { return m_denseData.data(); }
+
+    /**
+     * @brief Obtiene un puntero constante al arreglo denso de componentes.
+     * @return Puntero constante al primer componente del arreglo denso.
+     */
     [[nodiscard]] const T* Data() const noexcept { return m_denseData.data(); }
+
+    /**
+     * @brief Obtiene el arreglo paralelo de entidades correspondientes al arreglo denso.
+     * @return Puntero constante al arreglo de entidades.
+     */
     [[nodiscard]] const Entity* Entities() const noexcept { return m_denseToEntity.data(); }
 
-    // Iteradores estándar para bucles basados en rango
+    /** @brief Iterador inicial mutable para bucles basados en rango. */
     [[nodiscard]] T* begin() noexcept { return m_denseData.data(); }
+    /** @brief Iterador final mutable para bucles basados en rango. */
     [[nodiscard]] T* end() noexcept { return m_denseData.data() + m_denseCount; }
+    /** @brief Iterador inicial constante para bucles basados en rango. */
     [[nodiscard]] const T* begin() const noexcept { return m_denseData.data(); }
+    /** @brief Iterador final constante para bucles basados en rango. */
     [[nodiscard]] const T* end() const noexcept { return m_denseData.data() + m_denseCount; }
 
 private:

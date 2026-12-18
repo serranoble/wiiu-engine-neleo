@@ -19,15 +19,17 @@ namespace Neleo {
  */
 class ViewFrustum {
 public:
+    /// @brief Índices de los 6 planos del volumen de visión.
     enum PlaneIndex : uint32_t {
-        Left   = 0u,
-        Right  = 1u,
-        Bottom = 2u,
-        Top    = 3u,
-        Near   = 4u,
-        Far    = 5u
+        Left   = 0u, ///< Plano izquierdo.
+        Right  = 1u, ///< Plano derecho.
+        Bottom = 2u, ///< Plano inferior.
+        Top    = 3u, ///< Plano superior.
+        Near   = 4u, ///< Plano cercano.
+        Far    = 5u  ///< Plano lejano.
     };
 
+    /// @brief Construye un frustum sin inicializar sus planos.
     ViewFrustum() noexcept = default;
 
     /**
@@ -120,6 +122,11 @@ public:
         outCorners[7] = fc + up * fh - right * fw; // Far TL
     }
 
+    /**
+     * @brief Obtiene uno de los seis planos del frustum.
+     * @param idx Índice del plano (0 a 5).
+     * @return Referencia constante al plano solicitado.
+     */
     [[nodiscard]] const FrustumPlane& GetPlane(uint32_t idx) const noexcept {
         return m_planes[idx < 6u ? idx : 0u];
     }

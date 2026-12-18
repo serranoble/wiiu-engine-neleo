@@ -104,15 +104,16 @@ struct WorldChunkStats {
  */
 class WorldChunkManager {
 public:
-    static constexpr uint32_t WCHUNK_MAGIC = 0x4B484357u; // "WCHK" en Little-Endian
-    static constexpr uint32_t WCHUNK_VERSION = 1u;
-    static constexpr size_t WCHUNK_ALIGNMENT = 256u;
-    static constexpr uint32_t WCHUNK_FLAG_WSCENE_TEXT = 1u << 0;
-    static constexpr uint32_t WCHUNK_FLAG_CRC32_VALID = 1u << 1;
+    static constexpr uint32_t WCHUNK_MAGIC = 0x4B484357u;       ///< Firma mágica "WCHK" en Little-Endian.
+    static constexpr uint32_t WCHUNK_VERSION = 1u;              ///< Versión actual del formato binario `.wchunk`.
+    static constexpr size_t WCHUNK_ALIGNMENT = 256u;            ///< Alineamiento requerido en bytes para lecturas Zero-Copy.
+    static constexpr uint32_t WCHUNK_FLAG_WSCENE_TEXT = 1u << 0; ///< Bandera que indica payload textual `.wscene`.
+    static constexpr uint32_t WCHUNK_FLAG_CRC32_VALID = 1u << 1; ///< Bandera que indica checksum CRC-32 válido en cabecera.
 
-    static constexpr size_t MAX_TRACKED_CHUNKS = 32;
-    static constexpr size_t MAX_ENTITIES_PER_CHUNK = 64;
+    static constexpr size_t MAX_TRACKED_CHUNKS = 32;            ///< Máximo de celdas rastreadas simultáneamente.
+    static constexpr size_t MAX_ENTITIES_PER_CHUNK = 64;        ///< Máximo de entidades asociadas por celda.
 
+    /** @brief Constructor por defecto. */
     WorldChunkManager() noexcept = default;
     /// @note El propietario debe invocar ClearRegistry(world) o UnloadAll(world) antes de destruir
     ///       WorldChunkManager para liberar entidades y solicitudes VFS pendientes de forma explicita.

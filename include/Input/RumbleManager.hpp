@@ -12,12 +12,15 @@
 
 namespace Neleo {
 
+/**
+ * @brief Identificador de ranura de jugador o dispositivo físico para hápticos.
+ */
 enum class PlayerIndex : uint8_t {
-    Player1 = 0,
-    Player2 = 1,
-    Player3 = 2,
-    Player4 = 3,
-    GamePad = 4 // Canal directo para el GamePad DRC (o alias de Player1 cuando usa GamePad)
+    Player1 = 0, ///< Ranura del jugador 1.
+    Player2 = 1, ///< Ranura del jugador 2.
+    Player3 = 2, ///< Ranura del jugador 3.
+    Player4 = 3, ///< Ranura del jugador 4.
+    GamePad = 4  ///< Canal directo para el GamePad DRC (o alias de Player1 cuando usa GamePad).
 };
 
 /**
@@ -42,6 +45,10 @@ enum class RumblePreset : uint8_t {
  */
 class RumbleManager {
 public:
+    /**
+     * @brief Obtiene la instancia única del gestor de vibración.
+     * @return Referencia al singleton RumbleManager.
+     */
     static RumbleManager& Instance() noexcept {
         static RumbleManager instance;
         return instance;
@@ -52,9 +59,19 @@ public:
     RumbleManager(RumbleManager&&) = delete;
     RumbleManager& operator=(RumbleManager&&) = delete;
 
+    /** @brief Inicializa el gestor de vibración y apaga los actuadores por seguridad. */
     void Init();
+
+    /**
+     * @brief Actualiza los temporizadores de vibración y modulación por pulsos.
+     * @param dt Tiempo transcurrido desde el último fotograma en segundos.
+     */
     void Update(float dt);
+
+    /** @brief Detiene inmediatamente la vibración en todos los canales activos. */
     void StopAll() noexcept;
+
+    /** @brief Detiene todos los actuadores y cierra el gestor de vibración. */
     void Shutdown() noexcept;
 
     /**
@@ -67,14 +84,22 @@ public:
 
     /**
      * @brief Dispara un preset háptico canónico.
+     * @param player Ranura de jugador o dispositivo destino.
+     * @param preset Preset háptico predefinido.
      */
     void PlayPreset(PlayerIndex player, RumblePreset preset);
 
     /**
      * @brief Detiene la vibración en un jugador específico de inmediato.
+     * @param player Ranura de jugador o dispositivo destino.
      */
     void StopRumble(PlayerIndex player) noexcept;
 
+    /**
+     * @brief Indica si un canal de vibración se encuentra activo actualmente.
+     * @param player Ranura de jugador o dispositivo consultado.
+     * @return true si el actuador tiene vibración pendiente.
+     */
     [[nodiscard]] bool IsRumbling(PlayerIndex player) const noexcept;
 
 private:

@@ -11,7 +11,7 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-336] Sistema ECS de Muestreo de Animación y Cálculo de Skinning Matrices.
+ * @brief Sistema ECS de muestreo de animación y cálculo de matrices de skinning.
  * 
  * Basado en Jason Gregory (Game Engine Architecture, 3rd Ed., Cap. 11.2 & 11.3).
  * Resuelve la jerarquía de huesos en un solo forward loop O(N) lineal sin recursión,
@@ -19,6 +19,11 @@ namespace Neleo {
  */
 class AnimationSystem {
 public:
+    /**
+     * @brief Actualiza los animadores activos y calcula las matrices de skinning del mundo ECS.
+     * @param world Mundo ECS activo.
+     * @param dt Delta de tiempo del frame en segundos.
+     */
     static void Update(ECSWorld& world, float dt);
 };
 

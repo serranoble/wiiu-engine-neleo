@@ -16,24 +16,24 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-482 / Fase 6 GEA 4a Ed.] Bloque uniforme compacto SH L2 (Sloan, 2002)
+ * @brief Bloque uniforme compacto SH L2 (Sloan, 2002)
  *        alineado a 256 bytes para constante KC2 en AMD Latte GX2 y UBO std140 en OpenGL 3.3 Core.
  *
- * Los primeros 7 vec4 (shAr..shC, 28 floats) se envian directamente a los shaders PBR
+ * Los primeros 7 vec4 (`shAr..shC`, 28 floats) se envían directamente a los shaders PBR
  * opacos; los 9 vec4 restantes almacenan metadatos espaciales de grilla y relleno de 256 B.
  */
 struct alignas(256) SHProbeUniformBlock {
-    float shAr[4]{};        // k1*c3, k1*c1, k1*c2, k0*c0 - k2b*c6 (Canal Rojo)
-    float shAg[4]{};        // Canal Verde
-    float shAb[4]{};        // Canal Azul
-    float shBr[4]{};        // k2a*c4, k2a*c5, 3*k2b*c6, k2a*c7 (Canal Rojo)
-    float shBg[4]{};        // Canal Verde
-    float shBb[4]{};        // Canal Azul
-    float shC[4]{};         // rgb = k2c*c8 (x^2 - y^2), w = blendWeight [0..1] (0 = desactivado)
-    float gridMin[4]{};     // xyz = boundsMin, w = reserved
-    float gridInvSize[4]{}; // xyz = 1 / boundsSize, w = reserved
-    float gridMeta[4]{};    // xyz = dimX, dimY, dimZ; w = activeProbeCount
-    float reserved[24]{};   // Completa exactamente 64 floats (256 bytes)
+    float shAr[4]{};        ///< Coeficientes SH lineales/constantes del canal rojo.
+    float shAg[4]{};        ///< Coeficientes SH lineales/constantes del canal verde.
+    float shAb[4]{};        ///< Coeficientes SH lineales/constantes del canal azul.
+    float shBr[4]{};        ///< Coeficientes SH cuadráticos del canal rojo.
+    float shBg[4]{};        ///< Coeficientes SH cuadráticos del canal verde.
+    float shBb[4]{};        ///< Coeficientes SH cuadráticos del canal azul.
+    float shC[4]{};         ///< Término cuadrático final RGB y peso de mezcla en W (`[0..1]`, 0 = desactivado).
+    float gridMin[4]{};     ///< Coordenadas mínimas de la grilla en XYZ.
+    float gridInvSize[4]{}; ///< Inverso del tamaño de la grilla en XYZ.
+    float gridMeta[4]{};    ///< Dimensiones de la grilla (dimX, dimY, dimZ) y cantidad de sondas activas en W.
+    float reserved[24]{};   ///< Relleno hasta completar exactamente 64 floats (256 bytes).
 };
 
 static_assert(sizeof(SHProbeUniformBlock) == 256u,
@@ -48,11 +48,12 @@ static_assert(alignof(SHProbeUniformBlock) == 256u,
  * si la radiancia entrante es uniforme L=1 en toda la esfera, EvaluateIrradiance(N) == 1.
  */
 struct SHProbeL2 {
-    static constexpr uint32_t NUM_COEFFS = 9u;
+    static constexpr uint32_t NUM_COEFFS = 9u; ///< Número de bandas armónicas esféricas por canal RGB.
 
-    float coeffs[NUM_COEFFS][3]{};
-    uint32_t sampleCount{0u};
+    float coeffs[NUM_COEFFS][3]{}; ///< Coeficientes SH L2 para los canales RGB.
+    uint32_t sampleCount{0u};      ///< Cantidad de muestras acumuladas en la sonda.
 
+    /** @brief Reinicia a cero los coeficientes y el contador de muestras. */
     void Clear() noexcept;
 
     /**
@@ -64,37 +65,51 @@ struct SHProbeL2 {
     void AccumulateRadianceSample(const Point3D& dir, const Point3D& radiance, float weight = 1.0f) noexcept;
 
     /**
-     * @brief Evalua la irradiancia RGB difusa en la direccion normal N (suma analitica 9 bandas).
+     * @brief Evalúa la irradiancia RGB difusa en la dirección normal N (suma analítica de 9 bandas).
+     * @param normal Vector normal unitario de la superficie.
+     * @return Irradiancia RGB lineal evaluada.
      */
     [[nodiscard]] Point3D EvaluateIrradiance(const Point3D& normal) const noexcept;
 
     /**
      * @brief Empaqueta los 9 coeficientes SH L2 al formato polinomial de Sloan (7 vec4s).
+     * @param outBlock Bloque uniforme de salida de 256 bytes.
+     * @param blendWeight Peso de mezcla en el rango [0, 1].
      */
     void PackToUniformBlock(SHProbeUniformBlock& outBlock, float blendWeight = 1.0f) const noexcept;
 
     /**
-     * @brief Evalua el bloque compacto SHProbeUniformBlock en CPU (paridad exacta con el shader GPU).
+     * @brief Evalúa el bloque compacto `SHProbeUniformBlock` en CPU con paridad exacta respecto al shader GPU.
+     * @param block Bloque uniforme empaquetado.
+     * @param normal Vector normal unitario de la superficie.
+     * @return Irradiancia RGB lineal evaluada.
      */
     [[nodiscard]] static Point3D EvaluatePackedBlock(const SHProbeUniformBlock& block,
                                                      const Point3D& normal) noexcept;
 };
 
 /**
- * @brief [OPT-482 / Fase 6 GEA 4a Ed.] Grilla 3D Zero-Alloc de Light Probes SH L2
- *        con muestreo estocastico progresivo en CPU (1 sonda/frame via BVH + PCG32) e interpolacion trilineal.
+ * @brief Grilla 3D sin asignaciones dinámicas de Light Probes SH L2
+ *        con muestreo estocástico progresivo en CPU e interpolación trilineal.
  */
 class LightProbeGrid {
 public:
-    static constexpr uint32_t MAX_PROBES = 64u;
-    static constexpr uint32_t MAX_RAYS_PER_STEP = 128u;
-    static constexpr uint32_t SERIAL_MAGIC = 0x4C504731u; // "LPG1"
-    static constexpr uint32_t SERIAL_VERSION = 1u;
+    static constexpr uint32_t MAX_PROBES = 64u;         ///< Capacidad máxima de sondas en la grilla.
+    static constexpr uint32_t MAX_RAYS_PER_STEP = 128u; ///< Máximo de rayos por paso de horneado estocástico.
+    static constexpr uint32_t SERIAL_MAGIC = 0x4C504731u; ///< Firma mágica binaria `"LPG1"`.
+    static constexpr uint32_t SERIAL_VERSION = 1u;      ///< Versión del formato de serialización binaria.
 
+    /** @brief Constructor por defecto. */
     LightProbeGrid() noexcept = default;
 
     /**
-     * @brief Configura el volumen AABB y dimensiones de la grilla (dimX * dimY * dimZ <= 64).
+     * @brief Configura el volumen AABB y dimensiones de la grilla (`dimX * dimY * dimZ <= 64`).
+     * @param boundsMin Esquina mínima del volumen en espacio mundo.
+     * @param boundsMax Esquina máxima del volumen en espacio mundo.
+     * @param dimX Número de sondas en el eje X.
+     * @param dimY Número de sondas en el eje Y.
+     * @param dimZ Número de sondas en el eje Z.
+     * @return true si la configuración es válida; false en caso contrario.
      */
     bool Configure(const Point3D& boundsMin,
                    const Point3D& boundsMax,
@@ -102,19 +117,45 @@ public:
                    uint32_t dimY,
                    uint32_t dimZ) noexcept;
 
+    /** @brief Limpia los datos de todas las sondas manteniendo la geometría de la grilla. */
     void ClearProbes() noexcept;
 
+    /** @brief Indica si la grilla ha sido configurada. @return true si tiene sondas activas. */
     [[nodiscard]] bool IsConfigured() const noexcept { return m_probeCount > 0u; }
+    /** @brief Obtiene el número total de sondas configuradas. @return Cantidad de sondas. */
     [[nodiscard]] uint32_t GetProbeCount() const noexcept { return m_probeCount; }
+    /** @brief Obtiene la dimensión en el eje X. @return Número de sondas en X. */
     [[nodiscard]] uint32_t GetDimX() const noexcept { return m_dimX; }
+    /** @brief Obtiene la dimensión en el eje Y. @return Número de sondas en Y. */
     [[nodiscard]] uint32_t GetDimY() const noexcept { return m_dimY; }
+    /** @brief Obtiene la dimensión en el eje Z. @return Número de sondas en Z. */
     [[nodiscard]] uint32_t GetDimZ() const noexcept { return m_dimZ; }
+    /** @brief Obtiene la esquina mínima del volumen de la grilla. @return Referencia constante a Point3D. */
     [[nodiscard]] const Point3D& GetBoundsMin() const noexcept { return m_boundsMin; }
+    /** @brief Obtiene la esquina máxima del volumen de la grilla. @return Referencia constante a Point3D. */
     [[nodiscard]] const Point3D& GetBoundsMax() const noexcept { return m_boundsMax; }
+    /** @brief Obtiene el índice de la siguiente sonda a hornear en round-robin. @return Índice de sonda. */
     [[nodiscard]] uint32_t GetNextBakeProbeIndex() const noexcept { return m_nextBakeProbe; }
 
+    /**
+     * @brief Calcula la posición en espacio mundo de una sonda por su índice lineal.
+     * @param probeIndex Índice lineal de la sonda.
+     * @return Posición 3D de la sonda.
+     */
     [[nodiscard]] Point3D GetProbeWorldPosition(uint32_t probeIndex) const noexcept;
+
+    /**
+     * @brief Obtiene un puntero constante a la sonda en el índice indicado.
+     * @param probeIndex Índice lineal de la sonda.
+     * @return Puntero a SHProbeL2 o nullptr si está fuera de rango.
+     */
     [[nodiscard]] const SHProbeL2* GetProbe(uint32_t probeIndex) const noexcept;
+
+    /**
+     * @brief Asigna manualmente los datos de una sonda en el índice indicado.
+     * @param probeIndex Índice lineal de la sonda.
+     * @param probe Datos de la sonda SH L2 a copiar.
+     */
     void SetProbe(uint32_t probeIndex, const SHProbeL2& probe) noexcept;
 
     /**

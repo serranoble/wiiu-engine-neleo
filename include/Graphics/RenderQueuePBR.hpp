@@ -18,39 +18,43 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-459] Cubetas de ordenamiento de la Render Queue PBR del motor.
+ * @brief Cubetas de ordenamiento de la Render Queue PBR del motor.
  *
- * 0 = Opaque      : Front-to-Back (maximiza rechazo Early-Z / HiZ en AMD Latte y OpenGL 3.3).
- * 1 = AlphaCutout : Front-to-Back tras los opacos (Early-Z descarta pixeles ocultos antes del discard).
- * 2 = Transparent : Back-to-Front (blending correcto automatico sin ordenamiento manual en escenas).
+ * - `0 = Opaque`: Front-to-Back (maximiza rechazo Early-Z / HiZ en AMD Latte y OpenGL 3.3).
+ * - `1 = AlphaCutout`: Front-to-Back tras los opacos (Early-Z descarta píxeles ocultos antes del discard).
+ * - `2 = Transparent`: Back-to-Front (blending correcto automático sin ordenamiento manual en escenas).
  */
 enum class RenderBucket : uint8_t {
-    Opaque      = 0u,
-    AlphaCutout = 1u,
-    Transparent = 2u
+    Opaque      = 0u, ///< Geometría opaca ordenada Front-to-Back.
+    AlphaCutout = 1u, ///< Geometría con recorte alfa ordenada Front-to-Back.
+    Transparent = 2u  ///< Geometría translúcida ordenada Back-to-Front.
 };
 
 /**
- * @brief Payload compacto de material sin alignas(256) ni reservedPad[48] (~88 B vs 512 B).
- * Evita inflacion de memoria y mantiene la RenderQueuePBR cache-friendly en IBM Espresso L1D/L2.
+ * @brief Payload compacto de material sin `alignas(256)` ni relleno excesivo (~88 B vs 512 B).
+ * Evita inflación de memoria y mantiene la `RenderQueuePBR` amigable con caché L1D/L2.
  */
 struct CompactMaterialPBR {
-    float albedoTint[4]{1.0f, 1.0f, 1.0f, 1.0f};
-    float materialParams[4]{0.0f, 1.0f, 2.0f, 0.38f};
-    float pbrParams[4]{0.5f, 0.0f, 1.0f, 0.0f};
-    float emissive[4]{0.0f, 0.0f, 0.0f, 0.0f};
-    float advancedPbrParams[4]{0.0f, 0.12f, 0.0f, 0.0f};
-    float pomSssParams[4]{0.04f, 6.0f, 0.95f, 0.28f};
-    RHITexturePtr diffuseTexture{nullptr};
-    RHITexturePtr envCubeMap{nullptr};
-    RHITexturePtr lightmapTexture{nullptr};
-    uint16_t shaderId{0u};
-    MaterialDomain domain{MaterialDomain::StandardPBR};
-    BlendMode blendMode{BlendMode::Opaque};
-    bool depthTest{true};
-    bool depthWrite{true};
-    bool backfaceCull{true};
+    float albedoTint[4]{1.0f, 1.0f, 1.0f, 1.0f};      ///< Tinte RGBA del albedo base.
+    float materialParams[4]{0.0f, 1.0f, 2.0f, 0.38f}; ///< Parámetros de textura, normal map y luz ambiental.
+    float pbrParams[4]{0.5f, 0.0f, 1.0f, 0.0f};       ///< Rugosidad, metalicidad, oclusión y reflexión.
+    float emissive[4]{0.0f, 0.0f, 0.0f, 0.0f};        ///< Color e intensidad emisiva RGB.
+    float advancedPbrParams[4]{0.0f, 0.12f, 0.0f, 0.0f}; ///< Parámetros PBR avanzados (clearcoat, etc.).
+    float pomSssParams[4]{0.04f, 6.0f, 0.95f, 0.28f}; ///< Parámetros de Parallax Occlusion Mapping y Subsurface Scattering.
+    RHITexturePtr diffuseTexture{nullptr};            ///< Textura difusa principal.
+    RHITexturePtr envCubeMap{nullptr};                ///< Cubemap de entorno para reflexiones.
+    RHITexturePtr lightmapTexture{nullptr};           ///< Textura de lightmap horneado.
+    uint16_t shaderId{0u};                            ///< Identificador del shader asignado.
+    MaterialDomain domain{MaterialDomain::StandardPBR}; ///< Dominio de sombreado del material.
+    BlendMode blendMode{BlendMode::Opaque};           ///< Modo de mezcla alfa.
+    bool depthTest{true};                             ///< Habilita prueba de profundidad.
+    bool depthWrite{true};                            ///< Habilita escritura de profundidad.
+    bool backfaceCull{true};                          ///< Habilita descarte de caras traseras.
 
+    /**
+     * @brief Copia los datos desde un `MaterialPropertyBlock` completo al formato compacto.
+     * @param src Bloque de propiedades de origen.
+     */
     void FromBlock(const MaterialPropertyBlock& src) noexcept {
         std::memcpy(albedoTint, src.ubo.albedoTint, sizeof(albedoTint));
         std::memcpy(materialParams, src.ubo.materialParams, sizeof(materialParams));
@@ -69,6 +73,10 @@ struct CompactMaterialPBR {
         backfaceCull = src.backfaceCull;
     }
 
+    /**
+     * @brief Vuelca los datos compactos hacia un `MaterialPropertyBlock` completo.
+     * @param dst Bloque de propiedades de destino.
+     */
     void ToBlock(MaterialPropertyBlock& dst) const noexcept {
         std::memcpy(dst.ubo.albedoTint, albedoTint, sizeof(albedoTint));
         std::memcpy(dst.ubo.materialParams, materialParams, sizeof(materialParams));
@@ -88,23 +96,32 @@ struct CompactMaterialPBR {
     }
 };
 
+/**
+ * @brief Comando de renderizado PBR compacto listo para encolar y ordenar.
+ */
 struct RenderCommandPBR {
-    const StaticMesh* mesh{nullptr};
-    Matrix4x4 modelMatrix{};
-    CompactMaterialPBR material{};
-    uint32_t shadingMode{0u};
+    const StaticMesh* mesh{nullptr}; ///< Malla estática a renderizar.
+    Matrix4x4 modelMatrix{};         ///< Matriz de transformación de modelo a mundo.
+    CompactMaterialPBR material{};   ///< Material compacto asociado.
+    uint32_t shadingMode{0u};        ///< Modo de sombreado activo.
 };
 static_assert(sizeof(RenderCommandPBR) <= 208u, "RenderCommandPBR debe permanecer compacto (<= 208 B, sin alignas(256))");
 
 /**
- * @brief Entrada ligera de 16 bytes para ordenamiento L1D cache-friendly (256 x 16 B = 4 KB).
+ * @brief Entrada ligera de 16 bytes para ordenamiento amigable con caché L1D (256 x 16 B = 4 KB).
  */
 struct SortEntryPBR {
-    uint64_t sortKey{0u};
-    uint32_t cmdIndex{0u};
+    uint64_t sortKey{0u};  ///< Clave de ordenamiento de 64 bits.
+    uint32_t cmdIndex{0u}; ///< Índice del comando en el arreglo de comandos.
 };
 static_assert(sizeof(SortEntryPBR) == 16u, "SortEntryPBR debe medir 16 bytes");
 
+/**
+ * @brief Clasifica un material en su cubeta de renderizado correspondiente.
+ * @param material Bloque de propiedades del material.
+ * @param shadingMode Modo de sombreado activo.
+ * @return Cubeta `RenderBucket` asignada.
+ */
 [[nodiscard]] inline RenderBucket ClassifyRenderBucket(const MaterialPropertyBlock& material,
                                                        uint32_t shadingMode) noexcept {
     if (material.blendMode == BlendMode::AlphaBlend || material.blendMode == BlendMode::Additive) {
@@ -117,6 +134,12 @@ static_assert(sizeof(SortEntryPBR) == 16u, "SortEntryPBR debe medir 16 bytes");
     return RenderBucket::Opaque;
 }
 
+/**
+ * @brief Cuantiza una distancia de profundidad positiva a un entero de 16 bits.
+ * @param dist Distancia en metros.
+ * @param maxDist Distancia máxima de normalización en metros.
+ * @return Valor cuantizado en el rango [0, 65535].
+ */
 [[nodiscard]] inline uint16_t QuantizeDepth16(float dist, float maxDist = 256.0f) noexcept {
     if (!std::isfinite(dist) || dist <= 0.0f) {
         return 0u;
@@ -215,16 +238,27 @@ static_assert(sizeof(SortEntryPBR) == 16u, "SortEntryPBR debe medir 16 bytes");
 }
 
 /**
- * @brief [OPT-459] Cola de renderizado Zero-Alloc (capacidad fija en memoria plana + SortEntryPBR 16B).
- * Compartida por ForwardRendererGX2 (Wii U) y ForwardRendererGL (Windows / ROG Ally).
+ * @brief Cola de renderizado PBR sin asignaciones dinámicas (capacidad fija en memoria plana + `SortEntryPBR` 16 B).
+ * Compartida por `ForwardRendererGX2` (Wii U) y `ForwardRendererGL` (Windows / ROG Ally).
+ * @tparam Capacity Capacidad máxima de comandos en la cola.
  */
 template <uint32_t Capacity = 256u>
 class BasicRenderQueuePBR {
 public:
-    static constexpr uint32_t MAX_COMMANDS = Capacity;
+    static constexpr uint32_t MAX_COMMANDS = Capacity; ///< Capacidad máxima de comandos soportada.
 
+    /** @brief Reinicia la cola descartando todos los comandos encolados. */
     void Clear() noexcept { m_count = 0u; }
 
+    /**
+     * @brief Encola una malla con su material y calcula su clave de ordenamiento.
+     * @param mesh Malla estática a renderizar.
+     * @param modelMatrix Matriz de modelo a mundo.
+     * @param material Bloque de propiedades del material.
+     * @param shadingMode Modo de sombreado activo.
+     * @param camPos Posición de la cámara para cálculo de profundidad.
+     * @return true si el comando se encoló; false si la cola está llena.
+     */
     [[nodiscard]] bool Submit(const StaticMesh& mesh,
                               const Matrix4x4& modelMatrix,
                               const MaterialPropertyBlock& material,
@@ -245,6 +279,7 @@ public:
         return true;
     }
 
+    /** @brief Ordena los comandos encolados según su clave de 64 bits. */
     void Sort() noexcept {
         if (m_count <= 1u) {
             return;
@@ -255,7 +290,14 @@ public:
                   });
     }
 
+    /** @brief Obtiene el número de comandos encolados. @return Cantidad de comandos. */
     [[nodiscard]] uint32_t GetCount() const noexcept { return m_count; }
+
+    /**
+     * @brief Obtiene el comando ordenado en la posición indicada.
+     * @param sortedIdx Índice dentro de la lista ya ordenada.
+     * @return Referencia constante a RenderCommandPBR.
+     */
     [[nodiscard]] const RenderCommandPBR& GetSortedCommand(uint32_t sortedIdx) const noexcept {
         return m_commands[m_sortEntries[sortedIdx].cmdIndex];
     }
@@ -329,6 +371,7 @@ private:
     uint32_t m_count{0u};
 };
 
+/// Alias de cola de render PBR estándar con capacidad para hasta 256 comandos por frame.
 using RenderQueuePBR = BasicRenderQueuePBR<256u>;
 static_assert(sizeof(RenderQueuePBR) <= 65536u, "RenderQueuePBR debe mantenerse <= 64 KB");
 

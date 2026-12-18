@@ -16,19 +16,38 @@ namespace Neleo {
  * @brief Caja delimitadora 2D alineada a los ejes (AABB).
  */
 struct AABB2D {
-    float minX{0.0f};
-    float minY{0.0f};
-    float maxX{0.0f};
-    float maxY{0.0f};
+    float minX{0.0f}; ///< Coordenada X mínima de la caja.
+    float minY{0.0f}; ///< Coordenada Y mínima de la caja.
+    float maxX{0.0f}; ///< Coordenada X máxima de la caja.
+    float maxY{0.0f}; ///< Coordenada Y máxima de la caja.
 
+    /**
+     * @brief Construye un AABB 2D a partir de su centro y semiejes.
+     * @param cx Coordenada X del centro.
+     * @param cy Coordenada Y del centro.
+     * @param halfW Semiancho en X.
+     * @param halfH Semialto en Y.
+     * @return Caja delimitadora resultante.
+     */
     [[nodiscard]] static constexpr AABB2D FromCenter(float cx, float cy, float halfW, float halfH) noexcept {
         return AABB2D{cx - halfW, cy - halfH, cx + halfW, cy + halfH};
     }
 
+    /**
+     * @brief Comprueba si esta caja se solapa con otra.
+     * @param o Otra caja AABB 2D.
+     * @return `true` si ambas cajas se intersecan.
+     */
     [[nodiscard]] constexpr bool Intersects(const AABB2D& o) const noexcept {
         return (minX < o.maxX) && (maxX > o.minX) && (minY < o.maxY) && (maxY > o.minY);
     }
 
+    /**
+     * @brief Comprueba si un punto está contenido dentro de la caja.
+     * @param px Coordenada X del punto.
+     * @param py Coordenada Y del punto.
+     * @return `true` si el punto está dentro o sobre el borde del AABB.
+     */
     [[nodiscard]] constexpr bool Contains(float px, float py) const noexcept {
         return (px >= minX) && (px <= maxX) && (py >= minY) && (py <= maxY);
     }
@@ -38,44 +57,44 @@ struct AABB2D {
  * @brief Círculo 2D para colisiones radiales.
  */
 struct Circle2D {
-    float cx{0.0f};
-    float cy{0.0f};
-    float radius{16.0f};
+    float cx{0.0f};     ///< Coordenada X del centro.
+    float cy{0.0f};     ///< Coordenada Y del centro.
+    float radius{16.0f}; ///< Radio del círculo.
 };
 
 /**
  * @brief Caja orientada 2D (OBB) con rotación en radianes.
  */
 struct OBB2D {
-    float cx{0.0f};
-    float cy{0.0f};
-    float halfW{16.0f};
-    float halfH{16.0f};
-    float rotationRad{0.0f};
+    float cx{0.0f};          ///< Coordenada X del centro.
+    float cy{0.0f};          ///< Coordenada Y del centro.
+    float halfW{16.0f};      ///< Semiancho local.
+    float halfH{16.0f};      ///< Semialto local.
+    float rotationRad{0.0f}; ///< Ángulo de rotación en radianes.
 };
 
 /**
  * @brief Resultado de contacto 2D con normal de separación (de A hacia B) y penetración.
  */
 struct ContactManifold2D {
-    bool hit{false};
-    float normalX{0.0f};
-    float normalY{0.0f};
-    float penetration{0.0f};
-    float contactX{0.0f};
-    float contactY{0.0f};
+    bool hit{false};         ///< Indica si hubo colisión.
+    float normalX{0.0f};     ///< Componente X de la normal de separación (de A hacia B).
+    float normalY{0.0f};     ///< Componente Y de la normal de separación (de A hacia B).
+    float penetration{0.0f}; ///< Profundidad de penetración en unidades de mundo.
+    float contactX{0.0f};    ///< Coordenada X aproximada del punto de contacto.
+    float contactY{0.0f};    ///< Coordenada Y aproximada del punto de contacto.
 };
 
 /**
  * @brief Resultado de raycast o swept AABB en 2D.
  */
 struct RaycastHit2D {
-    bool hit{false};
-    float t{1.0f};
-    float pointX{0.0f};
-    float pointY{0.0f};
-    float normalX{0.0f};
-    float normalY{0.0f};
+    bool hit{false};     ///< Indica si el rayo o barrido impactó.
+    float t{1.0f};       ///< Fracción normalizada del impacto en `[0, 1]`.
+    float pointX{0.0f};  ///< Coordenada X del punto de impacto.
+    float pointY{0.0f};  ///< Coordenada Y del punto de impacto.
+    float normalX{0.0f}; ///< Componente X de la normal de la superficie impactada.
+    float normalY{0.0f}; ///< Componente Y de la normal de la superficie impactada.
 };
 
 /**

@@ -83,7 +83,9 @@ struct PostProcessHDRSettings {
  */
 class PostProcessHDRGX2 {
 public:
+    /** @brief Constructor por defecto. */
     PostProcessHDRGX2() noexcept = default;
+    /** @brief Destructor que libera los recursos gráficos del pipeline HDR. */
     ~PostProcessHDRGX2() { Shutdown(); }
 
     PostProcessHDRGX2(const PostProcessHDRGX2&) = delete;
@@ -115,20 +117,35 @@ public:
 
     /** @name Consultas de estado y acceso a Render Targets
      *  @{ */
+    /** @brief Indica si el pipeline HDR está inicializado. @return true si está listo. */
     [[nodiscard]] bool IsReady() const noexcept { return m_initialized; }
+    /** @brief Indica si se resolvieron todos los slots de samplers de los shaders. @return true si están disponibles. */
     [[nodiscard]] bool HasAllSamplerSlots() const noexcept { return m_initialized && m_hasReflectedSamplers; }
+    /** @brief Indica si el pase de antialiasing FXAA está listo. @return true si está listo. */
     [[nodiscard]] bool IsFXAAReady() const noexcept { return m_initialized && m_ldrRT.IsReady() && m_fxaaReady; }
+    /** @brief Indica si el pase SSAO está listo para ejecutarse. @return true si está listo. */
     [[nodiscard]] bool IsSSAOReady() const noexcept { return m_initialized && m_ssaoPass.IsReady() && m_hdrRT.HasSampleableDepth(); }
+    /** @brief Indica si el pase cinemático está listo para ejecutarse. @return true si está listo. */
     [[nodiscard]] bool IsCinematicPassReady() const noexcept { return m_initialized && m_cinematicPass.IsReady() && m_hdrRT.HasSampleableDepth(); }
+    /** @brief Indica si las texturas LUT 3D fueron cargadas correctamente. @return true si están listas. */
     [[nodiscard]] bool HasColorLUTs() const noexcept { return m_initialized && m_lutReady; }
+    /** @brief Obtiene el ancho del render target HDR en píxeles. @return Ancho en píxeles. */
     [[nodiscard]] uint32_t GetWidth() const noexcept { return m_width; }
+    /** @brief Obtiene el alto del render target HDR en píxeles. @return Alto en píxeles. */
     [[nodiscard]] uint32_t GetHeight() const noexcept { return m_height; }
+    /** @brief Obtiene referencia mutable al render target HDR principal. @return Referencia a RenderTargetGX2. */
     [[nodiscard]] RenderTargetGX2& GetHDRRenderTarget() noexcept { return m_hdrRT; }
+    /** @brief Obtiene referencia constante al render target HDR principal. @return Referencia constante a RenderTargetGX2. */
     [[nodiscard]] const RenderTargetGX2& GetHDRRenderTarget() const noexcept { return m_hdrRT; }
+    /** @brief Obtiene el primer render target auxiliar de bloom. @return Referencia constante a RenderTargetGX2. */
     [[nodiscard]] const RenderTargetGX2& GetBloomPingRenderTarget() const noexcept { return m_bloomPingRT; }
+    /** @brief Obtiene el segundo render target auxiliar de bloom. @return Referencia constante a RenderTargetGX2. */
     [[nodiscard]] const RenderTargetGX2& GetBloomPongRenderTarget() const noexcept { return m_bloomPongRT; }
+    /** @brief Obtiene el render target LDR intermedio previo a FXAA. @return Referencia constante a RenderTargetGX2. */
     [[nodiscard]] const RenderTargetGX2& GetLDRRenderTarget() const noexcept { return m_ldrRT; }
+    /** @brief Obtiene el pase SSAO interno. @return Referencia constante a SSAOPassGX2. */
     [[nodiscard]] const SSAOPassGX2& GetSSAOPass() const noexcept { return m_ssaoPass; }
+    /** @brief Obtiene el pase cinemático interno. @return Referencia constante a CinematicPostPassGX2. */
     [[nodiscard]] const CinematicPostPassGX2& GetCinematicPostPass() const noexcept { return m_cinematicPass; }
     /** @} */
 

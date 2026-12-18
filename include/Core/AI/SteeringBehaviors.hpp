@@ -32,7 +32,7 @@ public:
      * @param targetPos Posición del objetivo hacia el que se avanza.
      * @param currentVel Vector de velocidad actual.
      * @param maxSpeed Velocidad crucero máxima.
-     * @return Fuerza de dirección calculada $\mathbf{f}_{\text{seek}} = \mathbf{v}_{\text{deseada}} - \mathbf{v}_{\text{actual}}$.
+     * @return Fuerza de dirección calculada (`f_seek = v_deseada - v_actual`).
      */
     [[nodiscard]] static Point3D Seek(const Point3D& currentPos, 
                                       const Point3D& targetPos, 

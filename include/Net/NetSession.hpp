@@ -15,17 +15,19 @@
 
 namespace Neleo {
 
-/**
- * @brief Callbacks desacoplados sin asignaciones dinámicas (DIP).
- */
+/** @brief Tipo de función callback invocada al recibir un paquete UDP válido. */
 using UdpPacketCallback = void(*)(const NetPacketHeader& header, const uint8_t* payload, size_t payloadSize, void* userData);
+/** @brief Tipo de función callback invocada al recibir un mensaje TCP completo. */
 using TcpMessageCallback = void(*)(const uint8_t* payload, size_t payloadSize, void* userData);
 
+/**
+ * @brief Estados posibles del ciclo de vida de una sesión de red.
+ */
 enum class NetSessionState : uint8_t {
-    Disconnected = 0,
-    Connecting = 1,
-    Connected = 2,
-    TimedOut = 3
+    Disconnected = 0, ///< Sesión cerrada o sin iniciar.
+    Connecting = 1,   ///< Conexión TCP/UDP en progreso.
+    Connected = 2,    ///< Sesión activa con intercambio de paquetes.
+    TimedOut = 3      ///< Sesión expirada por falta de respuesta del servidor.
 };
 
 /**
@@ -37,12 +39,14 @@ enum class NetSessionState : uint8_t {
  */
 class NetSession {
 public:
-    static constexpr size_t SENT_WINDOW_SIZE = 64u;
-    static constexpr size_t TCP_BUFFER_CAPACITY = 2048u;
-    static constexpr float HEARTBEAT_INTERVAL_SEC = 0.5f;
-    static constexpr float CONNECTION_TIMEOUT_SEC = 5.0f;
+    static constexpr size_t SENT_WINDOW_SIZE = 64u;       ///< Tamaño de la ventana deslizante de paquetes UDP enviados.
+    static constexpr size_t TCP_BUFFER_CAPACITY = 2048u;  ///< Capacidad fija en bytes de los búferes TCP RX/TX.
+    static constexpr float HEARTBEAT_INTERVAL_SEC = 0.5f; ///< Intervalo en segundos entre latidos automáticos.
+    static constexpr float CONNECTION_TIMEOUT_SEC = 5.0f; ///< Tiempo límite sin recepción antes de marcar timeout.
 
+    /** @brief Constructor por defecto. */
     NetSession() noexcept = default;
+    /** @brief Destructor que cierra la sesión activa. */
     ~NetSession() noexcept { Disconnect(); }
 
     NetSession(const NetSession&) = delete;
@@ -52,41 +56,78 @@ public:
 
     /**
      * @brief Inicia la sesión contra el servidor remoto (abre UDP local y conecta TCP no bloqueante).
+     * @param udpRemote Dirección remota del canal UDP.
+     * @param tcpRemote Dirección remota del canal TCP.
+     * @param localUdpPort Puerto UDP local (`0` para asignación efímera).
+     * @return true si ambos canales iniciaron correctamente.
      */
     bool Connect(const NetAddress& udpRemote, const NetAddress& tcpRemote, uint16_t localUdpPort = 0) noexcept;
+
+    /** @brief Cierra los sockets UDP/TCP y reinicia el estado de la sesión. */
     void Disconnect() noexcept;
 
     /**
      * @brief Bombea recepción/envío UDP y TCP, actualiza RTT/loss y emite heartbeats (0 heap allocs).
+     * @param dt Tiempo transcurrido desde el último fotograma en segundos.
      */
     void Update(float dt) noexcept;
 
     /**
      * @brief Envía un paquete UDP con cabecera de protocolo y seguimiento de secuencia/ACK.
+     * @param type Tipo de mensaje del protocolo.
+     * @param payload Puntero a la carga útil (puede ser nulo si `payloadSize == 0`).
+     * @param payloadSize Tamaño de la carga útil en bytes.
+     * @param tick Tick de simulación asociado.
+     * @return Resultado del envío.
      */
     NetResult SendUdpPacket(NetMessageType type, const uint8_t* payload, size_t payloadSize, uint16_t tick = 0) noexcept;
 
     /**
      * @brief Envía un mensaje de control por TCP con prefijo de longitud de 2 bytes (Network Byte Order).
+     * @param payload Puntero a la carga útil.
+     * @param payloadSize Tamaño de la carga útil en bytes.
+     * @return Resultado del envío.
      */
     NetResult SendTcpMessage(const uint8_t* payload, size_t payloadSize) noexcept;
+
+    /**
+     * @brief Envía una cadena de texto por el canal TCP enmarcado.
+     * @param text Vista de texto a enviar.
+     * @return Resultado del envío.
+     */
     NetResult SendTcpText(std::string_view text) noexcept;
 
+    /**
+     * @brief Registra el callback para paquetes UDP entrantes.
+     * @param cb Función callback.
+     * @param userData Puntero opaco de usuario.
+     */
     void SetUdpCallback(UdpPacketCallback cb, void* userData) noexcept {
         m_udpCallback = cb;
         m_udpUserData = userData;
     }
 
+    /**
+     * @brief Registra el callback para mensajes TCP entrantes.
+     * @param cb Función callback.
+     * @param userData Puntero opaco de usuario.
+     */
     void SetTcpCallback(TcpMessageCallback cb, void* userData) noexcept {
         m_tcpCallback = cb;
         m_tcpUserData = userData;
     }
 
+    /** @brief Obtiene el estado actual de la sesión. */
     [[nodiscard]] NetSessionState GetState() const noexcept { return m_state; }
+    /** @brief Indica si el canal TCP está conectado. */
     [[nodiscard]] bool IsTcpConnected() const noexcept { return m_tcpSocket.IsConnected(); }
+    /** @brief Indica si el socket UDP está abierto. */
     [[nodiscard]] bool IsUdpOpen() const noexcept { return m_udpSocket.IsOpen(); }
+    /** @brief Obtiene las estadísticas acumuladas de red. */
     [[nodiscard]] const NetStats& GetStats() const noexcept { return m_stats; }
+    /** @brief Obtiene el último número de secuencia local enviado. */
     [[nodiscard]] uint16_t GetLocalSequence() const noexcept { return m_localSequence; }
+    /** @brief Obtiene el último número de secuencia remoto recibido. */
     [[nodiscard]] uint16_t GetRemoteSequence() const noexcept { return m_remoteSequence; }
 
 private:

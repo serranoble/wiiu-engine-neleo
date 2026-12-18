@@ -28,46 +28,46 @@ static_assert(sizeof(SpriteVertex2D) == 32u, "SpriteVertex2D must be 32 bytes (1
  * @brief Modos de mezcla soportados por SpriteBatch2D.
  */
 enum class BlendMode2D : uint8_t {
-    Alpha              = 0,
-    PremultipliedAlpha = 1,
-    Additive           = 2,
-    Multiply           = 3
+    Alpha              = 0, ///< Mezcla alfa estándar (SrcAlpha, OneMinusSrcAlpha).
+    PremultipliedAlpha = 1, ///< Mezcla alfa premultiplicada (One, OneMinusSrcAlpha).
+    Additive           = 2, ///< Mezcla aditiva (SrcAlpha, One).
+    Multiply           = 3  ///< Mezcla multiplicativa (DstColor, OneMinusSrcAlpha).
 };
 
 /**
  * @brief Descriptor de emisión para un sprite 2D individual.
  */
 struct SpriteDrawDesc {
-    const GX2Texture* texture{nullptr};
-    float x{0.0f};
-    float y{0.0f};
-    float w{32.0f};
-    float h{32.0f};
-    float pivotX{0.5f};
-    float pivotY{0.5f};
-    float rotationRad{0.0f};
-    float u0{0.0f};
-    float v0{0.0f};
-    float u1{1.0f};
-    float v1{1.0f};
-    ColorRGBA color{255, 255, 255, 255};
-    int8_t sortingLayer{0};
-    int16_t orderInLayer{0};
-    BlendMode2D blendMode{BlendMode2D::Alpha};
-    TextureFilter2D filter{TextureFilter2D::Nearest};
-    bool flipX{false};
-    bool flipY{false};
+    const GX2Texture* texture{nullptr};              ///< Textura fuente (nullptr usa textura blanca 1x1 por defecto).
+    float x{0.0f};                                   ///< Posición X en espacio de mundo.
+    float y{0.0f};                                   ///< Posición Y en espacio de mundo.
+    float w{32.0f};                                  ///< Ancho del sprite en unidades de mundo.
+    float h{32.0f};                                  ///< Alto del sprite en unidades de mundo.
+    float pivotX{0.5f};                              ///< Pivote horizontal normalizado [0..1].
+    float pivotY{0.5f};                              ///< Pivote vertical normalizado [0..1].
+    float rotationRad{0.0f};                         ///< Rotación en radianes alrededor del pivote.
+    float u0{0.0f};                                  ///< Coordenada U izquierda.
+    float v0{0.0f};                                  ///< Coordenada V superior.
+    float u1{1.0f};                                  ///< Coordenada U derecha.
+    float v1{1.0f};                                  ///< Coordenada V inferior.
+    ColorRGBA color{255, 255, 255, 255};             ///< Tinte RGBA del sprite.
+    int8_t sortingLayer{0};                          ///< Capa de ordenación principal [-128..127].
+    int16_t orderInLayer{0};                         ///< Orden secundario dentro de la capa.
+    BlendMode2D blendMode{BlendMode2D::Alpha};       ///< Modo de mezcla.
+    TextureFilter2D filter{TextureFilter2D::Nearest};///< Filtro de muestreo de textura.
+    bool flipX{false};                               ///< Invierte horizontalmente las coordenadas U.
+    bool flipY{false};                               ///< Invierte verticalmente las coordenadas V.
 };
 
 /**
  * @brief Lote de emisión agrupado por textura, modo de mezcla y filtrado.
  */
 struct SpriteBatchRun {
-    const GX2Texture* texture{nullptr};
-    BlendMode2D blendMode{BlendMode2D::Alpha};
-    TextureFilter2D filter{TextureFilter2D::Nearest};
-    uint32_t firstVertex{0u};
-    uint32_t vertexCount{0u};
+    const GX2Texture* texture{nullptr};              ///< Textura asociada al lote.
+    BlendMode2D blendMode{BlendMode2D::Alpha};       ///< Modo de mezcla del lote.
+    TextureFilter2D filter{TextureFilter2D::Nearest};///< Filtro de textura del lote.
+    uint32_t firstVertex{0u};                        ///< Índice del primer vértice en el búfer.
+    uint32_t vertexCount{0u};                        ///< Cantidad de vértices del lote.
 };
 
 /**
@@ -75,10 +75,11 @@ struct SpriteBatchRun {
  */
 class SpriteBatch2D {
 public:
-    static constexpr uint32_t MAX_SPRITES  = 2048u;
-    static constexpr uint32_t MAX_VERTICES = MAX_SPRITES * 6u;
-    static constexpr uint32_t MAX_RUNS     = MAX_SPRITES;
+    static constexpr uint32_t MAX_SPRITES  = 2048u;            ///< Máximo de sprites encolables por lote.
+    static constexpr uint32_t MAX_VERTICES = MAX_SPRITES * 6u; ///< Máximo de vértices por lote (6 por quad).
+    static constexpr uint32_t MAX_RUNS     = MAX_SPRITES;      ///< Máximo de runs de estado por lote.
 
+    /** @brief Devuelve la instancia singleton de SpriteBatch2D. @return Referencia al singleton. */
     static SpriteBatch2D& Instance() noexcept;
 
     SpriteBatch2D(const SpriteBatch2D&) = delete;
@@ -178,11 +179,17 @@ public:
                                                  TextureFilter2D filter,
                                                  uintptr_t texPtr) noexcept;
 
+    /** @brief Indica si el renderizador 2D fue inicializado. @return true si está listo para dibujar. */
     [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+    /** @brief Devuelve la cantidad de sprites dibujados en el último End(). @return Número de sprites. */
     [[nodiscard]] uint32_t GetLastSpriteCount() const noexcept { return m_lastSpriteCount; }
+    /** @brief Devuelve la cantidad de draw calls emitidos en el último End(). @return Número de draw calls. */
     [[nodiscard]] uint32_t GetLastDrawCallCount() const noexcept { return m_lastDrawCallCount; }
+    /** @brief Devuelve la cantidad de sprites actualmente encolados antes de End(). @return Número de sprites en cola. */
     [[nodiscard]] uint32_t GetQueuedSpriteCount() const noexcept { return m_queuedCount; }
+    /** @brief Devuelve el puntero al arreglo de vértices construidos en CPU. @return Puntero constante a SpriteVertex2D. */
     [[nodiscard]] const SpriteVertex2D* GetBuiltVertices() const noexcept { return m_vertices.data(); }
+    /** @brief Devuelve la cantidad de vértices construidos en CPU. @return Número de vértices. */
     [[nodiscard]] uint32_t GetBuiltVertexCount() const noexcept { return m_vertexCount; }
 
 private:

@@ -15,16 +15,16 @@
 
 namespace Neleo {
 
-constexpr uint32_t MAX_KEYFRAMES_PER_TRACK = 64;
+constexpr uint32_t MAX_KEYFRAMES_PER_TRACK = 64; ///< Máximo de fotogramas clave por pista de articulación.
 
 /**
  * @brief Fotograma clave para una articulación específica.
  */
 struct JointKeyframe {
-    float time{0.0f};
-    Point3D translation{0.0f, 0.0f, 0.0f};
-    Quaternion rotation{Quaternion::Identity()};
-    Point3D scale{1.0f, 1.0f, 1.0f};
+    float time{0.0f};                              ///< Marca de tiempo del fotograma clave en segundos.
+    Point3D translation{0.0f, 0.0f, 0.0f};         ///< Traslación local.
+    Quaternion rotation{Quaternion::Identity()};   ///< Rotación local en cuaternión.
+    Point3D scale{1.0f, 1.0f, 1.0f};               ///< Escala local.
 };
 
 /**
@@ -32,14 +32,22 @@ struct JointKeyframe {
  * Ref: Jason Gregory, Game Engine Architecture (3rd Ed., Cap. 12.2 & 12.4).
  */
 struct JointTransform {
-    Point3D translation{0.0f, 0.0f, 0.0f};
-    Quaternion rotation{Quaternion::Identity()};
-    Point3D scale{1.0f, 1.0f, 1.0f};
+    Point3D translation{0.0f, 0.0f, 0.0f};         ///< Traslación local.
+    Quaternion rotation{Quaternion::Identity()};   ///< Rotación local en cuaternión.
+    Point3D scale{1.0f, 1.0f, 1.0f};               ///< Escala local.
 
+    /** @brief Convierte la pose SQT a una matriz de transformación 4x4. @return Matriz TRS resultante. */
     [[nodiscard]] Matrix4x4 ToMatrix() const noexcept {
         return Matrix4x4::FromTRS(translation, rotation, scale);
     }
 
+    /**
+     * @brief Interpola linealmente dos poses SQT (LERP para T/S y SLERP para R).
+     * @param a Pose inicial.
+     * @param b Pose final.
+     * @param alpha Factor de mezcla en [0, 1].
+     * @return Pose interpolada.
+     */
     static JointTransform Blend(const JointTransform& a, const JointTransform& b, float alpha) noexcept {
         const float w = std::clamp(alpha, 0.0f, 1.0f);
         if (w <= 0.0001f) return a;
@@ -128,9 +136,16 @@ struct JointTransform {
  * @brief Pista de animación con curvas temporales muestreadas para un hueso.
  */
 struct JointTrack {
-    uint32_t keyframeCount{0};
-    JointKeyframe keyframes[MAX_KEYFRAMES_PER_TRACK]{};
+    uint32_t keyframeCount{0};                            ///< Número de fotogramas clave válidos.
+    JointKeyframe keyframes[MAX_KEYFRAMES_PER_TRACK]{};   ///< Arreglo de fotogramas clave ordenados por tiempo.
 
+    /**
+     * @brief Muestrea la pista en un instante de tiempo dado mediante LERP/SLERP.
+     * @param time Tiempo de muestreo en segundos.
+     * @param outTrans Traslación interpolada de salida.
+     * @param outRot Rotación interpolada de salida.
+     * @param outScale Escala interpolada de salida.
+     */
     void Sample(float time, Point3D& outTrans, Quaternion& outRot, Point3D& outScale) const noexcept {
         if (keyframeCount == 0) {
             outTrans = Point3D{0.0f, 0.0f, 0.0f};
@@ -184,18 +199,23 @@ struct JointTrack {
 };
 
 /**
- * @brief [OPT-333] Clip de Animación Esquelética con pistas multihueso.
- * 
+ * @brief Clip de animación esquelética con pistas multihueso.
+ *
  * Basado en Jason Gregory (Game Engine Architecture, 3rd Ed., Cap. 11.3).
  */
 struct AnimationClip {
-    char name[32]{};
-    float duration{1.0f};
-    float frameRate{30.0f};
-    bool isLooping{true};
-    uint32_t jointCount{0};
-    JointTrack tracks[MAX_SKELETON_JOINTS]{};
+    char name[32]{};                                ///< Nombre identificador del clip.
+    float duration{1.0f};                           ///< Duración total del clip en segundos.
+    float frameRate{30.0f};                         ///< Tasa de fotogramas de referencia (FPS).
+    bool isLooping{true};                           ///< Indica si el clip se repite cíclicamente.
+    uint32_t jointCount{0};                         ///< Número de articulaciones con pista.
+    JointTrack tracks[MAX_SKELETON_JOINTS]{};       ///< Pistas de animación por articulación.
 
+    /**
+     * @brief Resuelve el tiempo efectivo de muestreo aplicando bucle o acotamiento.
+     * @param time Tiempo de entrada en segundos.
+     * @return Tiempo normalizado dentro de [0, duration].
+     */
     [[nodiscard]] float ResolveSampleTime(float time) const noexcept {
         if (!std::isfinite(time)) return 0.0f;
         if (isLooping && duration > 0.0f) {
@@ -205,6 +225,12 @@ struct AnimationClip {
         return std::clamp(time, 0.0f, duration);
     }
 
+    /**
+     * @brief Muestrea la pose completa del clip en formato SQT.
+     * @param time Tiempo de evaluación en segundos.
+     * @param outPoses Arreglo de salida de poses SQT.
+     * @param maxPoses Capacidad máxima del arreglo de salida.
+     */
     void SampleSQTPose(float time, JointTransform* outPoses, uint32_t maxPoses) const noexcept {
         if (!outPoses || maxPoses == 0) return;
 
@@ -215,6 +241,12 @@ struct AnimationClip {
         }
     }
 
+    /**
+     * @brief Muestrea la pose completa del clip como matrices locales 4x4.
+     * @param time Tiempo de evaluación en segundos.
+     * @param outLocalPoses Arreglo de salida de matrices locales.
+     * @param maxPoses Capacidad máxima del arreglo de salida.
+     */
     void SamplePose(float time, Matrix4x4* outLocalPoses, uint32_t maxPoses) const noexcept {
         if (!outLocalPoses || maxPoses == 0) return;
 
@@ -295,11 +327,11 @@ struct AnimationClip {
  * @brief Keyframe comprimido de 20 B: rotacion Smallest-Three (4 B) + tiempo y canales 16-bit.
  */
 struct CompressedJointKeyframe {
-    uint32_t rotSmallestThree{0u};
-    uint16_t timeNorm{0u};
-    uint16_t trans[3]{0u, 0u, 0u};
-    uint16_t scale[3]{0u, 0u, 0u};
-    uint16_t flags{0u};
+    uint32_t rotSmallestThree{0u}; ///< Cuaternión empaquetado en formato Smallest-Three (4 bytes).
+    uint16_t timeNorm{0u};         ///< Tiempo normalizado de 16 bits respecto a la duración del clip.
+    uint16_t trans[3]{0u, 0u, 0u}; ///< Traslación cuantizada en 16 bits por eje.
+    uint16_t scale[3]{0u, 0u, 0u}; ///< Escala cuantizada en 16 bits por eje.
+    uint16_t flags{0u};            ///< Banderas reservadas del keyframe.
 };
 
 static_assert(sizeof(CompressedJointKeyframe) == 20, "CompressedJointKeyframe must be 20 bytes");
@@ -308,18 +340,20 @@ static_assert(sizeof(CompressedJointKeyframe) == 20, "CompressedJointKeyframe mu
  * @brief Pista comprimida por hueso con rangos [min, extent] de traslacion y escala.
  */
 struct CompressedJointTrack {
-    Point3D transMin{0.0f, 0.0f, 0.0f};
-    Point3D transExtent{0.0f, 0.0f, 0.0f};
-    Point3D scaleMin{1.0f, 1.0f, 1.0f};
-    Point3D scaleExtent{0.0f, 0.0f, 0.0f};
-    uint16_t keyframeCount{0u};
-    uint16_t reserved{0u};
-    CompressedJointKeyframe keyframes[MAX_KEYFRAMES_PER_TRACK]{};
+    Point3D transMin{0.0f, 0.0f, 0.0f};      ///< Valor mínimo de traslación por eje.
+    Point3D transExtent{0.0f, 0.0f, 0.0f};   ///< Rango (extensión) de traslación por eje.
+    Point3D scaleMin{1.0f, 1.0f, 1.0f};      ///< Valor mínimo de escala por eje.
+    Point3D scaleExtent{0.0f, 0.0f, 0.0f};   ///< Rango (extensión) de escala por eje.
+    uint16_t keyframeCount{0u};              ///< Número de keyframes válidos en la pista.
+    uint16_t reserved{0u};                   ///< Campo de relleno reservado para alineación.
+    CompressedJointKeyframe keyframes[MAX_KEYFRAMES_PER_TRACK]{}; ///< Arreglo de keyframes comprimidos.
 
+    /** @brief Decuantiza un entero de 16 bits al rango [minVal, minVal + extent]. @param q Valor cuantizado. @param minVal Valor mínimo. @param extent Extensión del rango. @return Valor flotante decuantizado. */
     [[nodiscard]] static float Dequant16(uint16_t q, float minVal, float extent) noexcept {
         return minVal + (static_cast<float>(q) / 65535.0f) * extent;
     }
 
+    /** @brief Cuantiza un valor flotante a 16 bits dentro del rango [minVal, minVal + extent]. @param val Valor de entrada. @param minVal Valor mínimo. @param extent Extensión del rango. @return Entero cuantizado de 16 bits. */
     [[nodiscard]] static uint16_t Quant16(float val, float minVal, float extent) noexcept {
         if (!std::isfinite(val) || !std::isfinite(minVal) || !std::isfinite(extent) || extent <= 1e-6f) {
             return 0u;
@@ -328,6 +362,15 @@ struct CompressedJointTrack {
         return static_cast<uint16_t>(std::clamp(std::lround(norm * 65535.0f), 0L, 65535L));
     }
 
+    /**
+     * @brief Decodifica un keyframe comprimido a su tiempo y transformada SQT.
+     * @param idx Índice del keyframe.
+     * @param clipDuration Duración total del clip en segundos.
+     * @param outTime Tiempo decodificado en segundos.
+     * @param outTrans Traslación decodificada.
+     * @param outRot Rotación decodificada.
+     * @param outScale Escala decodificada.
+     */
     void DecodeKeyframe(uint32_t idx,
                         float clipDuration,
                         float& outTime,
@@ -350,6 +393,14 @@ struct CompressedJointTrack {
         outRot = UnpackSmallestThreeQuat(kf.rotSmallestThree);
     }
 
+    /**
+     * @brief Muestrea e interpola la pista comprimida en el tiempo especificado.
+     * @param time Tiempo de evaluación en segundos.
+     * @param clipDuration Duración total del clip en segundos.
+     * @param outTrans Traslación interpolada de salida.
+     * @param outRot Rotación interpolada de salida.
+     * @param outScale Escala interpolada de salida.
+     */
     void Sample(float time, float clipDuration, Point3D& outTrans, Quaternion& outRot, Point3D& outScale) const noexcept {
         if (keyframeCount == 0u) {
             outTrans = Point3D{0.0f, 0.0f, 0.0f};
@@ -425,13 +476,18 @@ struct CompressedJointTrack {
  * y cuantizacion 16-bit normalizada por pista.
  */
 struct CompressedAnimationClip {
-    char name[32]{};
-    float duration{1.0f};
-    float frameRate{30.0f};
-    bool isLooping{true};
-    uint32_t jointCount{0u};
-    CompressedJointTrack tracks[MAX_SKELETON_JOINTS]{};
+    char name[32]{};                                   ///< Nombre identificador del clip.
+    float duration{1.0f};                              ///< Duración total en segundos.
+    float frameRate{30.0f};                            ///< Tasa de cuadros de referencia (FPS).
+    bool isLooping{true};                              ///< Indica si el clip se reproduce en bucle.
+    uint32_t jointCount{0u};                           ///< Número de articulaciones activas.
+    CompressedJointTrack tracks[MAX_SKELETON_JOINTS]{}; ///< Pistas comprimidas por articulación.
 
+    /**
+     * @brief Ajusta un tiempo de evaluación según si el clip es cíclico o acotado.
+     * @param time Tiempo solicitado en segundos.
+     * @return Tiempo resuelto dentro de [0, duration].
+     */
     [[nodiscard]] float ResolveSampleTime(float time) const noexcept {
         if (!std::isfinite(time)) return 0.0f;
         if (isLooping && duration > 0.0f) {
@@ -441,6 +497,12 @@ struct CompressedAnimationClip {
         return std::clamp(time, 0.0f, duration);
     }
 
+    /**
+     * @brief Muestrea la pose completa del clip en formato SQT.
+     * @param time Tiempo de evaluación en segundos.
+     * @param outPoses Arreglo de salida de poses SQT.
+     * @param maxPoses Capacidad máxima del arreglo de salida.
+     */
     void SampleSQTPose(float time, JointTransform* outPoses, uint32_t maxPoses) const noexcept {
         if (!outPoses || maxPoses == 0u) return;
         const float animTime = ResolveSampleTime(time);
@@ -450,6 +512,13 @@ struct CompressedAnimationClip {
         }
     }
 
+    /**
+     * @brief Comprime un AnimationClip sin comprimir usando decimación y cuantización por pista.
+     * @param src Clip de animación origen.
+     * @param posTolerance Tolerancia máxima de error en traslación.
+     * @param rotToleranceRad Tolerancia máxima de error angular en radianes.
+     * @param scaleTolerance Tolerancia máxima de error en escala.
+     */
     void CompressFrom(const AnimationClip& src,
                       float posTolerance = 1e-3f,
                       float rotToleranceRad = 2e-3f,
@@ -574,6 +643,10 @@ struct CompressedAnimationClip {
         }
     }
 
+    /**
+     * @brief Calcula el número total de keyframes almacenados en todas las pistas.
+     * @return Cantidad total de keyframes comprimidos.
+     */
     [[nodiscard]] uint32_t GetTotalKeyframeCount() const noexcept {
         uint32_t total = 0u;
         const uint32_t count = std::min(jointCount, MAX_SKELETON_JOINTS);
@@ -583,6 +656,11 @@ struct CompressedAnimationClip {
         return total;
     }
 
+    /**
+     * @brief Calcula la razón de compresión en bytes respecto al clip origen.
+     * @param src Clip de animación original sin comprimir.
+     * @return Factor de compresión (tamaño original / tamaño comprimido).
+     */
     [[nodiscard]] float GetCompressionRatio(const AnimationClip& src) const noexcept {
         uint32_t srcTotal = 0u;
         const uint32_t srcJoints = std::min(src.jointCount, MAX_SKELETON_JOINTS);

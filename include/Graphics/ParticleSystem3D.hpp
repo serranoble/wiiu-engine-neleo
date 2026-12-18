@@ -19,20 +19,28 @@ namespace Neleo::Graphics {
  */
 class ParticleSystem3D {
 public:
-    static constexpr uint32_t MAX_PARTICLES = 128u;
+    static constexpr uint32_t MAX_PARTICLES = 128u; ///< Capacidad máxima del pool estático de partículas.
 
+    /**
+     * @brief Estado individual de una partícula 3D en el pool.
+     */
     struct Particle {
-        Point3D pos{0.0f, 0.0f, 0.0f};
-        Point3D vel{0.0f, 0.0f, 0.0f};
-        float age{0.0f};
-        float life{1.0f};
-        float size{0.5f};
-        bool isSmoke{false};
-        bool active{false};
+        Point3D pos{0.0f, 0.0f, 0.0f}; ///< Posición actual en espacio mundo.
+        Point3D vel{0.0f, 0.0f, 0.0f}; ///< Velocidad lineal en metros por segundo.
+        float age{0.0f};               ///< Edad acumulada de la partícula en segundos.
+        float life{1.0f};              ///< Tiempo total de vida en segundos.
+        float size{0.5f};              ///< Tamaño del billboard en metros.
+        bool isSmoke{false};           ///< Indica si la partícula representa humo (true) o fuego (false).
+        bool active{false};            ///< Indica si el slot está activo en la simulación.
     };
 
+    /** @brief Constructor por defecto. */
     ParticleSystem3D() noexcept = default;
 
+    /**
+     * @brief Reinicia el sistema de partículas y desactiva todos los slots del pool.
+     * @param origin Nuevo origen de emisión en espacio mundo.
+     */
     void Reset(const Point3D& origin = Point3D{0.0f, 0.0f, 0.0f}) noexcept {
         m_origin = origin;
         m_spawnAccum = 0.0f;
@@ -43,8 +51,17 @@ public:
         }
     }
 
+    /**
+     * @brief Establece el punto de origen para la emisión de nuevas partículas.
+     * @param origin Posición de origen en espacio mundo.
+     */
     void SetOrigin(const Point3D& origin) noexcept { m_origin = origin; }
 
+    /**
+     * @brief Avanza la simulación de partículas activas y emite nuevas si está habilitado.
+     * @param dt Delta de tiempo del cuadro en segundos.
+     * @param emitEnabled Indica si se deben emitir nuevas partículas en este cuadro.
+     */
     void Update(float dt, bool emitEnabled = true) noexcept {
         const float safeDt = (dt > 0.0f && dt < 0.1f) ? dt : 0.016667f;
 
@@ -84,6 +101,12 @@ public:
 
     /**
      * @brief Construye en O(1) una matriz Billboard orientada a la cámara para renderizar un quad 2D en 3D.
+     * @param pos Posición del centro de la partícula en espacio mundo.
+     * @param camRight Vector derecha normalizado de la cámara.
+     * @param camUp Vector arriba normalizado de la cámara.
+     * @param camForward Vector adelante normalizado de la cámara.
+     * @param scale Escala uniforme del billboard en metros.
+     * @return Matriz de transformación 4x4 orientada a la cámara.
      */
     [[nodiscard]] static Matrix4x4 MakeBillboardMatrix(const Point3D& pos,
                                                        const Point3D& camRight,
@@ -99,8 +122,12 @@ public:
     }
 
     /**
-     * @brief [RTR4 Ola 3 - Cap. 13.8] Atenuación suave de Soft Particles frente a geometría opaca.
-     *        Calcula smoothstep hermítico sobre (sceneLinZ - particleLinZ) / softRange en [0, 1].
+     * @brief Atenuación suave de Soft Particles frente a geometría opaca.
+     *        Calcula smoothstep hermítico sobre `(sceneLinZ - particleLinZ) / softRange` en `[0, 1]`.
+     * @param sceneLinZ Profundidad lineal de la geometría opaca en el Z-Buffer.
+     * @param particleLinZ Profundidad lineal de la partícula.
+     * @param softRange Distancia de transición suave en metros.
+     * @return Factor de opacidad suavizada en el rango [0, 1].
      */
     [[nodiscard]] static float ComputeSoftParticleFade(float sceneLinZ,
                                                        float particleLinZ,
@@ -111,7 +138,16 @@ public:
         return t * t * (3.0f - 2.0f * t);
     }
 
+    /**
+     * @brief Obtiene el arreglo completo del pool de partículas.
+     * @return Referencia constante al arreglo estático de partículas.
+     */
     [[nodiscard]] const std::array<Particle, MAX_PARTICLES>& GetParticles() const noexcept { return m_pool; }
+
+    /**
+     * @brief Obtiene la cantidad de partículas actualmente activas.
+     * @return Número de partículas activas.
+     */
     [[nodiscard]] uint32_t GetActiveCount() const noexcept { return m_activeCount; }
 
 private:

@@ -14,26 +14,39 @@
 namespace Neleo {
 
 /**
- * @brief [OPT-275] Rejilla Espacial Hash 3D (Spatial Hash Grid Broadphase) Zero-Alloc.
+ * @brief Rejilla espacial hash 3D (Spatial Hash Grid Broadphase) Zero-Alloc.
  *
- * Estructura Data-Oriented en memoria contigua (sin asignaciones de heap) para consultas
- * espaciales O(1) amortizadas en CollisionSystem, RigidBodyPhysicsSystem y raycasts acusticos.
- * - Limpieza por frame en O(1) mediante sello de generacion (generation stamp).
- * - Los volumenes gigantes (ej. suelos extensos) se derivan a una lista auxiliar para
+ * Estructura orientada a datos en memoria contigua (sin asignaciones de heap) para consultas
+ * espaciales O(1) amortizadas en `CollisionSystem`, `RigidBodyPhysicsSystem` y raycasts acústicos.
+ * - Limpieza por frame en O(1) mediante sello de generación.
+ * - Los volúmenes gigantes (ej. suelos extensos) se derivan a una lista auxiliar para
  *   evitar saturar las ranuras de celdas y garantizar cero falsos negativos.
  */
 class SpatialHashGrid {
 public:
-    static constexpr size_t BUCKET_COUNT       = 256;
-    static constexpr size_t BUCKET_MASK        = BUCKET_COUNT - 1;
-    static constexpr size_t MAX_CELL_NODES     = 1024;
-    static constexpr size_t MAX_OVERSIZED      = 24;
-    static constexpr size_t MAX_TRACKED_IDS    = 256;
-    static constexpr int32_t MAX_SPAN_PER_AXIS = 4;
+    static constexpr size_t BUCKET_COUNT       = 256;            ///< Número de cubetas de la tabla hash (potencia de dos).
+    static constexpr size_t BUCKET_MASK        = BUCKET_COUNT - 1; ///< Máscara binaria para indexar cubetas.
+    static constexpr size_t MAX_CELL_NODES     = 1024;           ///< Capacidad máxima de nodos en la piscina fija.
+    static constexpr size_t MAX_OVERSIZED      = 24;             ///< Capacidad máxima de objetos de gran tamaño.
+    static constexpr size_t MAX_TRACKED_IDS    = 256;            ///< Máximo de identificadores rastreados por consulta.
+    static constexpr int32_t MAX_SPAN_PER_AXIS = 4;              ///< Máximo de celdas abarcadas por eje antes de clasificar como sobredimensionado.
 
+    /**
+     * @brief Construye la rejilla espacial con un tamaño de celda inicial.
+     * @param cellSize Tamaño de celda en unidades de mundo.
+     */
     explicit SpatialHashGrid(float cellSize = 4.0f) noexcept;
 
+    /**
+     * @brief Configura el tamaño de celda de la rejilla.
+     * @param cellSize Nuevo tamaño de celda en unidades de mundo.
+     */
     void SetCellSize(float cellSize) noexcept;
+
+    /**
+     * @brief Obtiene el tamaño de celda actual.
+     * @return Tamaño de celda en unidades de mundo.
+     */
     [[nodiscard]] float GetCellSize() const noexcept { return m_cellSize; }
 
     /**
@@ -42,12 +55,18 @@ public:
     void Clear() noexcept;
 
     /**
-     * @brief Inserta un identificador de objeto (ej. indice de proxy) acotado por su AABB mundial.
+     * @brief Inserta un identificador de objeto acotado por su AABB en mundo.
+     * @param itemId Identificador único del objeto o proxy.
+     * @param minPt Esquina mínima del AABB.
+     * @param maxPt Esquina máxima del AABB.
      */
     void Insert(uint32_t itemId, const Point3D& minPt, const Point3D& maxPt) noexcept;
 
     /**
-     * @brief Inserta un objeto acotado por esfera mundial.
+     * @brief Inserta un objeto acotado por esfera en mundo.
+     * @param itemId Identificador único del objeto o proxy.
+     * @param center Centro de la esfera.
+     * @param radius Radio de la esfera.
      */
     void InsertSphere(uint32_t itemId, const Point3D& center, float radius) noexcept {
         const Point3D ext{radius, radius, radius};
@@ -55,19 +74,40 @@ public:
     }
 
     /**
-     * @brief Consulta candidatos unicos solapados con el AABB [minPt, maxPt].
-     * @return Cantidad de identificadores escritos en outIds (sin duplicados).
+     * @brief Consulta candidatos únicos solapados con el AABB `[minPt, maxPt]`.
+     * @param minPt Esquina mínima del AABB de consulta.
+     * @param maxPt Esquina máxima del AABB de consulta.
+     * @param outIds Búfer de salida pre-alocado.
+     * @param maxOut Capacidad máxima de `outIds`.
+     * @return Cantidad de identificadores escritos en `outIds` (sin duplicados).
      */
     [[nodiscard]] size_t QueryAABB(const Point3D& minPt, const Point3D& maxPt,
                                    uint32_t* outIds, size_t maxOut) const noexcept;
 
+    /**
+     * @brief Consulta candidatos únicos solapados con una esfera en mundo.
+     * @param center Centro de la esfera de consulta.
+     * @param radius Radio de la esfera de consulta.
+     * @param outIds Búfer de salida pre-alocado.
+     * @param maxOut Capacidad máxima de `outIds`.
+     * @return Cantidad de identificadores escritos en `outIds` (sin duplicados).
+     */
     [[nodiscard]] size_t QuerySphere(const Point3D& center, float radius,
                                      uint32_t* outIds, size_t maxOut) const noexcept {
         const Point3D ext{radius, radius, radius};
         return QueryAABB(center - ext, center + ext, outIds, maxOut);
     }
 
+    /**
+     * @brief Obtiene la cantidad de nodos activos en la rejilla.
+     * @return Número de nodos ocupados en el frame actual.
+     */
     [[nodiscard]] size_t GetNodeCount() const noexcept { return m_nodeCount; }
+
+    /**
+     * @brief Obtiene la cantidad de objetos clasificados como sobredimensionados.
+     * @return Número de objetos en la lista auxiliar de gran tamaño.
+     */
     [[nodiscard]] size_t GetOversizedCount() const noexcept { return m_oversizedCount; }
 
 private:
