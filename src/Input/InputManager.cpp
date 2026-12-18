@@ -248,10 +248,18 @@ void InputManager::PollWiiUHardware(float dt) {
         pad0.triggers.left = (latestStatus.hold & VPAD_BUTTON_ZL) ? 1.0f : 0.0f;
         pad0.triggers.right = (latestStatus.hold & VPAD_BUTTON_ZR) ? 1.0f : 0.0f;
 
-        // Sensores IMU (Acelerómetro y Giroscopio)
-        pad0.motion.accX = latestStatus.accelorometer.acc.x;
-        pad0.motion.accY = latestStatus.accelorometer.acc.y;
-        pad0.motion.accZ = latestStatus.accelorometer.acc.z;
+        // Sensores IMU (Acelerómetro y Giroscopio — compatible con WUT antiguo y reciente)
+        auto readVpadAcc = [](const auto& st) noexcept {
+            if constexpr (requires { st.accelerometer; }) {
+                return st.accelerometer.acc;
+            } else {
+                return st.accelorometer.acc;
+            }
+        };
+        const auto vpadAcc = readVpadAcc(latestStatus);
+        pad0.motion.accX = vpadAcc.x;
+        pad0.motion.accY = vpadAcc.y;
+        pad0.motion.accZ = vpadAcc.z;
         pad0.motion.pitch = latestStatus.angle.x;
         pad0.motion.roll = latestStatus.angle.y;
         pad0.motion.yaw = latestStatus.angle.z;
