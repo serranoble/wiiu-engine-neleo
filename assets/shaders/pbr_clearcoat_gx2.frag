@@ -12,7 +12,8 @@ out vec4 fragColor;
 uniform sampler2D uTexture;
 uniform sampler2D uSkybox;
 uniform sampler2D uBrdfLUT;
-uniform vec4 uPsData[10];
+uniform sampler2D uShadowMap;
+uniform vec4 uPsData[12];
 
 const float PI = 3.14159265359;
 
@@ -116,11 +117,25 @@ void main() {
     float a = roughness * roughness;
     float aCC = ccRough * ccRough;
 
+    float shadowFactor = 1.0;
+    if (uPsData[10].x > 0.5) {
+        vec3 sp = vLightSpacePos.xyz / max(vLightSpacePos.w, 0.0001);
+        vec2 suv = vec2(sp.x * 0.5 + 0.5, 0.5 - sp.y * 0.5);
+        float cz = sp.z * 0.5 + 0.5;
+        if (suv.x > 0.002 && suv.x < 0.998 && suv.y > 0.002 && suv.y < 0.998 && cz > 0.0 && cz < 1.0) {
+            float uvX = (uPsData[11].x > 0.5) ? (suv.x * 0.5) : suv.x;
+            float bias = max(uPsData[10].y, 0.0012);
+            float cmpZ = cz - bias;
+            float d = texture(uShadowMap, vec2(uvX, suv.y)).r;
+            shadowFactor = mix(uPsData[10].w, 1.0, (cmpZ <= d) ? 1.0 : 0.0);
+        }
+    }
+
     vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
     float NdotV = max(dot(N, V), 0.001);
     vec3 diffBase = albedoLin * ((1.0 - metallic) * (1.0 / PI));
 
-    vec3 Lo = EvalClearcoatLight(N, V, dirL, uPsData[2].rgb * 1.25, diffBase, F0,
+    vec3 Lo = EvalClearcoatLight(N, V, dirL, uPsData[2].rgb * (1.25 * shadowFactor), diffBase, F0,
                                  NdotV, a, roughness, ccIntensity, aCC);
 
     float areaRadius = uPsData[7].w;
@@ -160,6 +175,10 @@ void main() {
                   mix(envSpec, envIrr, aCC) * (FcIbl * iblStrength * 1.25);
     }
 
-    vec3 color = ToneMapACES((ambient + envRefl + Lo + uPsData[9].rgb) * 1.18);
-    fragColor = vec4(sqrt(color), 1.0);
+    vec3 color = ambient + envRefl + Lo + uPsData[9].rgb;
+    if (uPsData[9].w < 0.5) {
+        color = ToneMapACES(color * 1.18);
+        color = sqrt(color);
+    }
+    fragColor = vec4(max(color, vec3(0.0)), 1.0);
 }

@@ -3,6 +3,7 @@
 #include "Graphics/PostProcessMBlurShaderBinary.hpp"
 #include "Graphics/PostProcessGodRaysShaderBinary.hpp"
 #include "Graphics/PostProcessSobelShaderBinary.hpp"
+#include "Graphics/PostProcessAtmoFogShaderBinary.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Core/AssetManager.hpp"
 #include "Core/MemoryManager.hpp"
@@ -154,6 +155,14 @@ bool CinematicPostPassGX2::InitShadersAndQuad() {
         m_sobelDepthSlot = FindSamplerSlot(m_sobelPs, "uDepthTex", 1);
     }
 
+    m_atmoFogReady = LoadPixelShader("shaders/postprocess_atmo_fog_gx2.gsh",
+                                     POSTPROCESS_ATMO_FOG_GX2_GSH_DATA, POSTPROCESS_ATMO_FOG_GX2_GSH_SIZE,
+                                     "CinAtmoFog_PS_Hdr", "CinAtmoFog_PS_Prog", m_atmoFogPs, m_atmoFogPsProgram);
+    if (m_atmoFogReady) {
+        m_atmoFogSceneSlot = FindSamplerSlot(m_atmoFogPs, "uSceneHDR", 0);
+        m_atmoFogDepthSlot = FindSamplerSlot(m_atmoFogPs, "uDepthTex", 1);
+    }
+
     GX2AttribStream attrs[2]{};
     attrs[0].location   = 0u;
     attrs[0].buffer     = 0u;
@@ -222,7 +231,7 @@ bool CinematicPostPassGX2::InitShadersAndQuad() {
 
 void CinematicPostPassGX2::Shutdown() {
 #if defined(__WIIU__) || defined(__wiiu__)
-    const bool hasGpu = m_quadCreated || m_vs || m_dofPs || m_mblurPs || m_godRaysPs || m_sobelPs || m_fsProgram;
+    const bool hasGpu = m_quadCreated || m_vs || m_dofPs || m_mblurPs || m_godRaysPs || m_sobelPs || m_atmoFogPs || m_fsProgram;
     if (hasGpu && ProcUIIsRunning() && ProcUIInForeground() && !ProcUIInShutdown() &&
         Window::HasForeground() && !Window::IsExitingProcUI()) {
         GX2DrawDone();
@@ -245,6 +254,8 @@ void CinematicPostPassGX2::Shutdown() {
     freeAl(m_godRaysPsProgram);
     if (m_sobelPs) { void* p = m_sobelPs; freeHdr(p); m_sobelPs = nullptr; }
     freeAl(m_sobelPsProgram);
+    if (m_atmoFogPs) { void* p = m_atmoFogPs; freeHdr(p); m_atmoFogPs = nullptr; }
+    freeAl(m_atmoFogPsProgram);
     freeAl(m_fsProgram);
 #endif
     m_pongHDRRT.Shutdown();
@@ -255,6 +266,7 @@ void CinematicPostPassGX2::Shutdown() {
     m_mblurReady = false;
     m_godRaysReady = false;
     m_sobelReady = false;
+    m_atmoFogReady = false;
     m_initialized = false;
 }
 
@@ -277,6 +289,53 @@ const GX2Texture* CinematicPostPassGX2::Execute(const GX2Texture* sceneHdrTex,
 
     const float fullInvW = 1.0f / static_cast<float>(std::max(1u, m_width));
     const float fullInvH = 1.0f / static_cast<float>(std::max(1u, m_height));
+
+    // 0. Niebla Atmosférica y de Altura reconstruida desde Depth D32F + Mie solar
+    if (params.atmosphericFogEnabled && depthTex && m_atmoFogReady) {
+        RenderTargetGX2& dstRT = pickDestRT();
+        if (dstRT.BeginPass(0.0f, 0.0f, 0.0f, 1.0f)) {
+            alignas(256) float fogData[36]{};
+            std::memcpy(&fogData[0], params.invViewProj.m, 16u * sizeof(float));
+            fogData[16] = params.fogCamPos.x;
+            fogData[17] = params.fogCamPos.y;
+            fogData[18] = params.fogCamPos.z;
+            fogData[19] = params.fogDensity;
+            fogData[20] = params.fogColor.x;
+            fogData[21] = params.fogColor.y;
+            fogData[22] = params.fogColor.z;
+            fogData[23] = params.fogStartDist;
+            fogData[24] = params.fogSunColor.x;
+            fogData[25] = params.fogSunColor.y;
+            fogData[26] = params.fogSunColor.z;
+            fogData[27] = params.fogBaseHeight;
+            fogData[28] = params.fogSunDir.x;
+            fogData[29] = params.fogSunDir.y;
+            fogData[30] = params.fogSunDir.z;
+            fogData[31] = params.fogHeightFalloff;
+            fogData[32] = params.fogSunScatter;
+            fogData[33] = params.fogMaxOpacity;
+            fogData[34] = -1.0f; // ndcYSign GX2 (UV y=0 arriba -> ndc=+1)
+            fogData[35] = 0.0f;
+
+            GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_REGISTER);
+            GX2SetFetchShader(&m_fs);
+            GX2SetVertexShader(m_vs);
+            GX2SetPixelShader(m_atmoFogPs);
+            GX2SetPixelUniformReg(0u, 36u, fogData);
+
+            GX2SetPixelTexture(const_cast<GX2Texture*>(activeHDR), static_cast<uint32_t>(m_atmoFogSceneSlot));
+            GX2SetPixelSampler(&m_linearSampler, static_cast<uint32_t>(m_atmoFogSceneSlot));
+            GX2SetPixelTexture(const_cast<GX2Texture*>(depthTex), static_cast<uint32_t>(m_atmoFogDepthSlot));
+            GX2SetPixelSampler(&m_pointSampler, static_cast<uint32_t>(m_atmoFogDepthSlot));
+
+            RHIPipelineCache::Instance().BindState(
+                RHIPipelineState(false, false, RHI_COMPARE_ALWAYS, BlendMode::Opaque, false));
+            GX2RSetAttributeBuffer(&m_quadVBO, 0u, m_quadVBO.elemSize, 0u);
+            GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLE_STRIP, 4u, 0u, 1u);
+            dstRT.FlushForSampling();
+            activeHDR = dstRT.GetColorTexture();
+        }
+    }
 
     // 1. Camera Motion Blur (reproyección desde Depth D32F)
     if (params.motionBlurEnabled && params.hasPrevViewProj && depthTex && m_mblurReady) {

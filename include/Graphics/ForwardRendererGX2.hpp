@@ -13,6 +13,7 @@
 #include "Graphics/Mesh/StaticMesh.hpp"
 #include "Graphics/ShaderVariantKey.hpp"
 #include "Graphics/RenderQueuePBR.hpp"
+#include "Graphics/ParticleBatchRenderer3D.hpp"
 #include "Graphics/LightProbeGrid.hpp"
 #include "Graphics/Texture/TextureLoaderGX2.hpp"
 #include "Core/Config/EngineConfig.hpp"
@@ -170,6 +171,18 @@ public:
     /** @brief Actualiza el tiempo acumulado para shaders animados. @param elapsedSec Tiempo transcurrido en segundos. */
     void SetShaderTime(float elapsedSec) noexcept { m_shaderTime = elapsedSec; }
 
+    /** @brief Activa o desactiva la salida HDR lineal sin tone-mapping interno para encadenar con PostProcessHDRGX2. @param enabled true para salida lineal sin clamp. */
+    void SetLinearHDROutput(bool enabled) noexcept { m_linearHdrOutput = enabled; }
+    /** @brief Indica si el renderizador emite radiancia lineal HDR sin ACES/gamma interno. @return true si el modo lineal HDR está activo. */
+    [[nodiscard]] bool IsLinearHDROutput() const noexcept { return m_linearHdrOutput; }
+
+    /** @brief Establece el factor global de humedad superficial para carreteras/terrenos PBR [0..1]. @param wetness Humedad normalizada. */
+    void SetGlobalWetness(float wetness) noexcept {
+        m_globalWetness = (wetness < 0.0f) ? 0.0f : ((wetness > 1.0f) ? 1.0f : wetness);
+    }
+    /** @brief Obtiene el factor global de humedad superficial actual. @return Humedad en [0..1]. */
+    [[nodiscard]] float GetGlobalWetness() const noexcept { return m_globalWetness; }
+
     /** @brief Actualiza dinámicamente el modo de filtrado de textura en hardware GX2. @param mode Modo de filtrado. */
     void SetTextureFilterMode(TextureFilterMode mode);
 
@@ -240,6 +253,23 @@ public:
                                 const SoftParticleRenderParams& params,
                                 GX2Texture* sceneDepthTex = nullptr,
                                 GX2Texture* spriteTex = nullptr);
+    /**
+     * @brief Renderiza un lote de hasta 1024 partículas suaves o estelas estiradas en 1 draw call instanciado.
+     * @param quadMesh Malla quad unitaria ([-0.5, 0.5] en XY).
+     * @param instances Arreglo contiguo de descriptores de instancia (48 B c/u).
+     * @param instanceCount Cantidad de partículas en el lote.
+     * @param sceneDepthTex Textura de profundidad opcional para desvanecimiento suave.
+     * @param blendMode Modo de mezcla (AlphaBlend o Additive).
+     * @param nearPlane Plano cercano de cámara en metros.
+     * @param farPlane Plano lejano de cámara en metros.
+     */
+    void RenderSoftParticleBatch(const StaticMesh& quadMesh,
+                                 const Graphics::SoftParticleInstance* instances,
+                                 uint32_t instanceCount,
+                                 GX2Texture* sceneDepthTex = nullptr,
+                                 BlendMode blendMode = BlendMode::AlphaBlend,
+                                 float nearPlane = 0.25f,
+                                 float farPlane = 1100.0f);
     /** @brief Indica si el shader de cielo atmosférico está listo. @return true si está listo. */
     [[nodiscard]] bool IsAtmosphericSkyReady() const noexcept;
     /** @brief Indica si el shader de partículas suaves está listo. @return true si está listo. */
@@ -393,9 +423,10 @@ public:
     [[nodiscard]] const SHProbeUniformBlock& GetActiveSHProbe() const noexcept { return m_activeShProbe; }
 
     static constexpr uint32_t MAX_FRAMES_IN_FLIGHT     = 3;    ///< Frames en vuelo en el ring buffer de instancias.
-    static constexpr uint32_t MAX_INSTANCES_PER_FRAME  = 1024; ///< Máximo de instancias por frame.
-    static constexpr uint32_t MAX_INSTANCES_PER_DRAW   = 256;  ///< Máximo de instancias por llamada de dibujo.
+    static constexpr uint32_t MAX_INSTANCES_PER_FRAME  = 4096; ///< Máximo de instancias por frame.
+    static constexpr uint32_t MAX_INSTANCES_PER_DRAW   = 512;  ///< Máximo de instancias por llamada de dibujo.
     static constexpr uint32_t INSTANCE_RING_CAPACITY   = MAX_FRAMES_IN_FLIGHT * MAX_INSTANCES_PER_FRAME; ///< Capacidad total del ring buffer de instancias.
+    static constexpr uint32_t MAX_PARTICLE_BATCH       = 1024; ///< Máximo de partículas suaves por lote instanciado.
 
     /** @brief Renderiza múltiples instancias de una malla estática por hardware. @param mesh Malla. @param modelMatrices Arreglo de matrices. @param instanceCount Cantidad de instancias. @param diffuseTexture Textura difusa. @param envCubeMap Cubemap opcional. @param material Material opcional. @param usePbrShading Usa sombreado PBR. */
     void RenderStaticMeshInstanced(const StaticMesh& mesh,
@@ -540,6 +571,8 @@ private:
     float m_shadowTexelSize{1.0f / 1024.0f};
     float m_shadowMinLit{0.14f};
     float m_shaderTime{0.0f};
+    bool m_linearHdrOutput{false};
+    float m_globalWetness{0.0f};
 
     // Telemetría
     uint32_t m_drawCallsCount{0};
@@ -691,10 +724,14 @@ private:
     PBRShaderPipeline m_pbrClothSssPipe{};
     PBRShaderPipeline m_pbrLightmapPipe{};
 
-    // 13. [RTR4 Ola 3] Cielo Atmosférico Rayleigh+Mie y Soft Particles
+    // 13. [RTR4 Ola 3] Cielo Atmosférico Rayleigh+Mie y Soft Particles (single + batched instancing)
     bool InitAtmosphericAndParticleShaders();
     PBRShaderPipeline m_atmoSkyPipe{};
     PBRShaderPipeline m_softParticlePipe{};
+    PBRShaderPipeline m_softPartBatchPipe{};
+    void* m_softParticleRingBuffer{nullptr};
+    uint32_t m_softParticleFrameSlice{0u};
+    uint32_t m_softParticleWriteCursor{0u};
     GX2Sampler m_depthPointSampler{};
     bool m_depthPointSamplerCreated{false};
 
@@ -730,6 +767,17 @@ private:
     int32_t m_pbrInstBrdfLutSlot{-1};
     bool m_pbrInstShaderLoaded{false};
 
+    // 10b. [v1.1.0] Pipeline PBR Direccional Instanciado + CSM Shadows
+    GX2VertexShader* m_pbrInstShadowVs{nullptr};
+    void* m_pbrInstShadowVsProgram{nullptr};
+    GX2PixelShader* m_pbrInstShadowPs{nullptr};
+    void* m_pbrInstShadowPsProgram{nullptr};
+    int32_t m_pbrInstShadowDiffuseSlot{0};
+    int32_t m_pbrInstShadowSkyboxSlot{-1};
+    int32_t m_pbrInstShadowBrdfLutSlot{-1};
+    int32_t m_pbrInstShadowMapSlot{-1};
+    bool m_pbrInstShadowLoaded{false};
+
     enum class BoundShaderKind : uint8_t {
         None = 0,
         Sky,
@@ -745,6 +793,7 @@ private:
         PBRLightmap,
         AtmoSky,
         SoftParticle,
+        SoftParticleBatch,
         MorphPBR,
         Decal,
         ClusteredPBR

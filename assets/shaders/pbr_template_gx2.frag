@@ -38,22 +38,26 @@ uniform sampler2D uBrdfLUT;
 #if USE_SHADOWS
 uniform sampler2D uShadowMap;
 #if USE_MULTILIGHT
-uniform vec4 uPsData[26];
-#define SHADOW_DATA_IDX 17
-#define CSM_DATA_IDX 18
-#define SH_DATA_IDX 19
+uniform vec4 uPsData[34];
+#define SHADOW_DATA_IDX 24
+#define CSM_DATA_IDX 25
+#define SH_DATA_IDX 26
+#define EMISSIVE_HDR_IDX 33
 #else
-uniform vec4 uPsData[15];
+uniform vec4 uPsData[16];
 #define SHADOW_DATA_IDX 6
 #define CSM_DATA_IDX 7
 #define SH_DATA_IDX 8
+#define EMISSIVE_HDR_IDX 15
 #endif
 #elif USE_MULTILIGHT
-uniform vec4 uPsData[24];
-#define SH_DATA_IDX 17
+uniform vec4 uPsData[32];
+#define SH_DATA_IDX 24
+#define EMISSIVE_HDR_IDX 31
 #else
-uniform vec4 uPsData[13];
+uniform vec4 uPsData[14];
 #define SH_DATA_IDX 6
+#define EMISSIVE_HDR_IDX 13
 #endif
 
 vec3 EvalSHIrradianceL2(vec3 N) {
@@ -356,23 +360,16 @@ void main() {
         }
 
         if (spotIntensity > 0.01) {
-            vec3 spotPos = uPsData[14].xyz;
-            float spotRange = max(uPsData[14].w, 0.1);
-            vec3 spotDir = normalize(uPsData[15].xyz);
-            float cosInner = uPsData[15].w;
-            vec3 spotCol = uPsData[16].rgb;
-            float cosOuter = uPsData[16].w;
-            vec3 toSpot = spotPos - vWorldPos;
+            vec3 toSpot = uPsData[14].xyz - vWorldPos;
             float distSq = dot(toSpot, toSpot);
+            float spotRange = max(uPsData[14].w, 0.1);
             if (distSq < spotRange * spotRange) {
                 float invDist = inversesqrt(max(distSq, 1e-6));
-                float dist = distSq * invDist;
                 vec3 L = toSpot * invDist;
-                float theta = dot(-L, spotDir);
-                float coneT = clamp((theta - cosOuter) / max(cosInner - cosOuter, 0.001), 0.0, 1.0);
-                float cone = coneT * coneT * (3.0 - 2.0 * coneT);
-                float falloff = clamp(1.0 - (dist / spotRange), 0.0, 1.0);
-                Lo += EvalBlinnPhongLight(N, V, L, spotCol * (spotIntensity * cone * falloff * falloff),
+                vec3 spotDir = normalize(uPsData[15].xyz);
+                float coneT = clamp((dot(-L, spotDir) - uPsData[16].w) / max(uPsData[15].w - uPsData[16].w, 0.001), 0.0, 1.0);
+                float falloff = clamp(1.0 - (distSq * invDist) / spotRange, 0.0, 1.0);
+                Lo += EvalBlinnPhongLight(N, V, L, uPsData[16].rgb * (uPsData[23].x * (coneT * coneT * (3.0 - 2.0 * coneT)) * (falloff * falloff)),
                                           baseAlbedo, shininess, specColor);
             }
         }
@@ -384,6 +381,9 @@ void main() {
     }
 
     // Ruta PBR Cook-Torrance pre-factorizada para AMD Latte VLIW5 [OPT-468: 1 RCP/luz]
+    float wetMask = clamp(uPsData[1].w, 0.0, 1.0) * (1.0 - metallic) * smoothstep(0.35, 0.85, roughness);
+    albedoLin *= mix(1.0, 0.72, wetMask);
+    roughness = mix(roughness, max(0.10, roughness * 0.30), wetMask);
     vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
     float NdotV = max(dot(N, V), 0.001);
 #if USE_NORMAL_MAP
@@ -427,25 +427,23 @@ void main() {
     }
 
     if (spotIntensity > 0.01) {
-        vec3 spotPos = uPsData[14].xyz;
-        float spotRange = max(uPsData[14].w, 0.1);
-        vec3 spotDir = normalize(uPsData[15].xyz);
-        float cosInner = uPsData[15].w;
-        vec3 spotCol = uPsData[16].rgb;
-        float cosOuter = uPsData[16].w;
-
-        vec3 toSpot = spotPos - vWorldPos;
-        float distSq = dot(toSpot, toSpot);
-        if (distSq < spotRange * spotRange) {
-            float invDist = inversesqrt(max(distSq, 1e-6));
-            float dist = distSq * invDist;
-            vec3 L = toSpot * invDist;
-            float theta = dot(-L, spotDir);
-            float coneT = clamp((theta - cosOuter) / max(cosInner - cosOuter, 0.001), 0.0, 1.0);
-            float cone = coneT * coneT * (3.0 - 2.0 * coneT);
-            float falloff = clamp(1.0 - (dist / spotRange), 0.0, 1.0);
-            vec3 rad = spotCol * (spotIntensity * cone * falloff * falloff);
-            Lo += EvalPBRLightFast(N, V, L, rad, diffBase, F0, specScale, a2m1, k, inv1mK);
+        for (int s = 0; s < 3; ++s) {
+            float sInt = (s == 0) ? uPsData[23].x : ((s == 1) ? uPsData[23].y : uPsData[23].z);
+            vec4 sPosRange = (s == 0) ? uPsData[14] : ((s == 1) ? uPsData[17] : uPsData[20]);
+            vec4 sDirInner = (s == 0) ? uPsData[15] : ((s == 1) ? uPsData[18] : uPsData[21]);
+            vec4 sColOuter = (s == 0) ? uPsData[16] : ((s == 1) ? uPsData[19] : uPsData[22]);
+            vec3 toSpot = sPosRange.xyz - vWorldPos;
+            float distSq = dot(toSpot, toSpot);
+            float spotRange = max(sPosRange.w, 0.1);
+            if (sInt > 0.01 && distSq < spotRange * spotRange) {
+                float invDist = inversesqrt(max(distSq, 1e-6));
+                vec3 L = toSpot * invDist;
+                vec3 spotDir = sDirInner.xyz * inversesqrt(max(dot(sDirInner.xyz, sDirInner.xyz), 1e-6));
+                float coneT = clamp((dot(-L, spotDir) - sColOuter.w) / max(sDirInner.w - sColOuter.w, 0.001), 0.0, 1.0);
+                float falloff = clamp(1.0 - (distSq * invDist) / spotRange, 0.0, 1.0);
+                Lo += EvalPBRLightFast(N, V, L, sColOuter.rgb * (sInt * (coneT * coneT * (3.0 - 2.0 * coneT)) * (falloff * falloff)),
+                                       diffBase, F0, specScale, a2m1, k, inv1mK);
+            }
         }
     }
 #endif
@@ -468,9 +466,11 @@ void main() {
         ambient = kD_ibl * envIrr * albedoLin * (0.45 * iblStrength) + ambient * (1.0 - 0.5 * iblStrength);
         envRefl = specBlur * (F0 * brdf.x + vec3(brdf.y)) * (iblStrength * 1.15);
     }
-    vec3 color = ambient + envRefl + Lo;
-    color = ToneMapACES(color * 1.18);
-    color = sqrt(color);
+    vec3 color = ambient + envRefl + Lo + uPsData[EMISSIVE_HDR_IDX].rgb;
+    if (uPsData[EMISSIVE_HDR_IDX].w < 0.5) {
+        color = ToneMapACES(color * 1.18);
+        color = sqrt(color);
+    }
 
-    fragColor = vec4(color, 1.0);
+    fragColor = vec4(max(color, vec3(0.0)), 1.0);
 }

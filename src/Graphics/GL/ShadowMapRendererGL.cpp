@@ -412,6 +412,41 @@ void ShadowMapRendererGX2::RenderCaster(const StaticMesh& mesh, const Matrix4x4&
                         mesh.GetHeader().indexFormat == 1u);
 }
 
+void ShadowMapRendererGX2::RenderCasterInstanced(const StaticMesh& mesh,
+                                                 const Matrix4x4* modelMatrices,
+                                                 uint32_t instanceCount) {
+    if (!m_inShadowPass || !IsLoaded() || !mesh.IsLoaded() || !mesh.GetVBO() || !mesh.GetIBO() ||
+        !modelMatrices || instanceCount == 0u || mesh.GetIndexCount() == 0u) {
+        return;
+    }
+
+    const GX2RBuffer& vbo = *mesh.GetVBO();
+    const GX2RBuffer& ibo = *mesh.GetIBO();
+    if (vbo.glBufferId == 0u || ibo.glBufferId == 0u) return;
+
+    const auto& gl = GetFunctions();
+    if (m_skinShaderBound) {
+        gl.UseProgram(m_depthProgram);
+        m_skinShaderBound = false;
+    }
+
+    gl.BindVertexArray(m_shadowVao);
+    gl.BindBuffer(GL_ARRAY_BUFFER_VAL, vbo.glBufferId);
+    gl.EnableVertexAttribArray(0u);
+    gl.VertexAttribPointer(0u, 3, GL_FLOAT_VAL, GL_FALSE_VAL,
+                           static_cast<GLsizei>(mesh.GetHeader().vertexStride),
+                           reinterpret_cast<const void*>(offsetof(MeshVertex, pos)));
+    gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER_VAL, ibo.glBufferId);
+
+    const GLenum idxType = (mesh.GetHeader().indexFormat == 1u) ? GL_UNSIGNED_INT_VAL : GL_UNSIGNED_SHORT_VAL;
+    const GLsizei count = static_cast<GLsizei>(mesh.GetIndexCount());
+    for (uint32_t i = 0u; i < instanceCount; ++i) {
+        const Matrix4x4 mvp = m_lightViewProj * modelMatrices[i];
+        gl.UniformMatrix4fv(m_mvpLoc, 1, GL_FALSE_VAL, mvp.m);
+        gl.DrawElements(GL_TRIANGLES_VAL, count, idxType, nullptr);
+    }
+}
+
 void ShadowMapRendererGX2::RenderCasterBuffers(GX2RBuffer& vbo,
                                                GX2RBuffer& ibo,
                                                uint32_t indexCount,

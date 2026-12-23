@@ -433,6 +433,36 @@ void ShadowMapRendererGX2::RenderCaster(const StaticMesh& mesh, const Matrix4x4&
                         mesh.GetHeader().indexFormat == 1);
 }
 
+void ShadowMapRendererGX2::RenderCasterInstanced(const StaticMesh& mesh,
+                                                 const Matrix4x4* modelMatrices,
+                                                 uint32_t instanceCount) {
+    if (!m_initialized || !mesh.IsLoaded() || !mesh.GetVBO() || !mesh.GetIBO() ||
+        !modelMatrices || instanceCount == 0u || mesh.GetIndexCount() == 0u) {
+        return;
+    }
+
+    if (m_skinShaderBound) {
+        GX2SetFetchShader(&m_depthFs);
+        GX2SetVertexShader(m_depthVs);
+        GX2SetPixelShader(m_depthPs);
+        m_skinShaderBound = false;
+    }
+
+    GX2RBuffer* vbo = const_cast<GX2RBuffer*>(mesh.GetVBO());
+    GX2RBuffer* ibo = const_cast<GX2RBuffer*>(mesh.GetIBO());
+    const GX2IndexType idxType = (mesh.GetHeader().indexFormat == 1u) ? GX2_INDEX_TYPE_U32 : GX2_INDEX_TYPE_U16;
+    const uint32_t indexCount = mesh.GetIndexCount();
+    GX2RSetAttributeBuffer(vbo, 0, mesh.GetHeader().vertexStride, 0);
+
+    alignas(256) float ubo[16];
+    for (uint32_t i = 0u; i < instanceCount; ++i) {
+        const Matrix4x4 lightMVP = m_lightViewProj * modelMatrices[i];
+        std::memcpy(ubo, lightMVP.m, sizeof(ubo));
+        GX2SetVertexUniformReg(0, 16, ubo);
+        GX2RDrawIndexed(GX2_PRIMITIVE_MODE_TRIANGLES, ibo, idxType, indexCount, 0, 0, 1);
+    }
+}
+
 void ShadowMapRendererGX2::RenderCasterBuffers(GX2RBuffer& vbo, GX2RBuffer& ibo, uint32_t indexCount,
                                                uint32_t vertexStride, const Matrix4x4& modelMatrix,
                                                bool use32BitIndices) {

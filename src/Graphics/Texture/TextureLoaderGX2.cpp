@@ -1529,6 +1529,141 @@ bool CreateProceduralBRDFLUT(GX2Texture& outTex,
 #endif
 }
 
+static void EvalDynamicSkyDir(float dx, float dy, float dz,
+                              const DynamicSkyAtlasParams& params,
+                              uint8_t outRGBA[4]) noexcept {
+    const float sunLen = std::sqrt(params.sunDir.x * params.sunDir.x +
+                                   params.sunDir.y * params.sunDir.y +
+                                   params.sunDir.z * params.sunDir.z);
+    const float invSun = (sunLen > 1e-5f) ? (1.0f / sunLen) : 1.0f;
+    const float sx = params.sunDir.x * invSun;
+    const float sy = params.sunDir.y * invSun;
+    const float sz = params.sunDir.z * invSun;
+    const float sunDot = dx * sx + dy * sy + dz * sz;
+
+    float r = 0.0f, g = 0.0f, b = 0.0f;
+    if (dy >= 0.0f) {
+        const float t = std::sqrt(std::min(1.0f, dy));
+        r = params.horizonColor.x * (1.0f - t) + params.zenithColor.x * t;
+        g = params.horizonColor.y * (1.0f - t) + params.zenithColor.y * t;
+        b = params.horizonColor.z * (1.0f - t) + params.zenithColor.z * t;
+        if (params.cloudAmount > 0.01f) {
+            const float cMask = Smoothstep(0.05f, 0.35f, dy) * (1.0f - Smoothstep(0.55f, 0.90f, dy));
+            const float wave = 0.5f + 0.5f * std::sin(dx * 3.1f + dz * 2.4f) * std::cos(dz * 2.8f - dx * 1.9f);
+            const float blend = Smoothstep(0.45f, 0.85f, wave) * cMask * params.cloudAmount * 0.55f;
+            const float lum = 0.25f + 0.65f * std::max(0.0f, params.horizonColor.y);
+            r = r * (1.0f - blend) + lum * blend;
+            g = g * (1.0f - blend) + lum * blend;
+            b = b * (1.0f - blend) + (lum * 1.04f) * blend;
+        }
+        if (sunDot > 0.85f) {
+            const float h = (sunDot - 0.85f) / 0.15f;
+            const float h2 = h * h;
+            const float halo = (h2 * h2) * params.sunIntensity;
+            r += halo * 1.0f;
+            g += halo * 0.88f;
+            b += halo * 0.66f;
+        }
+    } else {
+        const float t = std::min(1.0f, -dy * 2.2f);
+        r = params.horizonColor.x * (1.0f - t) + params.groundColor.x * t;
+        g = params.horizonColor.y * (1.0f - t) + params.groundColor.y * t;
+        b = params.horizonColor.z * (1.0f - t) + params.groundColor.z * t;
+    }
+    outRGBA[0] = FloatToU8(r);
+    outRGBA[1] = FloatToU8(g);
+    outRGBA[2] = FloatToU8(b);
+    outRGBA[3] = 255u;
+}
+
+static void GetCubeAtlasFaceDir(uint32_t face, float sc, float tc, float& dx, float& dy, float& dz) noexcept {
+    switch (face) {
+        case 0u: dx =  1.0f; dy = -tc;   dz = -sc;   break; // +X
+        case 1u: dx = -1.0f; dy = -tc;   dz =  sc;   break; // -X
+        case 2u: dx =  sc;   dy =  1.0f; dz =  tc;   break; // +Y
+        case 3u: dx =  sc;   dy = -1.0f; dz = -tc;   break; // -Y
+        case 4u: dx =  sc;   dy = -tc;   dz =  1.0f; break; // +Z
+        default: dx = -sc;   dy = -tc;   dz = -1.0f; break; // -Z
+    }
+    const float invL = 1.0f / std::sqrt(std::max(dx * dx + dy * dy + dz * dz, 1e-6f));
+    dx *= invL; dy *= invL; dz *= invL;
+}
+
+bool CreateDynamicSkyCubeAtlas(GX2Texture& outTex,
+                               uint32_t faceSize,
+                               const char* debugLabel) noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+    DestroyTexture(outTex);
+    if (faceSize < 8u || faceSize > 128u) return false;
+    const uint32_t atlasW = faceSize * 3u;
+    const uint32_t atlasH = faceSize * 2u;
+
+    std::memset(&outTex, 0, sizeof(outTex));
+    outTex.surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+    outTex.surface.width = atlasW;
+    outTex.surface.height = atlasH;
+    outTex.surface.depth = 1u;
+    outTex.surface.mipLevels = 1u;
+    outTex.surface.format = GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+    outTex.surface.aa = GX2_AA_MODE1X;
+    outTex.surface.use = GX2_SURFACE_USE_TEXTURE;
+    outTex.surface.tileMode = GX2_TILE_MODE_LINEAR_ALIGNED;
+    GX2CalcSurfaceSizeAndAlignment(&outTex.surface);
+
+    const uint32_t align = (outTex.surface.alignment >= 256u) ? outTex.surface.alignment : 256u;
+    outTex.surface.image = MemoryManager::Instance().AllocAligned(
+        align, outTex.surface.imageSize, MemoryTag::Texture, SafeLabel(debugLabel, "DynSkyAtlas"));
+    if (!outTex.surface.image) {
+        std::memset(&outTex, 0, sizeof(outTex));
+        return false;
+    }
+    std::memset(outTex.surface.image, 0x80, outTex.surface.imageSize);
+    outTex.viewFirstMip = 0u;
+    outTex.viewNumMips = 1u;
+    outTex.viewFirstSlice = 0u;
+    outTex.viewNumSlices = 1u;
+    outTex.compMap = 0x00010203u;
+    GX2InitTextureRegs(&outTex);
+    const DynamicSkyAtlasParams def{};
+    return UpdateDynamicSkyCubeAtlasAll(outTex, def);
+#else
+    (void)outTex; (void)faceSize; (void)debugLabel;
+    return false;
+#endif
+}
+
+bool UpdateDynamicSkyCubeAtlasFace(GX2Texture& atlasTex,
+                                   uint32_t faceIndex,
+                                   const DynamicSkyAtlasParams& params) noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+    if (!atlasTex.surface.image || faceIndex >= 6u) return false;
+    const uint32_t faceSize = atlasTex.surface.width / 3u;
+    if (faceSize < 4u || atlasTex.surface.height != faceSize * 2u) return false;
+    const uint32_t col = faceIndex % 3u;
+    const uint32_t row = faceIndex / 3u;
+    const uint32_t x0 = col * faceSize;
+    const uint32_t y0 = row * faceSize;
+    const uint32_t pitchBytes = atlasTex.surface.pitch * 4u;
+    uint8_t* base = static_cast<uint8_t*>(atlasTex.surface.image);
+    const float invF = 2.0f / static_cast<float>(faceSize);
+    for (uint32_t y = 0u; y < faceSize; ++y) {
+        const float tc = (static_cast<float>(y) + 0.5f) * invF - 1.0f;
+        uint8_t* dstRow = base + static_cast<size_t>(y0 + y) * pitchBytes + static_cast<size_t>(x0) * 4u;
+        for (uint32_t x = 0u; x < faceSize; ++x) {
+            const float sc = (static_cast<float>(x) + 0.5f) * invF - 1.0f;
+            float dx = 0.0f, dy = 0.0f, dz = 1.0f;
+            GetCubeAtlasFaceDir(faceIndex, sc, tc, dx, dy, dz);
+            EvalDynamicSkyDir(dx, dy, dz, params, dstRow + static_cast<size_t>(x) * 4u);
+        }
+    }
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, atlasTex.surface.image, atlasTex.surface.imageSize);
+    return true;
+#else
+    (void)atlasTex; (void)faceIndex; (void)params;
+    return false;
+#endif
+}
+
 void DestroyTexture(GX2Texture& tex) noexcept {
 #if defined(__WIIU__) || defined(__wiiu__)
     if (tex.surface.mipmaps) {

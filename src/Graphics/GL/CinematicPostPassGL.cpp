@@ -18,6 +18,48 @@ void main() {
 }
 )";
 
+constexpr const char* kCinAtmoFogFS = R"(
+#version 330 core
+in vec2 vUV;
+uniform sampler2D uSceneHDR;
+uniform sampler2D uDepthTex;
+uniform vec4 uFogData[9];
+out vec4 fragColor;
+
+void main() {
+    vec3 sceneCol = texture(uSceneHDR, vUV).rgb;
+    float depth = texture(uDepthTex, vUV).r;
+    if (depth >= 0.9998) {
+        fragColor = vec4(sceneCol, 1.0);
+        return;
+    }
+
+    float ySign = uFogData[8].z;
+    vec3 ndc = vec3(vUV.x * 2.0 - 1.0, (vUV.y * 2.0 - 1.0) * ySign, depth * 2.0 - 1.0);
+    vec4 wp = uFogData[0] * ndc.x + uFogData[1] * ndc.y + uFogData[2] * ndc.z + uFogData[3];
+    float invW = 1.0 / max(abs(wp.w), 1e-5);
+    vec3 worldPos = wp.xyz * invW;
+
+    vec3 toFrag = worldPos - uFogData[4].xyz;
+    float distSq = dot(toFrag, toFrag);
+    float invDist = inversesqrt(max(distSq, 1e-5));
+    float dist = distSq * invDist;
+    vec3 viewDir = toFrag * invDist;
+
+    float fogDist = max(dist - uFogData[5].w, 0.0);
+    float heightFactor = exp(-max(worldPos.y - uFogData[6].w, 0.0) * max(uFogData[7].w, 0.0));
+    float fogAmt = (1.0 - exp(-fogDist * max(uFogData[4].w, 0.0))) * clamp(heightFactor, 0.05, 1.0);
+    fogAmt = clamp(fogAmt, 0.0, clamp(uFogData[8].y, 0.0, 1.0));
+
+    float sunDot = max(dot(viewDir, normalize(uFogData[7].xyz)), 0.0);
+    float sun2 = sunDot * sunDot;
+    float mie = sun2 * sun2;
+    vec3 fogCol = mix(uFogData[5].rgb, uFogData[6].rgb, mie * clamp(uFogData[8].x, 0.0, 1.0));
+
+    fragColor = vec4(mix(sceneCol, fogCol, fogAmt), 1.0);
+}
+)";
+
 constexpr const char* kCinDoFFS = R"(
 #version 330 core
 in vec2 vUV;
@@ -321,9 +363,10 @@ bool CinematicPostPassGX2::InitShadersAndQuad() {
     m_mblurProgram   = LinkCinProgram(kCinMBlurFS);
     m_godRaysProgram = LinkCinProgram(kCinGodRaysFS);
     m_sobelProgram   = LinkCinProgram(kCinSobelFS);
+    m_atmoFogProgram = LinkCinProgram(kCinAtmoFogFS);
     gl.GenVertexArrays(1, &m_fullscreenVao);
     if (m_fullscreenVao == 0u || m_dofProgram == 0u || m_mblurProgram == 0u ||
-        m_godRaysProgram == 0u || m_sobelProgram == 0u) {
+        m_godRaysProgram == 0u || m_sobelProgram == 0u || m_atmoFogProgram == 0u) {
         return false;
     }
 
@@ -347,7 +390,12 @@ bool CinematicPostPassGX2::InitShadersAndQuad() {
     m_sobelDataLoc    = gl.GetUniformLocation(m_sobelProgram, "uSobelData");
     m_sobelReady      = (m_sobelSceneLoc >= 0) && (m_sobelDepthLoc >= 0) && (m_sobelDataLoc >= 0);
 
-    return m_dofReady && m_mblurReady && m_godRaysReady && m_sobelReady;
+    m_atmoFogSceneLoc = gl.GetUniformLocation(m_atmoFogProgram, "uSceneHDR");
+    m_atmoFogDepthLoc = gl.GetUniformLocation(m_atmoFogProgram, "uDepthTex");
+    m_atmoFogDataLoc  = gl.GetUniformLocation(m_atmoFogProgram, "uFogData");
+    m_atmoFogReady    = (m_atmoFogSceneLoc >= 0) && (m_atmoFogDepthLoc >= 0) && (m_atmoFogDataLoc >= 0);
+
+    return m_dofReady && m_mblurReady && m_godRaysReady && m_sobelReady && m_atmoFogReady;
 }
 
 void CinematicPostPassGX2::Shutdown() {
@@ -361,16 +409,19 @@ void CinematicPostPassGX2::Shutdown() {
         if (m_mblurProgram != 0u && gl.DeleteProgram)   gl.DeleteProgram(m_mblurProgram);
         if (m_godRaysProgram != 0u && gl.DeleteProgram) gl.DeleteProgram(m_godRaysProgram);
         if (m_sobelProgram != 0u && gl.DeleteProgram)   gl.DeleteProgram(m_sobelProgram);
+        if (m_atmoFogProgram != 0u && gl.DeleteProgram) gl.DeleteProgram(m_atmoFogProgram);
     }
     m_fullscreenVao = 0u;
     m_dofProgram = 0u;
     m_mblurProgram = 0u;
     m_godRaysProgram = 0u;
     m_sobelProgram = 0u;
+    m_atmoFogProgram = 0u;
     m_dofReady = false;
     m_mblurReady = false;
     m_godRaysReady = false;
     m_sobelReady = false;
+    m_atmoFogReady = false;
     m_pongHDRRT.Shutdown();
     m_pingHDRRT.Shutdown();
     m_godRaysRT.Shutdown();
@@ -386,11 +437,12 @@ const GX2Texture* CinematicPostPassGX2::Execute(const GX2Texture* sceneHdrTex,
         return sceneHdrTex;
     }
 
+    const bool runAtmoFog = params.atmosphericFogEnabled && depthTex && depthTex->glTextureId != 0u && m_atmoFogReady;
     const bool runMBlur   = params.motionBlurEnabled && params.hasPrevViewProj && depthTex && depthTex->glTextureId != 0u && m_mblurReady;
     const bool runDoF     = params.dofEnabled && depthTex && depthTex->glTextureId != 0u && m_dofReady;
     const bool runGodRays = params.godRaysEnabled && depthTex && depthTex->glTextureId != 0u && m_godRaysReady;
     const bool runSobel   = params.sobelOutlineEnabled && depthTex && depthTex->glTextureId != 0u && m_sobelReady;
-    if (!runMBlur && !runDoF && !runGodRays && !runSobel) {
+    if (!runAtmoFog && !runMBlur && !runDoF && !runGodRays && !runSobel) {
         return sceneHdrTex;
     }
 
@@ -420,6 +472,49 @@ const GX2Texture* CinematicPostPassGX2::Execute(const GX2Texture* sceneHdrTex,
     const float fullInvH = 1.0f / static_cast<float>(std::max(1u, m_height));
     const float safeNear = std::max(0.05f, params.cameraNear);
     const float safeFar  = std::max(safeNear + 1.0f, params.cameraFar);
+
+    // 0. Niebla Atmosférica y de Altura reconstruida desde Depth + Mie solar
+    if (runAtmoFog) {
+        RenderTargetGX2& dstRT = pickDestRT();
+        if (dstRT.BeginPass(0.0f, 0.0f, 0.0f, 1.0f)) {
+            float fogData[36]{};
+            std::memcpy(&fogData[0], params.invViewProj.m, 16u * sizeof(float));
+            fogData[16] = params.fogCamPos.x;
+            fogData[17] = params.fogCamPos.y;
+            fogData[18] = params.fogCamPos.z;
+            fogData[19] = params.fogDensity;
+            fogData[20] = params.fogColor.x;
+            fogData[21] = params.fogColor.y;
+            fogData[22] = params.fogColor.z;
+            fogData[23] = params.fogStartDist;
+            fogData[24] = params.fogSunColor.x;
+            fogData[25] = params.fogSunColor.y;
+            fogData[26] = params.fogSunColor.z;
+            fogData[27] = params.fogBaseHeight;
+            fogData[28] = params.fogSunDir.x;
+            fogData[29] = params.fogSunDir.y;
+            fogData[30] = params.fogSunDir.z;
+            fogData[31] = params.fogHeightFalloff;
+            fogData[32] = params.fogSunScatter;
+            fogData[33] = params.fogMaxOpacity;
+            fogData[34] = 1.0f; // ndcYSign GL (UV y=1 arriba -> ndc=+1)
+            fogData[35] = 0.0f;
+
+            gl.UseProgram(m_atmoFogProgram);
+            gl.Uniform4fv(m_atmoFogDataLoc, 9, fogData);
+            gl.Uniform1i(m_atmoFogSceneLoc, 0);
+            gl.Uniform1i(m_atmoFogDepthLoc, 1);
+
+            gl.ActiveTexture(GL::GL_TEXTURE0_VAL);
+            gl.BindTexture(GL::GL_TEXTURE_2D_VAL, activeHDR->glTextureId);
+            gl.ActiveTexture(GL::GL_TEXTURE1_VAL);
+            gl.BindTexture(GL::GL_TEXTURE_2D_VAL, depthTex->glTextureId);
+            gl.BindVertexArray(m_fullscreenVao);
+            gl.DrawArrays(GL::GL_TRIANGLES_VAL, 0, 3);
+            dstRT.FlushForSampling();
+            activeHDR = dstRT.GetColorTexture();
+        }
+    }
 
     // 1. Camera Motion Blur
     if (runMBlur) {

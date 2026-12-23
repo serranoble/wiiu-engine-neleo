@@ -52,6 +52,18 @@ struct CinematicPostParams {
 
     float cameraNear{0.20f};         ///< Plano cercano de la cámara en metros.
     float cameraFar{120.0f};         ///< Plano lejano de la cámara en metros.
+
+    bool atmosphericFogEnabled{false};       ///< Habilita niebla atmosférica y de altura por profundidad.
+    Point3D fogColor{0.58f, 0.70f, 0.86f};   ///< Color base RGB lineal de la niebla.
+    Point3D fogSunColor{1.00f, 0.76f, 0.46f};///< Tinte solar Mie RGB lineal hacia el sol.
+    Point3D fogSunDir{0.0f, 0.35f, 0.93f};   ///< Dirección unitaria hacia el sol.
+    Point3D fogCamPos{0.0f, 0.0f, 0.0f};     ///< Posición de cámara en espacio mundo.
+    float fogDensity{0.0038f};               ///< Coeficiente de densidad exponencial por distancia.
+    float fogStartDist{20.0f};               ///< Distancia inicial de la niebla en metros.
+    float fogBaseHeight{0.0f};               ///< Cota Y base de máxima densidad de niebla.
+    float fogHeightFalloff{0.035f};          ///< Factor de caída vertical de la niebla con la altura.
+    float fogSunScatter{0.45f};              ///< Intensidad del halo solar Mie dentro de la niebla.
+    float fogMaxOpacity{0.92f};              ///< Opacidad máxima de la niebla [0..1].
 };
 
 /**
@@ -95,6 +107,8 @@ public:
     [[nodiscard]] bool IsGodRaysReady() const noexcept { return m_initialized && m_godRaysReady && m_godRaysRT.IsReady(); }
     /** @brief Indica si el shader y target de Sobel Outline están listos. @return true si está listo. */
     [[nodiscard]] bool IsSobelReady() const noexcept { return m_initialized && m_sobelReady && m_pingHDRRT.IsReady(); }
+    /** @brief Indica si el shader de niebla atmosférica por profundidad está listo. @return true si está listo. */
+    [[nodiscard]] bool IsAtmoFogReady() const noexcept { return m_initialized && m_atmoFogReady && m_pingHDRRT.IsReady(); }
 
     /** @brief Obtiene el ancho de resolución completa en píxeles. @return Ancho en píxeles. */
     [[nodiscard]] uint32_t GetWidth() const noexcept { return m_width; }
@@ -193,6 +207,7 @@ private:
     bool m_mblurReady{false};
     bool m_godRaysReady{false};
     bool m_sobelReady{false};
+    bool m_atmoFogReady{false};
 
     uint32_t m_width{1280u};
     uint32_t m_height{720u};
@@ -217,6 +232,8 @@ private:
     void* m_godRaysPsProgram{nullptr};
     GX2PixelShader* m_sobelPs{nullptr};
     void* m_sobelPsProgram{nullptr};
+    GX2PixelShader* m_atmoFogPs{nullptr};
+    void* m_atmoFogPsProgram{nullptr};
     GX2FetchShader m_fs{};
     void* m_fsProgram{nullptr};
     GX2Sampler m_pointSampler{};
@@ -232,11 +249,14 @@ private:
     int32_t m_godRaysDepthSlot{0};
     int32_t m_sobelSceneSlot{0};
     int32_t m_sobelDepthSlot{1};
+    int32_t m_atmoFogSceneSlot{0};
+    int32_t m_atmoFogDepthSlot{1};
 #else
     uint32_t m_dofProgram{0u};
     uint32_t m_mblurProgram{0u};
     uint32_t m_godRaysProgram{0u};
     uint32_t m_sobelProgram{0u};
+    uint32_t m_atmoFogProgram{0u};
     uint32_t m_fullscreenVao{0u};
 
     int32_t m_dofSceneLoc{-1};
@@ -254,6 +274,10 @@ private:
     int32_t m_sobelSceneLoc{-1};
     int32_t m_sobelDepthLoc{-1};
     int32_t m_sobelDataLoc{-1};
+
+    int32_t m_atmoFogSceneLoc{-1};
+    int32_t m_atmoFogDepthLoc{-1};
+    int32_t m_atmoFogDataLoc{-1};
 #endif
 };
 

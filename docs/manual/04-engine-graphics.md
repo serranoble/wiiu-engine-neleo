@@ -34,10 +34,11 @@ Para evitar la presión de registros (GPRs) en AMD Latte R700, los materiales se
 
 ## 3. Sombras, SSAO y Post-Procesado
 
-- **CSM 2-Cascadas (`ShadowMapRendererGX2`):** Atlas `1024×512` (Wii U) / `2048×1024` (PC) con *Texel Snapping*, muestreo Poisson Disk rotado (IGN) y soporte para `SkinnedMesh` casters (`shadow_depth_skin_gx2`).
-- **`SSAOPassGX2`:** Oclusión ambiental hemisférica a media resolución (`640×360`) con filtro bilateral separable.
-- **`PostProcessHDRGX2`:** Render target `RGBA16F`, Bloom Dual-Kawase anti-firefly, *Tone Mapping* ACES, Color Grading mediante LUT 3D desenrollada (`256×16`) y **FXAA 3.11 Quality-Lite**.
+- **Sombras, SSAO y Post-Procesado:** CSM 2-Cascadas con *Texel Snapping*, muestreo Poisson Disk rotado (IGN), soporte para `SkinnedMesh` casters (`shadow_depth_skin_gx2`) e instancias (`pbr_inst_shadow_dir_gx2`).
+- **`SSAOPassGX2`:** Oclusión ambiental hemisférica a media resolución (`640×360`) con filtro bilateral separable (`RGBA8_UNorm` para empaquetar AO + profundidad lineal).
+- **`PostProcessHDRGX2`:** Render target `R11G11B10_Float` (-50% eDRAM) o `RGBA16F`, niebla atmosférica y de altura con dispersión solar Mie (`postprocess_atmo_fog_gx2`), Bloom Dual-Kawase anti-firefly, *Tone Mapping* ACES, Color Grading mediante LUT 3D desenrollada (`256×16`) y **FXAA 3.11 Quality-Lite**.
 - **`CinematicPostPassGX2`:** Depth of Field, Camera Motion Blur (reproyección desde Depth D32F), Screen-Space God Rays y contornos Sobel NPR.
+- **Iluminación y Materiales v1.1.0:** `LightBlockUBO` (512 B alineado a 256 B) con hasta **3 conos `SpotLight`** (`SetSpotLightAt`/`ClearAllSpotLights`), humedad global PBR (`SetGlobalWetness`), `WaterGlass` HDR lineal sin *clamp* y `DynamicSkyCubeAtlas` (actualización de 1 cara/frame *Zero-Alloc*).
 
 ---
 
@@ -46,6 +47,6 @@ Para evitar la presión de registros (GPRs) en AMD Latte R700, los materiales se
 - **`OcclusionQueryPool` (`include/Graphics/OcclusionQueryPool.hpp`):** 64 slots con doble buffer (1 frame de latencia): `GL_ANY_SAMPLES_PASSED` en OpenGL 3.3 y Z-buffer conservador por software `64×36` en Wii U GX2.
 - **`GPUTimestampProfiler` (`include/Graphics/GPUTimestampProfiler.hpp`):** Mide microsegundos por pase del `RenderGraph` (`GL_TIMESTAMP` / `GX2GetRetiredTimeStamp`) y los expone en `ResourceMonitor`.
 - **`ObjectIdPicker` (`include/Graphics/ObjectIdPicker.hpp`):** Pase dedicado a `320×180` (`object_id_gx2`, `PS_GPR=1`) para selección exacta con la pantalla táctil del Wii U GamePad o el ratón en Windows.
-- **`DecalSystem` & `MorphTargetMesh`:** Decals proyectados sobre Depth D32F y mezcla de hasta 4 *morph targets* en Vertex Shader.
+- **`DecalSystem`, `MorphTargetMesh`, `SoftParticles` & `LowPolyMeshBuilder`:** Decals proyectados sobre Depth D32F, mezcla de hasta 4 *morph targets* en Vertex Shader, partículas suaves/estelas instanciadas en 1 draw call (`RenderSoftParticleBatch`, 48 B/instancia), constructor procedural low-poly facetado (`LowPolyMeshBuilder`) y orquestador multipase opt-in HDR+CSM en `GameScene3D`.
 - **`ProceduralMeshBuilder`:** Primitivas (esfera, caja, plano, cilindro) más extrusión tubular y de cinta (`CreateSplineTube`, `CreateSplineRibbon`).
 - **`Render2D` / `UIToolkit`:** Texto SDF/MSDF nítido a cualquier escala y componentes UI aislados del pase 3D.

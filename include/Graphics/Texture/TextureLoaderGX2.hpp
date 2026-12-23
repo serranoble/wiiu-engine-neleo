@@ -6,6 +6,7 @@
  * @brief Cargador de texturas cocinadas (.wtex, .wcube) y generadores procedurales para GX2.
  */
 
+#include "Graphics/Math3D.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -687,6 +688,55 @@ inline void EvaluateBRDFLUTTexel(float nDotV,
                                            uint32_t size = 64u,
                                            uint32_t sampleCount = 64u,
                                            const char* debugLabel = "BRDFLUT") noexcept;
+
+/**
+ * @brief Parámetros del cielo dinámico para actualización del atlas cúbico IBL 3x2.
+ */
+struct DynamicSkyAtlasParams {
+    Point3D sunDir{0.4f, 0.6f, 0.7f};       ///< Dirección unitaria hacia el sol o luna.
+    Point3D zenithColor{0.20f, 0.45f, 0.85f};///< Color RGB lineal del cenit.
+    Point3D horizonColor{0.70f, 0.82f, 0.96f};///< Color RGB lineal del horizonte.
+    Point3D groundColor{0.22f, 0.24f, 0.22f};///< Color RGB lineal del suelo/hemisferio inferior.
+    float sunIntensity{1.4f};               ///< Intensidad del disco y halo solar.
+    float cloudAmount{0.2f};                ///< Factor de cobertura nubosa/difusión [0..1].
+};
+
+/**
+ * @brief Crea un atlas 2D 3x2 RGBA8 dinámico para actualización rápida de reflejos IBL en tiempo real.
+ * @param outTex Textura GX2 destino a inicializar.
+ * @param faceSize Dimensión cuadrada de cada cara en píxeles (ej. 32).
+ * @param debugLabel Etiqueta de diagnóstico para MemoryManager.
+ * @return true si el atlas se creó correctamente.
+ */
+[[nodiscard]] bool CreateDynamicSkyCubeAtlas(GX2Texture& outTex,
+                                             uint32_t faceSize = 32u,
+                                             const char* debugLabel = "DynSkyAtlas") noexcept;
+
+/**
+ * @brief Actualiza una sola cara (0..5) del atlas dinámico de cielo sin asignaciones en heap.
+ * @param atlasTex Textura atlas 3x2 previamente creada con CreateDynamicSkyCubeAtlas.
+ * @param faceIndex Índice de cara en [0, 5].
+ * @param params Parámetros de iluminación y gradiente atmosférico actual.
+ * @return true si la cara fue actualizada correctamente.
+ */
+bool UpdateDynamicSkyCubeAtlasFace(GX2Texture& atlasTex,
+                                   uint32_t faceIndex,
+                                   const DynamicSkyAtlasParams& params) noexcept;
+
+/**
+ * @brief Actualiza las 6 caras del atlas dinámico de cielo (útil en init o teletransporte de bioma).
+ * @param atlasTex Textura atlas 3x2 previamente creada.
+ * @param params Parámetros atmosféricos.
+ * @return true si todas las caras se actualizaron.
+ */
+inline bool UpdateDynamicSkyCubeAtlasAll(GX2Texture& atlasTex,
+                                         const DynamicSkyAtlasParams& params) noexcept {
+    bool ok = true;
+    for (uint32_t f = 0u; f < 6u; ++f) {
+        ok = UpdateDynamicSkyCubeAtlasFace(atlasTex, f, params) && ok;
+    }
+    return ok;
+}
 
 /**
  * @brief Libera de forma segura los búferes image/mipmaps de una GX2Texture asignada en MemoryManager.

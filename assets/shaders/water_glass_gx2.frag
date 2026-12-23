@@ -129,7 +129,8 @@ void main() {
         vec3 horizonSky = SampleCubeAtlas(normalize(vec3(-V.x, max(-V.y, 0.015), -V.z)));
         col = mix(col, horizonSky, horizonFade);
 
-        fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+        bool linearHdr = (uPsData[5].w > 0.5);
+        fragColor = vec4(linearHdr ? max(col, vec3(0.0)) : clamp(col, 0.0, 1.0), 1.0);
         return;
     }
 
@@ -155,5 +156,6 @@ void main() {
     float spec = pow(max(dot(N, H), 0.0), 128.0) * 1.2;
     col += uPsData[2].rgb * spec;
 
-    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    bool linearHdrGlass = (uPsData[5].w > 0.5);
+    fragColor = vec4(linearHdrGlass ? max(col, vec3(0.0)) : clamp(col, 0.0, 1.0), 1.0);
 }

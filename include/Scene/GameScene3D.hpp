@@ -14,12 +14,14 @@
 #include "Core/ECS/Systems/OrbitCameraSystem.hpp"
 #include "Framework/Debug/DebugFreeCamera.hpp"
 #include "Graphics/ForwardRendererGX2.hpp"
+#include "Graphics/PostProcessHDRGX2.hpp"
+#include "Graphics/ShadowMapRendererGX2.hpp"
+#include "Graphics/ShadowSystem.hpp"
 #include "Graphics/Texture/TextureLoaderGX2.hpp"
 #include "Graphics/DebugDraw3D.hpp"
 #include "Graphics/UI/UIToolkit.hpp"
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <string_view>
 
 #if defined(__WIIU__) || defined(__wiiu__)
@@ -170,6 +172,98 @@ public:
      */
     virtual void OnGameRenderHUD() {}
 
+    /**
+     * @brief Pase opcional de proyección de sombras en el atlas CSM activo.
+     * @param shadowRenderer Referencia al renderizador de sombras hardware.
+     * @param cascadeIndex Índice de cascada CSM (0=cercana, 1=media/lejana).
+     * @param cascadeFrustum Frustum ortográfico de la cascada para culling.
+     */
+    virtual void OnGameRenderShadowCasters(ShadowMapRendererGX2& shadowRenderer,
+                                           uint32_t cascadeIndex,
+                                           const ViewFrustum& cascadeFrustum) {
+        (void)shadowRenderer; (void)cascadeIndex; (void)cascadeFrustum;
+    }
+
+    /**
+     * @brief Pase opcional de decals proyectados sobre el buffer de profundidad de escena.
+     * @param renderer Renderizador forward activo.
+     * @param sceneDepthTex Textura de profundidad muestrable de la escena.
+     */
+    virtual void OnGameRenderDecals(ForwardRendererGX2& renderer, GX2Texture* sceneDepthTex) {
+        (void)renderer; (void)sceneDepthTex;
+    }
+
+    /**
+     * @brief Pase opcional de partículas suaves y geometría transparente tras el pase opaco.
+     * @param renderer Renderizador forward activo.
+     * @param sceneDepthTex Textura de profundidad muestrable de la escena.
+     */
+    virtual void OnGameRenderTransparents(ForwardRendererGX2& renderer, GX2Texture* sceneDepthTex) {
+        (void)renderer; (void)sceneDepthTex;
+    }
+
+    /**
+     * @brief Activa o desactiva el pipeline HDR multipase (niebla atmosférica, SSAO, bloom, ACES, LUT y FXAA).
+     * @param enabled true para habilitar el renderizado HDR.
+     * @param hdrFormat Formato del buffer HDR (por defecto `R11G11B10_Float` para ahorrar 50% de eDRAM).
+     * @return true si el estado quedó activo correctamente.
+     */
+    bool SetHDRPipelineEnabled(bool enabled,
+                               Graphics::RenderTargetFormat hdrFormat = Graphics::RenderTargetFormat::R11G11B10_Float);
+
+    /** @brief Indica si el pipeline HDR multipase está activo y listo. @return true si está activo. */
+    [[nodiscard]] bool IsHDRPipelineActive() const noexcept {
+        return m_hdrPipelineEnabled && m_postProcessHdr.IsReady();
+    }
+
+    /** @brief Obtiene referencia mutable a la configuración de post-procesado HDR. @return Referencia a PostProcessHDRSettings. */
+    [[nodiscard]] Graphics::PostProcessHDRSettings& GetPostProcessSettings() noexcept { return m_postSettings; }
+    /** @brief Obtiene referencia constante a la configuración de post-procesado HDR. @return Referencia constante a PostProcessHDRSettings. */
+    [[nodiscard]] const Graphics::PostProcessHDRSettings& GetPostProcessSettings() const noexcept { return m_postSettings; }
+    /** @brief Obtiene referencia mutable al pipeline HDR interno. @return Referencia a PostProcessHDRGX2. */
+    [[nodiscard]] Graphics::PostProcessHDRGX2& GetPostProcessPipeline() noexcept { return m_postProcessHdr; }
+
+    /**
+     * @brief Activa o desactiva el pase automático de 2 cascadas CSM estabilizadas por texel.
+     * @param enabled true para habilitar el pase CSM.
+     * @param cascadeResolution Resolución cuadrada de cada cascada (p. ej. 1024 o 2048).
+     * @param maxShadowDist Distancia máxima de cobertura de sombra en metros.
+     * @param splitLambda Factor práctico logarítmico/lineal [0..1].
+     * @return true si el atlas CSM quedó listo.
+     */
+    bool SetDirectionalCSMEnabled(bool enabled,
+                                  uint32_t cascadeResolution = 1024u,
+                                  float maxShadowDist = 145.0f,
+                                  float splitLambda = 0.62f);
+
+    /** @brief Indica si el pase CSM automático está activo y listo. @return true si está activo. */
+    [[nodiscard]] bool IsDirectionalCSMActive() const noexcept {
+        return m_csmPipelineEnabled && ShadowMapRendererGX2::Instance().IsReady();
+    }
+
+    /** @brief Establece la dirección unitaria hacia la fuente de luz direccional de sombras. @param dirToLight Vector hacia la luz. */
+    void SetShadowLightDirection(const Point3D& dirToLight) noexcept {
+        m_shadowLightDir = dirToLight.Normalized();
+    }
+
+    /**
+     * @brief Configura los parámetros de filtrado PCF y sesgo del pase CSM.
+     * @param shadowMode Modo de filtrado (1=Hard, 2=PCF4, 3=PCF3x3, 5=Poisson IGN).
+     * @param depthBias Sesgo de profundidad.
+     * @param minLit Factor mínimo de luz en sombra.
+     */
+    void SetCSMFilterParams(uint32_t shadowMode, float depthBias, float minLit) noexcept {
+        m_csmShadowMode = shadowMode;
+        m_csmDepthBias = depthBias;
+        m_csmMinLit = minLit;
+    }
+
+    /** @brief Obtiene referencia mutable a la configuración de sombras CSM. @return Referencia a ShadowConfig. */
+    [[nodiscard]] ShadowConfig& GetShadowConfig() noexcept { return m_csmConfig; }
+
+    /** @brief Obtiene la textura de profundidad muestrable de la escena HDR si está activa. @return Puntero a GX2Texture o nullptr. */
+    [[nodiscard]] GX2Texture* GetActiveSceneDepthTexture() noexcept;
+
     // =========================================================================
     // ACCESORES Y CONFIGURACIÓN DEL MOTOR
     // =========================================================================
@@ -261,16 +355,19 @@ public:
 #if defined(__WIIU__) || defined(__wiiu__)
     /**
      * @brief Retorna el puntero nativo al objeto GX2ContextState asignado con alineación de 256 bytes.
+     * @return Puntero a GX2ContextState o nullptr si no está inicializado.
      */
     [[nodiscard]] GX2ContextState* GetContextState() noexcept { return m_nativeContextState; }
 
     /**
      * @brief Retorna el búfer de color principal activo gestionado por Window::GetActiveNativeColorBuffer().
+     * @return Puntero a GX2ColorBuffer o nullptr si no está disponible.
      */
     [[nodiscard]] GX2ColorBuffer* GetColorBuffer() noexcept { return m_pColorBuffer; }
 
     /**
      * @brief Retorna el puntero al búfer de profundidad principal activo en eDRAM/MEM1 (FLOAT_R32 + HiZ).
+     * @return Puntero a GX2DepthBuffer o nullptr si no está disponible.
      */
     [[nodiscard]] GX2DepthBuffer* GetDepthBuffer() noexcept { return m_pDepthBuffer; }
 #endif
@@ -364,6 +461,21 @@ protected:
     ResourcePool<GX2Texture, 16> m_sceneTexturePool{}; ///< Pool de texturas locales de la escena.
     GX2Texture m_sceneCubeMap{};                       ///< Textura CubeMap de la escena.
     bool m_sceneCubeMapCreated{false};                 ///< Indica si el CubeMap de la escena fue creado.
+
+    Graphics::PostProcessHDRGX2 m_postProcessHdr{};    ///< Pipeline HDR opt-in de la escena.
+    Graphics::PostProcessHDRSettings m_postSettings{}; ///< Configuración activa de post-procesado HDR.
+    bool m_hdrPipelineEnabled{false};                  ///< Habilita el pase HDR + PostFX.
+    Graphics::RenderTargetFormat m_hdrColorFormat{Graphics::RenderTargetFormat::R11G11B10_Float}; ///< Formato del RT HDR.
+    Matrix4x4 m_prevViewProj{Matrix4x4::Identity()};   ///< Matriz View-Projection previa para Motion Blur.
+    bool m_hasPrevViewProj{false};                     ///< Indica si m_prevViewProj contiene datos válidos.
+
+    ShadowConfig m_csmConfig{};                        ///< Configuración de cascadas CSM.
+    ShadowCascade m_csmCascades[ShadowSystem::MAX_CASCADES]{}; ///< Cascadas CSM calculadas en el cuadro.
+    Point3D m_shadowLightDir{0.42f, 0.72f, -0.55f};    ///< Dirección normalizada hacia la luz direccional.
+    uint32_t m_csmShadowMode{5u};                      ///< Modo PCF por defecto (Poisson IGN).
+    float m_csmDepthBias{0.0018f};                     ///< Sesgo de profundidad por defecto.
+    float m_csmMinLit{0.22f};                          ///< Factor mínimo en sombra.
+    bool m_csmPipelineEnabled{false};                  ///< Habilita el pase automático CSM de 2 cascadas.
 
 #if defined(__WIIU__) || defined(__wiiu__)
     GX2ContextState* m_nativeContextState{nullptr}; ///< Estado de contexto GX2 alineado a 256 bytes.

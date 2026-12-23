@@ -42,9 +42,17 @@ bool RenderTargetGX2::Initialize(uint32_t width,
 
 #if defined(__WIIU__) || defined(__wiiu__)
     const char* label = (debugLabel && debugLabel[0] != '\0') ? debugLabel : "RenderTargetGX2";
-    const GX2SurfaceFormat gx2ColorFmt = (format == RenderTargetFormat::RGBA16_Float)
-        ? GX2_SURFACE_FORMAT_FLOAT_R16_G16_B16_A16
-        : GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+    GX2SurfaceFormat gx2ColorFmt = GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+    uint32_t colorCompMap = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_W);
+    if (format == RenderTargetFormat::RGBA16_Float) {
+        gx2ColorFmt = GX2_SURFACE_FORMAT_FLOAT_R16_G16_B16_A16;
+    } else if (format == RenderTargetFormat::R11G11B10_Float) {
+        gx2ColorFmt = GX2_SURFACE_FORMAT_FLOAT_R11_G11_B10;
+        colorCompMap = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_1);
+    } else if (format == RenderTargetFormat::R8_UNorm) {
+        gx2ColorFmt = GX2_SURFACE_FORMAT_UNORM_R8;
+        colorCompMap = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_X, GX2_SQ_SEL_X, GX2_SQ_SEL_1);
+    }
 
     // 1. Color Buffer (RGBA8 o HDR RGBA16F) con uso dual COLOR_BUFFER | TEXTURE
     std::memset(&m_colorBuffer, 0, sizeof(m_colorBuffer));
@@ -124,7 +132,7 @@ bool RenderTargetGX2::Initialize(uint32_t width,
     m_colorTexture.viewNumMips    = 1u;
     m_colorTexture.viewFirstSlice = 0u;
     m_colorTexture.viewNumSlices  = 1u;
-    m_colorTexture.compMap        = GX2_SEL_MASK(GX2_SQ_SEL_X, GX2_SQ_SEL_Y, GX2_SQ_SEL_Z, GX2_SQ_SEL_W);
+    m_colorTexture.compMap        = colorCompMap;
     GX2InitTextureRegs(&m_colorTexture);
 
     // 4. ContextState dedicado (aislado de 1280x720 en Cemu 2.6 y Latte HW)

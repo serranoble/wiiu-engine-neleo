@@ -57,6 +57,7 @@ markdown_extensions:
 
 exclude_docs: |
   doxygen/**
+  AAA_SILICON_ROADMAP.md
   CURRENT_STATE.md
   ENGINE_EVOLUTION_AND_COOKER_ROADMAP.md
   ENGINE_VALIDATION_PLAN.md

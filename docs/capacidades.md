@@ -15,7 +15,7 @@
 | **Audio** | `sndcore2` / AX (DMA) | `waveOut` nativo |
 | **Entrada (HID)** | VPAD (GamePad + Táctil), WPAD | XInput, teclado, ratón |
 | **Red** | `nsysnet` (TCP/UDP no bloqueante) | `ws2_32` (Winsock2) |
-| **Resolución 3D / HDR** | 1280×720 (`RGBA16F` + `D24_S8`/`D32F`) | 1280×720+ escalable (`RGBA16F` + `D32F`) |
+| **Resolución 3D / HDR** | 1280×720 (`R11G11B10F`/`RGBA16F` + `D24_S8`/`D32F`) | 1280×720+ escalable (`R11G11B10F`/`RGBA16F` + `D32F`) |
 | **Sombras CSM** | 2 cascadas (`1024×512`) | 2 cascadas (`2048×1024`) |
 | **Occlusion Query Pool** | Z-Buffer software conservador `64×36` (64 slots) | `GL_ANY_SAMPLES_PASSED` (64 slots) |
 | **GPU Timestamps** | `GX2GetRetiredTimeStamp` por pase | `GL_TIMESTAMP` por pase |
@@ -29,7 +29,7 @@
 - **PBR Split-Sum Especializado:** BRDF Cook-Torrance GGX, IBL con LUT 2D `128×128`, *Specular AA* y shaders especializados sin ramas `if (mode == ...)` (`pbr_clearcoat_gx2`, `pbr_cloth_sss_gx2`, `pbr_dir_pom_gx2`, `pbr_lightmap_gx2`, `LightProbeGrid` SH L2).
 - **Clustered Forward (64 Luces):** `ClusteredLightCuller` en Core 2 (`16×8×16 = 2048` clusters, hasta 8 luces por cluster) empaquetado en `128×32 RGBA8` y `64×2 RGBA32F`.
 - **Sombras, SSAO y Post-Procesado:** CSM 2-Cascadas con *Texel Snapping* y Poisson Disk rotado (IGN), `SSAOPassGX2` a media resolución con filtro bilateral, Bloom Dual-Kawase, *Tone Mapping* ACES, LUT 3D (`256×16`), **FXAA 3.11**, Depth of Field, Camera Motion Blur, God Rays y contornos Sobel NPR.
-- **Herramientas de Escena y UI:** `DecalSystem`, `MorphTargetMesh` (hasta 4 targets en VS), `SoftParticles`, `ObjectIdPicker` (`320×180`), `ProceduralMeshBuilder` (primitivas + `CreateSplineTube`/`Ribbon`), `Render2D` / `UIToolkit` con texto SDF/MSDF, `PushClipRect`/`PopClipRect` hardware y suite **`Neleo::UI`** Zero-Alloc (`UIContext`, `UILayoutStack`, `UIWidgets`, `UIStyle`, `UIDialogOverlay`).
+- **Herramientas de Escena y UI:** `DecalSystem`, `MorphTargetMesh` (hasta 4 targets en VS), `SoftParticles` instanciadas (`RenderSoftParticleBatch`, 48 B/instancia), `DynamicSkyCubeAtlas` (1 cara/frame zero-alloc), niebla atmosférica/altura + Mie en HDR (`postprocess_atmo_fog_gx2`), `LightBlockUBO` de 3 conos `SpotLight` + humedad global (`SetGlobalWetness`), `LowPolyMeshBuilder` (`AppendWheel`/`AppendTaperedBox`/`AppendIcosphere`/`AppendSplineExtrusion`/`BakeGroundAO`), `GameScene3D` HDR+CSM multipase opt-in, `ObjectIdPicker` (`320×180`), `ProceduralMeshBuilder`, `Render2D` / `UIToolkit` con texto SDF/MSDF y suite **`Neleo::UI`** Zero-Alloc.
 - **Distribución SDK y Releases:** Target exportable `Neleo::Engine` (`NeleoEngineConfig.cmake` + `neleo_configure_game_target`), plantilla `templates/starter_game/` y pipeline CI `.github/workflows/release.yml` para Wii U y Windows x64.
 
 ### Núcleo, ECS y Espacial (`engine_core`)
@@ -45,4 +45,4 @@
 - **Entrada (`engine_input`):** `ActionMapping`, `InputContextStack`, auto-pausa por desconexión HID, háptica ADSR (`RumbleManager`) y `SoftwareKeyboard`.
 - **IA (`engine_ai`):** `NavGraph`, `AStarPathfinder` sin heap, `SteeringBehaviors`, `BehaviorTree` y `AIPerceptionSystem`.
 - **Red (`engine_net`):** `NetSocket` no bloqueante, `NetBitStream` Big-Endian, compresión Smallest-Three (32-bit), `NetSession`, `NetReplication` (snapshots 24 B) y `ClientPredictionBuffer<64>`.
-- **Framework y QA (`engine_framework`):** `GameScene3D`, `ModalStack`, `HUDOverlay`, `DebugConsole`, `DebugFreeCamera`, `ScreenshotCapture` (TGA), **15 Suites QA (`G1`–`G15`)**, **103 SelfTests** y **20 gates estáticos**.
+- **Framework y QA (`engine_framework`):** `GameScene3D`, `ModalStack`, `HUDOverlay`, `DebugConsole`, `DebugFreeCamera`, `ScreenshotCapture` (TGA), **15 Suites QA (`G1`–`G15`)**, **116 SelfTests** y **20 gates estáticos**.

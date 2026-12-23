@@ -1,5 +1,9 @@
 #include "Graphics/GraphicsSelfTest.hpp"
 #include "Graphics/LightProbeGrid.hpp"
+#include "Graphics/Mesh/LowPolyMeshBuilder.hpp"
+#include "Graphics/ParticleBatchRenderer3D.hpp"
+#include "Graphics/PostProcessAtmoFogShaderBinary.hpp"
+#include "Graphics/SoftParticleInstShaderBinary.hpp"
 #include "Graphics/RenderGraph.hpp"
 #include "Core/Config/EngineConfig.hpp"
 #include "Core/Diagnostics/EngineProfiler.hpp"
@@ -1757,6 +1761,82 @@ void GraphicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
         const bool ok = binOk && codecOk && initOk;
         outReport.Record("GFX", "RTR4_OBJECT_ID_PICKING", ok,
                          ok ? "OBJECT_ID_PICKER 320x180 + RG8 16-BIT + GSH OK" : "FALLO RTR4_OBJECT_ID_PICKING");
+    }
+
+    // 43. [v1.1.0] LightBlockUBO 3-Cone SpotLights + RenderTargetFormat::R11G11B10_Float / R8_UNorm
+    {
+        LightBlockUBO lights{};
+        lights.ClearAllSpotLights();
+        lights.SetSpotLightAt(0u, Point3D{-1.0f, 1.0f, 0.0f}, Point3D{0.0f, 0.0f, -1.0f}, Point3D{1.0f, 0.9f, 0.8f}, 5.0f, 40.0f);
+        lights.SetSpotLightAt(1u, Point3D{ 1.0f, 1.0f, 0.0f}, Point3D{0.0f, 0.0f, -1.0f}, Point3D{1.0f, 0.9f, 0.8f}, 5.0f, 40.0f);
+        lights.SetSpotLightAt(2u, Point3D{ 0.0f, 1.0f, -20.0f}, Point3D{0.0f, 0.0f, 1.0f}, Point3D{0.9f, 0.95f, 1.0f}, 3.5f, 32.0f);
+        const bool uboOk = (sizeof(LightBlockUBO) == 512u) && (alignof(LightBlockUBO) == 256u) &&
+                           (lights.spotLightIntensity > 4.9f) &&
+                           (lights.extraSpotIntensity[0] > 4.9f) &&
+                           (lights.extraSpotIntensity[1] > 3.4f);
+
+        RenderTargetGX2 r11Rt;
+        const bool r11Ok = r11Rt.Initialize(64u, 64u, "SelfTest_R11G11B10F", RenderTargetFormat::R11G11B10_Float, false);
+        r11Rt.Shutdown();
+
+        RenderTargetGX2 r8Rt;
+        const bool r8Ok = r8Rt.Initialize(64u, 64u, "SelfTest_R8", RenderTargetFormat::R8_UNorm, false);
+        r8Rt.Shutdown();
+
+        const bool ok = uboOk && r11Ok && r8Ok;
+        outReport.Record("GFX", "V110_3SPOT_AND_R11F_RT", ok,
+                         ok ? "3-SPOT UBO 512B + R11G11B10F + R8 RT OK" : "FALLO V110_3SPOT_AND_R11F_RT");
+    }
+
+    // 44. [v1.1.0] DynamicSkyCubeAtlas (1 face/frame zero-alloc update)
+    {
+        GX2Texture dynAtlas{};
+        const bool created = TextureLoaderGX2::CreateDynamicSkyCubeAtlas(dynAtlas, 32u, "SelfTest_DynSky32");
+        TextureLoaderGX2::DynamicSkyAtlasParams params{};
+        params.sunDir = Point3D{0.0f, 0.25f, -0.96f};
+        bool updOk = false;
+        if (created) {
+            updOk = TextureLoaderGX2::UpdateDynamicSkyCubeAtlasFace(dynAtlas, 0u, params) &&
+                    TextureLoaderGX2::UpdateDynamicSkyCubeAtlasAll(dynAtlas, params);
+            TextureLoaderGX2::DestroyTexture(dynAtlas);
+        }
+        const bool ok = created && updOk;
+        outReport.Record("GFX", "V110_DYNAMIC_SKY_ATLAS", ok,
+                         ok ? "DYNAMIC SKY CUBE ATLAS 32px UPDATE OK" : "FALLO V110_DYNAMIC_SKY_ATLAS");
+    }
+
+    // 45. [v1.1.0] LowPolyMeshBuilder + SoftParticleInstance + PostProcess AtmoFog
+    {
+        LowPolyMeshBuilder builder;
+        builder.Reserve(256u, 512u);
+        builder.AppendBox(Point3D{0.0f, 0.5f, 0.0f}, Point3D{1.0f, 0.5f, 2.0f}, 0.8f, 0.2f, 0.1f);
+        builder.AppendTaperedBox(Point3D{0.0f, 1.0f, 0.0f}, Point3D{0.0f, 1.6f, -0.2f}, 0.9f, 1.1f, 0.7f, 0.75f, 0.8f, 0.2f, 0.1f);
+        builder.AppendWheel(Point3D{1.0f, 0.35f, 1.2f}, 0.35f, 0.24f, 12u, 0.08f, 0.08f, 0.09f, 0.78f, 0.80f, 0.84f);
+        builder.AppendIcosphere(Point3D{0.0f, 4.0f, 0.0f}, 1.2f, 1.5f, 0.6f, 1.0f, 0.15f, 42u, 0.9f, 0.92f, 0.95f);
+        const Point3D pts[3] = {Point3D{0.0f, 0.0f, 0.0f}, Point3D{0.0f, 0.2f, -5.0f}, Point3D{1.0f, 0.2f, -10.0f}};
+        const float px[2] = {0.0f, 0.0f};
+        const float py[2] = {0.0f, 0.6f};
+        builder.AppendSplineExtrusion(pts, 3u, px, py, 2u, false, 0.7f, 0.72f, 0.75f);
+        builder.BakeGroundAO(0.0f, 1.5f, 0.55f);
+
+        StaticMesh testMesh;
+        const bool meshOk = builder.BuildStaticMesh(testMesh) && testMesh.IsLoaded() &&
+                            (builder.GetVertexCount() > 100u) && (builder.GetIndexCount() > 100u);
+        testMesh.Destroy();
+
+        auto isGfx2 = [](const uint8_t* data, size_t sz) noexcept -> bool {
+            return (sz >= 32u) && (data[0] == 'G') && (data[1] == 'f') && (data[2] == 'x') && (data[3] == '2');
+        };
+        const bool binOk = isGfx2(POSTPROCESS_ATMO_FOG_GX2_GSH_DATA, POSTPROCESS_ATMO_FOG_GX2_GSH_SIZE) &&
+                           isGfx2(SOFT_PARTICLE_INST_GX2_GSH_DATA, SOFT_PARTICLE_INST_GX2_GSH_SIZE);
+        const bool instOk = (sizeof(SoftParticleInstance) == 48u);
+
+        PostProcessHDRSettings post{};
+        post.atmosphericFogEnabled = true;
+        post.fogDensity = 0.0045f;
+        const bool ok = meshOk && binOk && instOk && post.atmosphericFogEnabled;
+        outReport.Record("GFX", "V110_LOWPOLY_FOG_SPBATCH", ok,
+                         ok ? "LOWPOLY BUILDER + ATMO FOG + SPBATCH 48B OK" : "FALLO V110_LOWPOLY_FOG_SPBATCH");
     }
 }
 

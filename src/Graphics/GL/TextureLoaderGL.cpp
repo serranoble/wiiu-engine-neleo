@@ -707,6 +707,122 @@ bool CreateProceduralBRDFLUT(GX2Texture& outTex,
     return UploadRGBA8ToGL(outTex, pixels.get(), size, size, false, false, true);
 }
 
+static void EvalDynamicSkyDirGL(float dx, float dy, float dz,
+                                const DynamicSkyAtlasParams& params,
+                                uint8_t outRGBA[4]) noexcept {
+    const float sunLen = std::sqrt(params.sunDir.x * params.sunDir.x +
+                                   params.sunDir.y * params.sunDir.y +
+                                   params.sunDir.z * params.sunDir.z);
+    const float invSun = (sunLen > 1e-5f) ? (1.0f / sunLen) : 1.0f;
+    const float sx = params.sunDir.x * invSun;
+    const float sy = params.sunDir.y * invSun;
+    const float sz = params.sunDir.z * invSun;
+    const float sunDot = dx * sx + dy * sy + dz * sz;
+
+    auto smooth01 = [](float e0, float e1, float x) noexcept -> float {
+        const float t = std::clamp((x - e0) / std::max(e1 - e0, 1e-5f), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
+
+    float r = 0.0f, g = 0.0f, b = 0.0f;
+    if (dy >= 0.0f) {
+        const float t = std::sqrt(std::min(1.0f, dy));
+        r = params.horizonColor.x * (1.0f - t) + params.zenithColor.x * t;
+        g = params.horizonColor.y * (1.0f - t) + params.zenithColor.y * t;
+        b = params.horizonColor.z * (1.0f - t) + params.zenithColor.z * t;
+        if (params.cloudAmount > 0.01f) {
+            const float cMask = smooth01(0.05f, 0.35f, dy) * (1.0f - smooth01(0.55f, 0.90f, dy));
+            const float wave = 0.5f + 0.5f * std::sin(dx * 3.1f + dz * 2.4f) * std::cos(dz * 2.8f - dx * 1.9f);
+            const float blend = smooth01(0.45f, 0.85f, wave) * cMask * params.cloudAmount * 0.55f;
+            const float lum = 0.25f + 0.65f * std::max(0.0f, params.horizonColor.y);
+            r = r * (1.0f - blend) + lum * blend;
+            g = g * (1.0f - blend) + lum * blend;
+            b = b * (1.0f - blend) + (lum * 1.04f) * blend;
+        }
+        if (sunDot > 0.85f) {
+            const float h = (sunDot - 0.85f) / 0.15f;
+            const float h2 = h * h;
+            const float halo = (h2 * h2) * params.sunIntensity;
+            r += halo * 1.0f;
+            g += halo * 0.88f;
+            b += halo * 0.66f;
+        }
+    } else {
+        const float t = std::min(1.0f, -dy * 2.2f);
+        r = params.horizonColor.x * (1.0f - t) + params.groundColor.x * t;
+        g = params.horizonColor.y * (1.0f - t) + params.groundColor.y * t;
+        b = params.horizonColor.z * (1.0f - t) + params.groundColor.z * t;
+    }
+    outRGBA[0] = FloatToU8(r);
+    outRGBA[1] = FloatToU8(g);
+    outRGBA[2] = FloatToU8(b);
+    outRGBA[3] = 255u;
+}
+
+static void GetCubeAtlasFaceDirGL(uint32_t face, float sc, float tc, float& dx, float& dy, float& dz) noexcept {
+    switch (face) {
+        case 0u: dx =  1.0f; dy = -tc;   dz = -sc;   break;
+        case 1u: dx = -1.0f; dy = -tc;   dz =  sc;   break;
+        case 2u: dx =  sc;   dy =  1.0f; dz =  tc;   break;
+        case 3u: dx =  sc;   dy = -1.0f; dz = -tc;   break;
+        case 4u: dx =  sc;   dy = -tc;   dz =  1.0f; break;
+        default: dx = -sc;   dy = -tc;   dz = -1.0f; break;
+    }
+    const float invL = 1.0f / std::sqrt(std::max(dx * dx + dy * dy + dz * dz, 1e-6f));
+    dx *= invL; dy *= invL; dz *= invL;
+}
+
+bool CreateDynamicSkyCubeAtlas(GX2Texture& outTex,
+                               uint32_t faceSize,
+                               const char* debugLabel) noexcept {
+    (void)debugLabel;
+    DestroyTexture(outTex);
+    if (faceSize < 8u || faceSize > 128u) return false;
+    const uint32_t atlasW = faceSize * 3u;
+    const uint32_t atlasH = faceSize * 2u;
+    std::unique_ptr<uint8_t[]> pixels(new (std::nothrow) uint8_t[static_cast<size_t>(atlasW) * atlasH * 4u]());
+    if (!pixels) return false;
+    if (!UploadRGBA8ToGL(outTex, pixels.get(), atlasW, atlasH, false, true, true)) {
+        return false;
+    }
+    const DynamicSkyAtlasParams def{};
+    return UpdateDynamicSkyCubeAtlasAll(outTex, def);
+}
+
+bool UpdateDynamicSkyCubeAtlasFace(GX2Texture& atlasTex,
+                                   uint32_t faceIndex,
+                                   const DynamicSkyAtlasParams& params) noexcept {
+    if (atlasTex.glTextureId == 0u || faceIndex >= 6u || !GL::IsLoaded()) return false;
+    const uint32_t faceSize = atlasTex.width / 3u;
+    if (faceSize < 4u || faceSize > 64u || atlasTex.height != faceSize * 2u) return false;
+
+    const auto& gl = GL::GetFunctions();
+    if (!gl.TexSubImage2D) return false;
+
+    // Buffer estático en stack hasta 64x64x4 = 16 KB (0 heap allocs por cuadro)
+    uint8_t facePixels[64u * 64u * 4u]{};
+    const float invF = 2.0f / static_cast<float>(faceSize);
+    for (uint32_t y = 0u; y < faceSize; ++y) {
+        const float tc = (static_cast<float>(y) + 0.5f) * invF - 1.0f;
+        uint8_t* dstRow = facePixels + static_cast<size_t>(y) * faceSize * 4u;
+        for (uint32_t x = 0u; x < faceSize; ++x) {
+            const float sc = (static_cast<float>(x) + 0.5f) * invF - 1.0f;
+            float dx = 0.0f, dy = 0.0f, dz = 1.0f;
+            GetCubeAtlasFaceDirGL(faceIndex, sc, tc, dx, dy, dz);
+            EvalDynamicSkyDirGL(dx, dy, dz, params, dstRow + static_cast<size_t>(x) * 4u);
+        }
+    }
+
+    const GL::GLint x0 = static_cast<GL::GLint>((faceIndex % 3u) * faceSize);
+    const GL::GLint y0 = static_cast<GL::GLint>((faceIndex / 3u) * faceSize);
+    gl.BindTexture(GL::GL_TEXTURE_2D_VAL, atlasTex.glTextureId);
+    gl.TexSubImage2D(GL::GL_TEXTURE_2D_VAL, 0, x0, y0,
+                     static_cast<GL::GLsizei>(faceSize), static_cast<GL::GLsizei>(faceSize),
+                     GL::GL_RGBA_VAL, GL::GL_UNSIGNED_BYTE_VAL, facePixels);
+    gl.BindTexture(GL::GL_TEXTURE_2D_VAL, 0u);
+    return true;
+}
+
 void DestroyTexture(GX2Texture& tex) noexcept {
     if (tex.glTextureId != 0u && GL::IsLoaded()) {
         const auto& gl = GL::GetFunctions();

@@ -44,8 +44,8 @@ bool PostProcessHDRGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool i
     return Initialize(targetW, targetH);
 }
 
-bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height) {
-    if (m_initialized && m_width == width && m_height == height) {
+bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height, RenderTargetFormat hdrColorFormat) {
+    if (m_initialized && m_width == width && m_height == height && m_hdrColorFormat == hdrColorFormat) {
         return true;
     }
     Shutdown();
@@ -55,16 +55,17 @@ bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height) {
     }
     m_width = width;
     m_height = height;
+    m_hdrColorFormat = hdrColorFormat;
 
-    // Alinear dimensiones de Bloom a múltiplos de 32 (evita macro-tiles parciales en RGBA16F en Latte/Cemu: 320x192 en 720p, 64x64 en 256p)
+    // Alinear dimensiones de Bloom a múltiplos de 32 (evita macro-tiles parciales en RGBA16F/R11G11B10F en Latte/Cemu)
     const uint32_t rawBloomW = (width >= 256u) ? (width / 4u) : 64u;
     const uint32_t rawBloomH = (height >= 256u) ? (height / 4u) : 64u;
     const uint32_t bloomW = (rawBloomW + 31u) & ~31u;
     const uint32_t bloomH = (rawBloomH + 31u) & ~31u;
 
-    if (!m_hdrRT.Initialize(m_width, m_height, "PostFX_HDR_RT", RenderTargetFormat::RGBA16_Float, true, true) ||
-        !m_bloomPingRT.Initialize(bloomW, bloomH, "PostFX_BloomPing_RT", RenderTargetFormat::RGBA16_Float, false) ||
-        !m_bloomPongRT.Initialize(bloomW, bloomH, "PostFX_BloomPong_RT", RenderTargetFormat::RGBA16_Float, false) ||
+    if (!m_hdrRT.Initialize(m_width, m_height, "PostFX_HDR_RT", m_hdrColorFormat, true, true) ||
+        !m_bloomPingRT.Initialize(bloomW, bloomH, "PostFX_BloomPing_RT", m_hdrColorFormat, false) ||
+        !m_bloomPongRT.Initialize(bloomW, bloomH, "PostFX_BloomPong_RT", m_hdrColorFormat, false) ||
         !m_ldrRT.Initialize(m_width, m_height, "PostFX_LDR_RT", RenderTargetFormat::RGBA8_UNorm, false) ||
         !m_ssaoPass.Initialize(m_width, m_height) ||
         !m_cinematicPass.Initialize(m_width, m_height) ||
@@ -448,8 +449,19 @@ void PostProcessHDRGX2::EndHDRScenePassAndCompose(const PostProcessHDRSettings& 
     cinParams.sobelOutlineEnabled = settings.sobelOutlineEnabled;
     cinParams.sobelStrength       = settings.sobelStrength;
     cinParams.sobelDepthThreshold = settings.sobelDepthThreshold;
-    cinParams.cameraNear          = settings.cameraNear;
-    cinParams.cameraFar           = settings.cameraFar;
+    cinParams.cameraNear            = settings.cameraNear;
+    cinParams.cameraFar             = settings.cameraFar;
+    cinParams.atmosphericFogEnabled = settings.atmosphericFogEnabled;
+    cinParams.fogColor              = settings.fogColor;
+    cinParams.fogSunColor           = settings.fogSunColor;
+    cinParams.fogSunDir             = settings.fogSunDir;
+    cinParams.fogCamPos             = settings.fogCamPos;
+    cinParams.fogDensity            = settings.fogDensity;
+    cinParams.fogStartDist          = settings.fogStartDist;
+    cinParams.fogBaseHeight         = settings.fogBaseHeight;
+    cinParams.fogHeightFalloff      = settings.fogHeightFalloff;
+    cinParams.fogSunScatter         = settings.fogSunScatter;
+    cinParams.fogMaxOpacity         = settings.fogMaxOpacity;
 
     GX2Texture* activeHdrTex = const_cast<GX2Texture*>(m_cinematicPass.Execute(
         m_hdrRT.GetColorTexture(),

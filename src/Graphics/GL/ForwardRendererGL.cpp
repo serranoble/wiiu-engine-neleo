@@ -27,6 +27,7 @@ struct GLRendererState {
     GLuint lightmapProgram{0u};
     GLuint atmoSkyProgram{0u};
     GLuint softPartProgram{0u};
+    GLuint softPartBatchProgram{0u};
     GLuint morphProgram{0u};
     GLuint decalProgram{0u};
     GLuint clusteredProgram{0u};
@@ -39,6 +40,8 @@ struct GLRendererState {
     GLuint lightmapVao{0u};
     GLuint atmoSkyVao{0u};
     GLuint softPartVao{0u};
+    GLuint softPartBatchVao{0u};
+    GLuint softPartBatchVbo{0u};
     GLuint morphVao{0u};
     GLuint decalVao{0u};
     GLuint clusteredVao{0u};
@@ -63,9 +66,11 @@ struct GLRendererState {
     GLint mDirLightDir{-1}, mDirLightColor{-1};
     GLint mPointCount{-1}, mPointPosRad{-1}, mPointColInt{-1};
     GLint mSpotPosRange{-1}, mSpotDirInner{-1}, mSpotColOuter{-1}, mSpotInt{-1};
+    GLint mExtraSpotPosRange{-1}, mExtraSpotDirInner{-1}, mExtraSpotColOuter{-1}, mExtraSpotInt{-1};
     GLint mShData{-1};
     GLint mMaterialDomain{-1}, mAdvPbrParams{-1}, mPomSssParams{-1};
     GLint mAreaLightPosRad{-1}, mAreaLightColInt{-1};
+    GLint mLinearHdr{-1}, mGlobalWetness{-1};
 
     // Uniform locations: InstProgram
     GLint iViewProj{-1}, iLightVP{-1}, iLightVP1{-1}, iCamPos{-1}, iAlbedoTint{-1};
@@ -76,9 +81,11 @@ struct GLRendererState {
     GLint iDirLightDir{-1}, iDirLightColor{-1};
     GLint iPointCount{-1}, iPointPosRad{-1}, iPointColInt{-1};
     GLint iSpotPosRange{-1}, iSpotDirInner{-1}, iSpotColOuter{-1}, iSpotInt{-1};
+    GLint iExtraSpotPosRange{-1}, iExtraSpotDirInner{-1}, iExtraSpotColOuter{-1}, iExtraSpotInt{-1};
     GLint iShData{-1};
     GLint iMaterialDomain{-1}, iAdvPbrParams{-1}, iPomSssParams{-1};
     GLint iAreaLightPosRad{-1}, iAreaLightColInt{-1};
+    GLint iLinearHdr{-1}, iGlobalWetness{-1};
 
     // Uniform locations: SkelProgram
     GLint sModel{-1}, sViewProj{-1}, sCamPos{-1}, sBones{-1}, sBoneCount{-1};
@@ -102,6 +109,9 @@ struct GLRendererState {
 
     // Uniform locations: SoftParticleProgram
     GLint spMVP{-1}, spTex{-1}, spDepthTex{-1}, spData{-1};
+
+    // Uniform locations: SoftParticleBatchProgram
+    GLint spbVsData{-1}, spbPsData{-1}, spbDepthTex{-1};
 
     // Uniform locations: MorphPBRProgram
     GLint mpVsData{-1}, mpPsData{-1}, mpTex{-1};
@@ -293,12 +303,18 @@ uniform vec4 uSpotPosRange;
 uniform vec4 uSpotDirInner;
 uniform vec4 uSpotColorOuter;
 uniform float uSpotIntensity;
+uniform vec4 uExtraSpotPosRange[2];
+uniform vec4 uExtraSpotDirInner[2];
+uniform vec4 uExtraSpotColorOuter[2];
+uniform vec2 uExtraSpotIntensity;
 uniform vec4 uShData[7];
 uniform int uMaterialDomain;
 uniform vec4 uAdvPbrParams;
 uniform vec4 uPomSssParams;
 uniform vec4 uAreaLightPosRad;
 uniform vec4 uAreaLightColInt;
+uniform float uLinearHdr;
+uniform float uGlobalWetness;
 
 out vec4 FragColor;
 
@@ -804,7 +820,7 @@ void main() {
         vec3 horizonSky = (uHasEnvTex != 0) ? SampleSkyAtlas(normalize(vec3(-V.x, max(-V.y, 0.015), -V.z)))
                                             : vec3(0.55, 0.72, 0.88);
         col = mix(col, horizonSky, horizonFade);
-        FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+        FragColor = vec4((uLinearHdr > 0.5) ? max(col, vec3(0.0)) : clamp(col, 0.0, 1.0), 1.0);
         return;
     }
 
@@ -824,7 +840,7 @@ void main() {
         vec3 col = mix(refrCol, reflCol, clamp(fresnel, 0.0, 1.0));
         vec3 H = normalize(V + Ldir);
         col += uDirLightColor.rgb * (pow(max(dot(N, H), 0.0), 128.0) * 1.2);
-        FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+        FragColor = vec4((uLinearHdr > 0.5) ? max(col, vec3(0.0)) : clamp(col, 0.0, 1.0), 1.0);
         return;
     }
 
@@ -934,14 +950,17 @@ void main() {
     vec3 dirRad = uDirLightColor.rgb * (1.25 * shadowFactor);
     vec3 color = vec3(0.0);
     if (uShadingMode == 0) {
-        float baseRough = clamp(uRoughness, 0.05, 1.0);
+        float rawRough = clamp(uRoughness, 0.05, 1.0);
         float metal = clamp(uMetallic, 0.0, 1.0);
+        float wetMask = clamp(uGlobalWetness, 0.0, 1.0) * (1.0 - metal) * smoothstep(0.35, 0.85, rawRough);
+        albedoLin *= mix(1.0, 0.72, wetMask);
+        float baseRough = mix(rawRough, max(0.10, rawRough * 0.30), wetMask);
         vec3 F0 = mix(vec3(0.04), albedoLin, metal);
         float NdotV = max(dot(N, V), 0.001);
 
         if (uMaterialDomain != 0) {
             // Ruta especializada 1:1 con Wii U (POM / Clearcoat / ClothSSS + Area Light Representative Point)
-            vec3 specDirRad = uDirLightColor.rgb * 1.25;
+            vec3 specDirRad = uDirLightColor.rgb * (1.25 * ((uMaterialDomain == 2) ? shadowFactor : 1.0));
             bool hasArea = (uAreaLightColInt.w > 0.01 && uAreaLightPosRad.w > 0.001);
             vec3 L_area = Ldir;
             vec3 areaRad = vec3(0.0);
@@ -964,8 +983,39 @@ void main() {
             if (uMaterialDomain == 2) {
                 float ccInt = clamp(uAdvPbrParams.x, 0.0, 1.0);
                 color += EvalClearcoatLightGL(N, V, Ldir, specDirRad, albedoLin, F0, baseRough, metal, ccInt, ccRough);
+                int ccPtCount = clamp(uPointLightCount, 0, 8);
+                for (int i = 0; i < ccPtCount; ++i) {
+                    vec3 toLight = uPointLightPosRadius[i].xyz - vWorldPos;
+                    float dist = length(toLight);
+                    float rad = max(uPointLightPosRadius[i].w, 0.001);
+                    if (dist < rad) {
+                        float att = clamp(1.0 - (dist / rad), 0.0, 1.0);
+                        att = att * att / (1.0 + dist * dist * 0.08);
+                        vec3 pRad = uPointLightColorIntensity[i].rgb * uPointLightColorIntensity[i].w * att;
+                        color += EvalClearcoatLightGL(N, V, toLight / max(dist, 0.0001), pRad, albedoLin, F0, baseRough, metal, ccInt, ccRough);
+                    }
+                }
                 if (hasArea) {
                     color += EvalClearcoatLightGL(N, V, L_area, areaRad, albedoLin, F0, rPrime, metal, ccInt, ccRPrime);
+                }
+                for (int s = 0; s < 3; ++s) {
+                    float sInt = (s == 0) ? uSpotIntensity : ((s == 1) ? uExtraSpotIntensity.x : uExtraSpotIntensity.y);
+                    if (sInt <= 0.001) continue;
+                    vec4 sPosR = (s == 0) ? uSpotPosRange : uExtraSpotPosRange[s - 1];
+                    vec4 sDirI = (s == 0) ? uSpotDirInner : uExtraSpotDirInner[s - 1];
+                    vec4 sColO = (s == 0) ? uSpotColorOuter : uExtraSpotColorOuter[s - 1];
+                    vec3 toSpot = sPosR.xyz - vWorldPos;
+                    float dist = length(toSpot);
+                    float range = max(sPosR.w, 0.001);
+                    if (dist < range) {
+                        vec3 sL = toSpot / max(dist, 0.0001);
+                        float theta = dot(sL, normalize(-sDirI.xyz));
+                        float coneT = clamp((theta - sColO.w) / max(sDirI.w - sColO.w, 0.0001), 0.0, 1.0);
+                        float cone = coneT * coneT * (3.0 - 2.0 * coneT);
+                        float att = clamp(1.0 - dist / range, 0.0, 1.0);
+                        vec3 sRad = sColO.rgb * sInt * cone * att * att;
+                        color += EvalClearcoatLightGL(N, V, sL, sRad, albedoLin, F0, baseRough, metal, ccInt, ccRough);
+                    }
                 }
             } else if (uMaterialDomain == 3) {
                 float clothRough = max(baseRough, 0.08);
@@ -1037,17 +1087,22 @@ void main() {
                 }
             }
 
-            if (uSpotIntensity > 0.001) {
-                vec3 toSpot = uSpotPosRange.xyz - vWorldPos;
+            for (int s = 0; s < 3; ++s) {
+                float sInt = (s == 0) ? uSpotIntensity : ((s == 1) ? uExtraSpotIntensity.x : uExtraSpotIntensity.y);
+                if (sInt <= 0.001) continue;
+                vec4 sPosR = (s == 0) ? uSpotPosRange : uExtraSpotPosRange[s - 1];
+                vec4 sDirI = (s == 0) ? uSpotDirInner : uExtraSpotDirInner[s - 1];
+                vec4 sColO = (s == 0) ? uSpotColorOuter : uExtraSpotColorOuter[s - 1];
+                vec3 toSpot = sPosR.xyz - vWorldPos;
                 float dist = length(toSpot);
-                float range = max(uSpotPosRange.w, 0.001);
+                float range = max(sPosR.w, 0.001);
                 if (dist < range) {
                     vec3 sL = toSpot / max(dist, 0.0001);
-                    float theta = dot(sL, normalize(-uSpotDirInner.xyz));
-                    float coneT = clamp((theta - uSpotColorOuter.w) / max(uSpotDirInner.w - uSpotColorOuter.w, 0.0001), 0.0, 1.0);
+                    float theta = dot(sL, normalize(-sDirI.xyz));
+                    float coneT = clamp((theta - sColO.w) / max(sDirI.w - sColO.w, 0.0001), 0.0, 1.0);
                     float cone = coneT * coneT * (3.0 - 2.0 * coneT);
                     float att = clamp(1.0 - dist / range, 0.0, 1.0);
-                    vec3 sRad = uSpotColorOuter.rgb * uSpotIntensity * cone * att * att;
+                    vec3 sRad = sColO.rgb * sInt * cone * att * att;
                     color += EvalPBRLight(N, V, sL, sRad, albedoLin, F0, rough, metal);
                 }
             }
@@ -1092,8 +1147,12 @@ void main() {
     }
 
     color += uEmissive.rgb;
-    color = ToneMapACES(color * 1.18);
-    color = sqrt(clamp(color, 0.0, 1.0));
+    if (uLinearHdr < 0.5) {
+        color = ToneMapACES(color * 1.18);
+        color = sqrt(clamp(color, 0.0, 1.0));
+    } else {
+        color = max(color, vec3(0.0));
+    }
     FragColor = vec4(color, alpha);
 }
 )";
@@ -1905,7 +1964,9 @@ void main() {
     vec4 g0 = floor(texture(uClusterGrid, vec2((colPair + 0.5) * (1.0 / 128.0), vCoord)) * 255.0 + 0.5);
     vec4 g1 = floor(texture(uClusterGrid, vec2((colPair + 1.5) * (1.0 / 128.0), vCoord)) * 255.0 + 0.5);
 
-    if (uClusterPsData[5].w <= 0.5) {
+    bool linearHdr = (uClusterPsData[5].w > 1.5);
+    float clusteredFlag = linearHdr ? (uClusterPsData[5].w - 2.0) : uClusterPsData[5].w;
+    if (clusteredFlag <= 0.5) {
         g0 = vec4(0.0, 1.0, 2.0, 3.0);
         g1 = vec4(4.0, 5.0, 6.0, 7.0);
     }
@@ -1921,7 +1982,9 @@ void main() {
     if (g1.w < 63.5) { lightCountInCluster += 1.0; colorOut += EvalClusterPoint(vWorldPos, N, V, g1.w, diffBase, F0, specScale, a2m1, k, inv1mK); }
 
     colorOut += uClusterPsData[5].rgb;
-    vec3 mapped = clamp((colorOut * (2.51 * colorOut + 0.03)) / (colorOut * (2.43 * colorOut + 0.59) + 0.14), 0.0, 1.0);
+    vec3 mapped = linearHdr
+        ? max(colorOut, vec3(0.0))
+        : clamp((colorOut * (2.51 * colorOut + 0.03)) / (colorOut * (2.43 * colorOut + 0.59) + 0.14), 0.0, 1.0);
 
     if (uClusterPsData[2].w > 0.5) {
         float t = clamp(lightCountInCluster * 0.125, 0.0, 1.0);
@@ -1931,6 +1994,97 @@ void main() {
     }
 
     fragColor = vec4(mapped, alpha);
+}
+)";
+
+constexpr const char* kSoftPartBatchVS = R"(
+#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 2) in vec2 aTexCoord;
+layout(location = 4) in vec4 aInstPosRadius;
+layout(location = 5) in vec4 aInstColorAlpha;
+layout(location = 6) in vec4 aInstStretchSoft;
+
+uniform vec4 uBatchVsData[6];
+
+out vec2 vTexCoord;
+out vec4 vColor;
+out float vSoftRange;
+
+void main() {
+    vec3 center = aInstPosRadius.xyz;
+    float rad = max(aInstPosRadius.w, 0.01);
+    vec3 stretch = aInstStretchSoft.xyz;
+    float stretchLenSq = dot(stretch, stretch);
+
+    vec3 rightVec = uBatchVsData[4].xyz * rad;
+    vec3 upVec = uBatchVsData[5].xyz * rad;
+    if (stretchLenSq > 1e-4) {
+        vec3 side = cross(stretch, cross(uBatchVsData[4].xyz, uBatchVsData[5].xyz));
+        float sLenSq = dot(side, side);
+        if (sLenSq > 1e-5) {
+            rightVec = (side * inversesqrt(sLenSq)) * rad;
+            upVec = stretch * 0.5;
+        }
+    }
+
+    vec3 worldPos = center + rightVec * aPos.x + upVec * aPos.y;
+    vTexCoord = aTexCoord;
+    vColor = aInstColorAlpha;
+    vSoftRange = aInstStretchSoft.w;
+
+    gl_Position = uBatchVsData[0] * worldPos.x +
+                  uBatchVsData[1] * worldPos.y +
+                  uBatchVsData[2] * worldPos.z +
+                  uBatchVsData[3];
+}
+)";
+
+constexpr const char* kSoftPartBatchFS = R"(
+#version 330 core
+in vec2 vTexCoord;
+in vec4 vColor;
+in float vSoftRange;
+
+uniform sampler2D uSceneDepth;
+uniform vec4 uBatchPsData[2];
+
+out vec4 fragColor;
+
+float LinearizeDepth(float d, float nearZ, float farZ) {
+    float ndcZ = d * 2.0 - 1.0;
+    return (2.0 * nearZ * farZ) / max(farZ + nearZ - ndcZ * (farZ - nearZ), 0.0001);
+}
+
+void main() {
+    vec2 p = vTexCoord * 2.0 - 1.0;
+    float shape = 0.0;
+    if (uBatchPsData[1].y > 0.5) {
+        float xMask = clamp(1.0 - abs(p.x), 0.0, 1.0);
+        float yMask = clamp(1.0 - p.y * p.y, 0.0, 1.0);
+        shape = xMask * yMask;
+    } else {
+        float r2 = dot(p, p);
+        if (r2 >= 1.0) discard;
+        float t = 1.0 - r2;
+        shape = t * t;
+    }
+
+    float fade = 1.0;
+    float sr = abs(vSoftRange);
+    if (uBatchPsData[1].x > 0.5 && sr > 0.01) {
+        vec2 suv = clamp(gl_FragCoord.xy * uBatchPsData[0].zw, vec2(0.001), vec2(0.999));
+        float nearZ = max(uBatchPsData[0].x, 0.05);
+        float farZ = max(uBatchPsData[0].y, nearZ + 1.0);
+        float sceneZ = LinearizeDepth(texture(uSceneDepth, suv).r, nearZ, farZ);
+        float partZ = LinearizeDepth(gl_FragCoord.z, nearZ, farZ);
+        fade = clamp((sceneZ - partZ) / sr, 0.0, 1.0);
+        fade = fade * fade * (3.0 - 2.0 * fade);
+    }
+
+    float outA = clamp(shape * fade * vColor.a, 0.0, 1.0);
+    if (outA < 0.005) discard;
+    fragColor = vec4(vColor.rgb, outA);
 }
 )";
 
@@ -2061,6 +2215,7 @@ void UploadLightUniformsMesh(const LightBlockUBO& lights,
                              GLint dirLoc, GLint dirColLoc,
                              GLint ptCntLoc, GLint ptPosLoc, GLint ptColLoc,
                              GLint spPosLoc, GLint spDirLoc, GLint spColLoc, GLint spIntLoc,
+                             GLint exPosLoc, GLint exDirLoc, GLint exColLoc, GLint exIntLoc,
                              uint32_t maxPointLights = 8u) noexcept {
     const auto& gl = GetFunctions();
     if (dirLoc >= 0)    gl.Uniform4fv(dirLoc, 1, lights.dirLightDir);
@@ -2076,6 +2231,10 @@ void UploadLightUniformsMesh(const LightBlockUBO& lights,
     if (spDirLoc >= 0) gl.Uniform4fv(spDirLoc, 1, lights.spotLightDirInner);
     if (spColLoc >= 0) gl.Uniform4fv(spColLoc, 1, lights.spotLightColorOuter);
     if (spIntLoc >= 0) gl.Uniform1f(spIntLoc, lights.spotLightIntensity);
+    if (exPosLoc >= 0) gl.Uniform4fv(exPosLoc, 2, &lights.extraSpotPosRange[0][0]);
+    if (exDirLoc >= 0) gl.Uniform4fv(exDirLoc, 2, &lights.extraSpotDirInner[0][0]);
+    if (exColLoc >= 0) gl.Uniform4fv(exColLoc, 2, &lights.extraSpotColorOuter[0][0]);
+    if (exIntLoc >= 0) gl.Uniform2f(exIntLoc, lights.extraSpotIntensity[0], lights.extraSpotIntensity[1]);
 }
 
 void DrawMeshInternal(const GX2RBuffer& vbo,
@@ -2110,7 +2269,9 @@ void DrawMeshInternal(const GX2RBuffer& vbo,
                       bool csmEnabled = false,
                       float csmSplitDist = 25.0f,
                       float csmTexelSizeX = 1.0f / 1024.0f,
-                      float csmTexelSizeY = 1.0f / 512.0f) noexcept {
+                      float csmTexelSizeY = 1.0f / 512.0f,
+                      bool linearHdr = false,
+                      float globalWetness = 0.0f) noexcept {
     if (!IsLoaded() || g_state.meshProgram == 0u || vbo.glBufferId == 0u || ibo.glBufferId == 0u ||
         indexCount == 0u || vertexStride < sizeof(MeshVertex)) {
         return;
@@ -2175,11 +2336,14 @@ void DrawMeshInternal(const GX2RBuffer& vbo,
     if (g_state.mPomSssParams >= 0)    gl.Uniform4fv(g_state.mPomSssParams, 1, mat.ubo.pomSssParams);
     if (g_state.mAreaLightPosRad >= 0) gl.Uniform4fv(g_state.mAreaLightPosRad, 1, activeLights.areaLightPosRadius);
     if (g_state.mAreaLightColInt >= 0) gl.Uniform4fv(g_state.mAreaLightColInt, 1, activeLights.areaLightColorIntensity);
+    if (g_state.mLinearHdr >= 0)       gl.Uniform1f(g_state.mLinearHdr, linearHdr ? 1.0f : 0.0f);
+    if (g_state.mGlobalWetness >= 0)   gl.Uniform1f(g_state.mGlobalWetness, globalWetness);
 
     UploadLightUniformsMesh(activeLights,
                             g_state.mDirLightDir, g_state.mDirLightColor,
                             g_state.mPointCount, g_state.mPointPosRad, g_state.mPointColInt,
                             g_state.mSpotPosRange, g_state.mSpotDirInner, g_state.mSpotColOuter, g_state.mSpotInt,
+                            g_state.mExtraSpotPosRange, g_state.mExtraSpotDirInner, g_state.mExtraSpotColOuter, g_state.mExtraSpotInt,
                             maxPointLights);
 
     BindTexture2DWithSampler(hasDiffuse ? diffuseTex : nullptr, 0u, filterMode, wrapMode, mipMode);
@@ -2229,6 +2393,7 @@ bool ForwardRendererGX2::Initialize() {
     g_state.lightmapProgram = LinkProgram(kLightmapVS, kLightmapFS);
     g_state.atmoSkyProgram  = LinkProgram(kAtmoSkyVS, kAtmoSkyFS);
     g_state.softPartProgram = LinkProgram(kSoftParticleVS, kSoftParticleFS);
+    g_state.softPartBatchProgram = LinkProgram(kSoftPartBatchVS, kSoftPartBatchFS);
     g_state.morphProgram    = LinkProgram(kMorphPBRVS, kMorphPBRFS);
     g_state.decalProgram    = LinkProgram(kDecalVS, kDecalFS);
     g_state.clusteredProgram = LinkProgram(kClusteredVS, kClusteredFS);
@@ -2276,12 +2441,18 @@ bool ForwardRendererGX2::Initialize() {
     g_state.mSpotDirInner  = gl.GetUniformLocation(mp, "uSpotDirInner");
     g_state.mSpotColOuter  = gl.GetUniformLocation(mp, "uSpotColorOuter");
     g_state.mSpotInt       = gl.GetUniformLocation(mp, "uSpotIntensity");
+    g_state.mExtraSpotPosRange = gl.GetUniformLocation(mp, "uExtraSpotPosRange");
+    g_state.mExtraSpotDirInner = gl.GetUniformLocation(mp, "uExtraSpotDirInner");
+    g_state.mExtraSpotColOuter = gl.GetUniformLocation(mp, "uExtraSpotColorOuter");
+    g_state.mExtraSpotInt      = gl.GetUniformLocation(mp, "uExtraSpotIntensity");
     g_state.mShData        = gl.GetUniformLocation(mp, "uShData");
     g_state.mMaterialDomain = gl.GetUniformLocation(mp, "uMaterialDomain");
     g_state.mAdvPbrParams  = gl.GetUniformLocation(mp, "uAdvPbrParams");
     g_state.mPomSssParams  = gl.GetUniformLocation(mp, "uPomSssParams");
     g_state.mAreaLightPosRad = gl.GetUniformLocation(mp, "uAreaLightPosRad");
     g_state.mAreaLightColInt = gl.GetUniformLocation(mp, "uAreaLightColInt");
+    g_state.mLinearHdr       = gl.GetUniformLocation(mp, "uLinearHdr");
+    g_state.mGlobalWetness   = gl.GetUniformLocation(mp, "uGlobalWetness");
 
     const GLuint ip = g_state.instProgram;
     g_state.iViewProj      = gl.GetUniformLocation(ip, "uViewProj");
@@ -2315,12 +2486,18 @@ bool ForwardRendererGX2::Initialize() {
     g_state.iSpotDirInner  = gl.GetUniformLocation(ip, "uSpotDirInner");
     g_state.iSpotColOuter  = gl.GetUniformLocation(ip, "uSpotColorOuter");
     g_state.iSpotInt       = gl.GetUniformLocation(ip, "uSpotIntensity");
+    g_state.iExtraSpotPosRange = gl.GetUniformLocation(ip, "uExtraSpotPosRange");
+    g_state.iExtraSpotDirInner = gl.GetUniformLocation(ip, "uExtraSpotDirInner");
+    g_state.iExtraSpotColOuter = gl.GetUniformLocation(ip, "uExtraSpotColorOuter");
+    g_state.iExtraSpotInt      = gl.GetUniformLocation(ip, "uExtraSpotIntensity");
     g_state.iShData        = gl.GetUniformLocation(ip, "uShData");
     g_state.iMaterialDomain = gl.GetUniformLocation(ip, "uMaterialDomain");
     g_state.iAdvPbrParams  = gl.GetUniformLocation(ip, "uAdvPbrParams");
     g_state.iPomSssParams  = gl.GetUniformLocation(ip, "uPomSssParams");
     g_state.iAreaLightPosRad = gl.GetUniformLocation(ip, "uAreaLightPosRad");
     g_state.iAreaLightColInt = gl.GetUniformLocation(ip, "uAreaLightColInt");
+    g_state.iLinearHdr       = gl.GetUniformLocation(ip, "uLinearHdr");
+    g_state.iGlobalWetness   = gl.GetUniformLocation(ip, "uGlobalWetness");
 
     const GLuint sp = g_state.skelProgram;
     g_state.sModel         = gl.GetUniformLocation(sp, "uModel");
@@ -2371,6 +2548,12 @@ bool ForwardRendererGX2::Initialize() {
     g_state.spDepthTex      = gl.GetUniformLocation(g_state.softPartProgram, "uSceneDepth");
     g_state.spData          = gl.GetUniformLocation(g_state.softPartProgram, "uSoftData");
 
+    if (g_state.softPartBatchProgram != 0u) {
+        g_state.spbVsData   = gl.GetUniformLocation(g_state.softPartBatchProgram, "uBatchVsData");
+        g_state.spbPsData   = gl.GetUniformLocation(g_state.softPartBatchProgram, "uBatchPsData");
+        g_state.spbDepthTex = gl.GetUniformLocation(g_state.softPartBatchProgram, "uSceneDepth");
+    }
+
     g_state.mpVsData        = gl.GetUniformLocation(g_state.morphProgram, "uMorphVsData");
     g_state.mpPsData        = gl.GetUniformLocation(g_state.morphProgram, "uMorphPsData");
     g_state.mpTex           = gl.GetUniformLocation(g_state.morphProgram, "uTexture");
@@ -2394,10 +2577,17 @@ bool ForwardRendererGX2::Initialize() {
     gl.GenVertexArrays(1, &g_state.lightmapVao);
     gl.GenVertexArrays(1, &g_state.atmoSkyVao);
     gl.GenVertexArrays(1, &g_state.softPartVao);
+    gl.GenVertexArrays(1, &g_state.softPartBatchVao);
     gl.GenVertexArrays(1, &g_state.morphVao);
     gl.GenVertexArrays(1, &g_state.decalVao);
     gl.GenVertexArrays(1, &g_state.clusteredVao);
     gl.GenBuffers(1, &g_state.instanceVbo);
+    gl.GenBuffers(1, &g_state.softPartBatchVbo);
+    gl.BindBuffer(GL_ARRAY_BUFFER_VAL, g_state.softPartBatchVbo);
+    gl.BufferData(GL_ARRAY_BUFFER_VAL,
+                  static_cast<GLsizeiptr>(MAX_PARTICLE_BATCH * sizeof(Graphics::SoftParticleInstance)),
+                  nullptr,
+                  GL_DYNAMIC_DRAW_VAL);
 
     gl.BindBuffer(GL_ARRAY_BUFFER_VAL, g_state.instanceVbo);
     gl.BufferData(GL_ARRAY_BUFFER_VAL,
@@ -2487,6 +2677,9 @@ void ForwardRendererGX2::Shutdown() {
         if (gl.DeleteBuffers && g_state.instanceVbo != 0u) {
             gl.DeleteBuffers(1, &g_state.instanceVbo);
         }
+        if (gl.DeleteBuffers && g_state.softPartBatchVbo != 0u) {
+            gl.DeleteBuffers(1, &g_state.softPartBatchVbo);
+        }
         if (gl.DeleteVertexArrays) {
             if (g_state.staticVao != 0u)  gl.DeleteVertexArrays(1, &g_state.staticVao);
             if (g_state.instVao != 0u)    gl.DeleteVertexArrays(1, &g_state.instVao);
@@ -2496,6 +2689,7 @@ void ForwardRendererGX2::Shutdown() {
             if (g_state.lightmapVao != 0u) gl.DeleteVertexArrays(1, &g_state.lightmapVao);
             if (g_state.atmoSkyVao != 0u)  gl.DeleteVertexArrays(1, &g_state.atmoSkyVao);
             if (g_state.softPartVao != 0u) gl.DeleteVertexArrays(1, &g_state.softPartVao);
+            if (g_state.softPartBatchVao != 0u) gl.DeleteVertexArrays(1, &g_state.softPartBatchVao);
             if (g_state.morphVao != 0u)     gl.DeleteVertexArrays(1, &g_state.morphVao);
             if (g_state.decalVao != 0u)     gl.DeleteVertexArrays(1, &g_state.decalVao);
             if (g_state.clusteredVao != 0u) gl.DeleteVertexArrays(1, &g_state.clusteredVao);
@@ -2509,6 +2703,7 @@ void ForwardRendererGX2::Shutdown() {
             if (g_state.lightmapProgram != 0u) gl.DeleteProgram(g_state.lightmapProgram);
             if (g_state.atmoSkyProgram != 0u)  gl.DeleteProgram(g_state.atmoSkyProgram);
             if (g_state.softPartProgram != 0u) gl.DeleteProgram(g_state.softPartProgram);
+            if (g_state.softPartBatchProgram != 0u) gl.DeleteProgram(g_state.softPartBatchProgram);
             if (g_state.morphProgram != 0u)    gl.DeleteProgram(g_state.morphProgram);
             if (g_state.decalProgram != 0u)    gl.DeleteProgram(g_state.decalProgram);
             if (g_state.clusteredProgram != 0u) gl.DeleteProgram(g_state.clusteredProgram);
@@ -2615,6 +2810,8 @@ void ForwardRendererGX2::FlushRenderQueue() {
     const bool canAutoBatch = m_autoBatchingEnabled && (m_shadowMode == 0u) &&
                               (activeLights.activePointLights == 0u) &&
                               (activeLights.spotLightIntensity <= 0.01f) &&
+                              (activeLights.extraSpotIntensity[0] <= 0.01f) &&
+                              (activeLights.extraSpotIntensity[1] <= 0.01f) &&
                               (activeLights.areaLightColorIntensity[3] <= 0.01f);
     constexpr uint32_t kAutoBatchMinRun = 4u;
     constexpr uint32_t kAutoBatchMaxRun = 64u;
@@ -3309,7 +3506,8 @@ void ForwardRendererGX2::RenderStaticMeshPBR(const StaticMesh& mesh,
                      m_activeFilterMode, m_activeWrapMode, m_activeMipFilterMode,
                      m_drawCallsCount, m_trianglesCount, lightsPtr, maxPts, &m_activeShProbe,
                      m_brdfLutCreated ? &m_brdfLutTex : nullptr,
-                     &m_shadowLightVP1, m_csmEnabled, m_csmSplitDist, m_csmTexelSizeX, m_csmTexelSizeY);
+                     &m_shadowLightVP1, m_csmEnabled, m_csmSplitDist, m_csmTexelSizeX, m_csmTexelSizeY,
+                     m_linearHdrOutput, m_globalWetness);
 }
 
 void ForwardRendererGX2::SetDirectionalShadowState(const Matrix4x4& lightVP,
@@ -3417,7 +3615,14 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
     gl.UniformMatrix4fv(g_state.iViewProj, 1, GL_FALSE_VAL, m_vpMatrix.m);
     gl.UniformMatrix4fv(g_state.iLightVP, 1, GL_FALSE_VAL, m_shadowLightVP.m);
     if (g_state.iLightVP1 >= 0) gl.UniformMatrix4fv(g_state.iLightVP1, 1, GL_FALSE_VAL, m_shadowLightVP1.m);
-    if (g_state.iCsmParams >= 0) gl.Uniform4f(g_state.iCsmParams, 0.0f, 1.0f, m_csmTexelSizeX, m_csmTexelSizeY);
+    const bool instShadowActive = (m_shadowMode > 0u) && ShadowMapRendererGX2::Instance().IsReady();
+    if (g_state.iCsmParams >= 0) {
+        gl.Uniform4f(g_state.iCsmParams,
+                     (instShadowActive && m_csmEnabled) ? 1.0f : 0.0f,
+                     m_csmSplitDist * m_csmSplitDist,
+                     m_csmTexelSizeX,
+                     m_csmTexelSizeY);
+    }
     gl.Uniform3f(g_state.iCamPos, m_camPos.x, m_camPos.y, m_camPos.z);
 
     const float fallbackTint[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -3437,7 +3642,11 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
     gl.Uniform1f(g_state.iCustomParam, material ? material->ubo.pbrParams[3] : 0.0f);
     gl.Uniform1f(g_state.iShaderTime, m_shaderTime);
     gl.Uniform4fv(g_state.iMatParams, 1, material ? material->ubo.materialParams : defaultMat);
-    gl.Uniform4f(g_state.iShadowParams, 0.0f, 0.0f, m_shadowTexelSize, m_shadowMinLit);
+    gl.Uniform4f(g_state.iShadowParams,
+                 instShadowActive ? static_cast<float>(m_shadowMode) : 0.0f,
+                 m_shadowDepthBias, m_shadowTexelSize, m_shadowMinLit);
+    if (g_state.iLinearHdr >= 0) gl.Uniform1f(g_state.iLinearHdr, m_linearHdrOutput ? 1.0f : 0.0f);
+    if (g_state.iGlobalWetness >= 0) gl.Uniform1f(g_state.iGlobalWetness, m_globalWetness);
     gl.Uniform1f(g_state.iRoughness, material ? material->ubo.pbrParams[0] : 0.5f);
     gl.Uniform1f(g_state.iMetallic, material ? material->ubo.pbrParams[1] : 0.0f);
     static constexpr float kZeroEmissive[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -3468,13 +3677,18 @@ void ForwardRendererGX2::RenderStaticMeshInstanced(const StaticMesh& mesh,
                             g_state.iDirLightDir, g_state.iDirLightColor,
                             g_state.iPointCount, g_state.iPointPosRad, g_state.iPointColInt,
                             g_state.iSpotPosRange, g_state.iSpotDirInner, g_state.iSpotColOuter, g_state.iSpotInt,
+                            g_state.iExtraSpotPosRange, g_state.iExtraSpotDirInner, g_state.iExtraSpotColOuter, g_state.iExtraSpotInt,
                             m_tierMaxPointLights);
 
     BindTexture2DWithSampler(hasDiffuse ? diffuseTexture : nullptr, 0u,
                              m_activeFilterMode, m_activeWrapMode, m_activeMipFilterMode);
     BindTexture2DWithSampler(hasEnv ? envCubeMap : nullptr, 1u,
                              TextureFilterMode::Bilinear, TextureWrapMode::Clamp, TextureMipFilterMode::None);
-    BindTexture2DWithSampler(nullptr, 2u, TextureFilterMode::Point, TextureWrapMode::Clamp, TextureMipFilterMode::None);
+    if (instShadowActive) {
+        ShadowMapRendererGX2::Instance().BindShadowMapRaw(2u, 2u);
+    } else {
+        BindTexture2DWithSampler(nullptr, 2u, TextureFilterMode::Point, TextureWrapMode::Clamp, TextureMipFilterMode::None);
+    }
     BindTexture2DWithSampler(m_brdfLutCreated ? &m_brdfLutTex : nullptr, 3u,
                              TextureFilterMode::Bilinear, TextureWrapMode::Clamp, TextureMipFilterMode::None);
 
@@ -3784,7 +3998,7 @@ void ForwardRendererGX2::RenderStaticMeshClustered(const StaticMesh& mesh,
             std::max(material.ubo.pbrParams[2], 1.0f),
             std::max(material.ubo.materialParams[3], 0.22f),
         material.ubo.emissive[0], material.ubo.emissive[1], material.ubo.emissive[2],
-            (material.ubo.pbrParams[3] > -0.5f) ? 1.0f : 0.0f,
+            ((material.ubo.pbrParams[3] > -0.5f) ? 1.0f : 0.0f) + (m_linearHdrOutput ? 2.0f : 0.0f),
         bMin[0], bMin[1], bMin[2], m_activeClusteredCuller->GetMaxLightRadius(),
         bExt[0], bExt[1], bExt[2], m_activeClusteredCuller->GetMaxLightIntensity()
     };
@@ -3861,6 +4075,127 @@ void ForwardRendererGX2::RenderOcclusionProxyBox(const StaticMesh& unitCubeMesh,
     gl.Enable(GL_CULL_FACE_VAL);
     gl.DepthMask(GL_TRUE_VAL);
     gl.ColorMask(GL_TRUE_VAL, GL_TRUE_VAL, GL_TRUE_VAL, GL_TRUE_VAL);
+}
+
+void ForwardRendererGX2::RenderSoftParticleBatch(const StaticMesh& quadMesh,
+                                                 const Graphics::SoftParticleInstance* instances,
+                                                 uint32_t instanceCount,
+                                                 GX2Texture* sceneDepthTex,
+                                                 BlendMode blendMode,
+                                                 float nearPlane,
+                                                 float farPlane) {
+    if (!m_initialized || !IsLoaded() || !instances || instanceCount == 0u ||
+        !quadMesh.IsLoaded() || !quadMesh.GetVBO() || !quadMesh.GetIBO() || quadMesh.GetIndexCount() == 0u) {
+        return;
+    }
+
+    const uint32_t clamped = std::min(instanceCount, MAX_PARTICLE_BATCH);
+    if (g_state.softPartBatchProgram != 0u && g_state.softPartBatchVao != 0u && g_state.softPartBatchVbo != 0u) {
+        const auto& gl = GetFunctions();
+        gl.UseProgram(g_state.softPartBatchProgram);
+
+        const bool hasStreak = (instances[0].stretchSoft[0] * instances[0].stretchSoft[0] +
+                                instances[0].stretchSoft[1] * instances[0].stretchSoft[1] +
+                                instances[0].stretchSoft[2] * instances[0].stretchSoft[2]) > 1e-4f;
+        float vsData[24]{};
+        std::memcpy(&vsData[0], m_vpMatrix.m, 16u * sizeof(float));
+        vsData[16] = m_viewMatrix.m[0]; vsData[17] = m_viewMatrix.m[4]; vsData[18] = m_viewMatrix.m[8];  vsData[19] = 0.0f;
+        vsData[20] = m_viewMatrix.m[1]; vsData[21] = m_viewMatrix.m[5]; vsData[22] = m_viewMatrix.m[9];  vsData[23] = 0.0f;
+        if (g_state.spbVsData >= 0) gl.Uniform4fv(g_state.spbVsData, 6, vsData);
+
+        const float safeNear = std::max(0.05f, nearPlane);
+        const float safeFar  = std::max(safeNear + 1.0f, farPlane);
+        const float psData[8] = {
+            safeNear, safeFar, 1.0f / 1280.0f, 1.0f / 720.0f,
+            (sceneDepthTex != nullptr && sceneDepthTex->glTextureId != 0u) ? 1.0f : 0.0f,
+            hasStreak ? 1.0f : 0.0f, 0.0f, 0.0f
+        };
+        if (g_state.spbPsData >= 0) gl.Uniform4fv(g_state.spbPsData, 2, psData);
+        if (g_state.spbDepthTex >= 0) gl.Uniform1i(g_state.spbDepthTex, 0);
+
+        BindTexture2DWithSampler((sceneDepthTex && sceneDepthTex->glTextureId != 0u) ? sceneDepthTex : nullptr, 0u,
+                                 TextureFilterMode::Point, TextureWrapMode::Clamp, TextureMipFilterMode::None);
+        ApplyGLBlendAndDepthState(true, false, RHI_COMPARE_LEQUAL, blendMode, false);
+
+        gl.BindVertexArray(g_state.softPartBatchVao);
+        gl.BindBuffer(GL_ARRAY_BUFFER_VAL, quadMesh.GetVBO()->glBufferId);
+        const GLsizei stride = static_cast<GLsizei>(quadMesh.GetHeader().vertexStride);
+        gl.EnableVertexAttribArray(0u);
+        gl.VertexAttribPointer(0u, 3, GL_FLOAT_VAL, GL_FALSE_VAL, stride,
+                               reinterpret_cast<const void*>(offsetof(MeshVertex, pos)));
+        gl.EnableVertexAttribArray(2u);
+        gl.VertexAttribPointer(2u, 2, GL_FLOAT_VAL, GL_FALSE_VAL, stride,
+                               reinterpret_cast<const void*>(offsetof(MeshVertex, texCoord)));
+
+        gl.BindBuffer(GL_ARRAY_BUFFER_VAL, g_state.softPartBatchVbo);
+        gl.BufferSubData(GL_ARRAY_BUFFER_VAL, 0,
+                         static_cast<GLsizeiptr>(clamped * sizeof(Graphics::SoftParticleInstance)),
+                         instances);
+        const GLsizei instStride = static_cast<GLsizei>(sizeof(Graphics::SoftParticleInstance));
+        for (uint32_t a = 0u; a < 3u; ++a) {
+            const GLuint loc = 4u + a;
+            gl.EnableVertexAttribArray(loc);
+            gl.VertexAttribPointer(loc, 4, GL_FLOAT_VAL, GL_FALSE_VAL, instStride,
+                                   reinterpret_cast<const void*>(static_cast<uintptr_t>(a * 16u)));
+            gl.VertexAttribDivisor(loc, 1u);
+        }
+
+        const bool isU32 = (quadMesh.GetHeader().indexFormat == 1u);
+        gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER_VAL, quadMesh.GetIBO()->glBufferId);
+        gl.DrawElementsInstanced(GL_TRIANGLES_VAL,
+                                 static_cast<GLsizei>(quadMesh.GetIndexCount()),
+                                 isU32 ? GL_UNSIGNED_INT_VAL : GL_UNSIGNED_SHORT_VAL,
+                                 nullptr,
+                                 static_cast<GLsizei>(clamped));
+
+        m_drawCallsCount += 1u;
+        m_instancedDrawCalls += 1u;
+        m_instancedCount += clamped;
+        m_trianglesCount += (quadMesh.GetIndexCount() / 3u) * clamped;
+        return;
+    }
+
+    // Fallback seguro si el shader instanciado no está disponible
+    const Point3D camRight{m_viewMatrix.m[0], m_viewMatrix.m[4], m_viewMatrix.m[8]};
+    const Point3D camUp{m_viewMatrix.m[1], m_viewMatrix.m[5], m_viewMatrix.m[9]};
+    const Point3D camFwd{-m_viewMatrix.m[2], -m_viewMatrix.m[6], -m_viewMatrix.m[10]};
+    const bool additive = (blendMode == BlendMode::Additive);
+
+    for (uint32_t i = 0u; i < clamped; ++i) {
+        const auto& inst = instances[i];
+        const Point3D pos{inst.posRadius[0], inst.posRadius[1], inst.posRadius[2]};
+        const float rad = std::max(0.01f, inst.posRadius[3]);
+        const Point3D stretch{inst.stretchSoft[0], inst.stretchSoft[1], inst.stretchSoft[2]};
+        const float stLenSq = stretch.x * stretch.x + stretch.y * stretch.y + stretch.z * stretch.z;
+
+        Point3D rVec = camRight * rad;
+        Point3D uVec = camUp * rad;
+        if (stLenSq > 1e-4f) {
+            Point3D side = Point3D::Cross(stretch, camFwd);
+            const float sLenSq = side.x * side.x + side.y * side.y + side.z * side.z;
+            if (sLenSq > 1e-5f) {
+                rVec = side * (rad / std::sqrt(sLenSq));
+                uVec = stretch * 0.5f;
+            }
+        }
+
+        Matrix4x4 m = Matrix4x4::Identity();
+        m.m[0] = rVec.x; m.m[1] = rVec.y; m.m[2]  = rVec.z;
+        m.m[4] = uVec.x; m.m[5] = uVec.y; m.m[6]  = uVec.z;
+        m.m[8] = -camFwd.x * rad; m.m[9] = -camFwd.y * rad; m.m[10] = -camFwd.z * rad;
+        m.m[12] = pos.x; m.m[13] = pos.y; m.m[14] = pos.z;
+
+        SoftParticleRenderParams sp{};
+        sp.tint = Point3D{inst.colorAlpha[0], inst.colorAlpha[1], inst.colorAlpha[2]};
+        sp.alpha = inst.colorAlpha[3];
+        sp.nearPlane = nearPlane;
+        sp.farPlane = farPlane;
+        sp.softRange = std::fabs(inst.stretchSoft[3]);
+        sp.additiveBlend = additive;
+        sp.isSmoke = (inst.stretchSoft[3] >= 0.0f && !additive);
+        sp.useSoftFade = (sceneDepthTex != nullptr && std::fabs(inst.stretchSoft[3]) > 0.01f);
+        RenderSoftParticleQuad(quadMesh, m, sp, sceneDepthTex, nullptr);
+    }
 }
 
 } // namespace Neleo

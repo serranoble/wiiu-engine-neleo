@@ -106,7 +106,9 @@ void main() {
     vec4 g0 = floor(texture(uClusterGrid, vec2((colPair + 0.5) * (1.0 / 128.0), vCoord)) * 255.0 + 0.5);
     vec4 g1 = floor(texture(uClusterGrid, vec2((colPair + 1.5) * (1.0 / 128.0), vCoord)) * 255.0 + 0.5);
 
-    if (uClusterPsData[5].w <= 0.5) {
+    bool linearHdr = (uClusterPsData[5].w > 1.5);
+    float clusteredFlag = linearHdr ? (uClusterPsData[5].w - 2.0) : uClusterPsData[5].w;
+    if (clusteredFlag <= 0.5) {
         g0 = vec4(0.0, 1.0, 2.0, 3.0);
         g1 = vec4(4.0, 5.0, 6.0, 7.0);
     }
@@ -122,7 +124,9 @@ void main() {
     if (g1.w < 63.5) { lightCountInCluster += 1.0; colorOut += EvalClusterPoint(vWorldPos, N, V, g1.w, diffBase, F0, specScale, a2m1, k, inv1mK); }
 
     colorOut += uClusterPsData[5].rgb;
-    vec3 mapped = clamp((colorOut * (2.51 * colorOut + 0.03)) / (colorOut * (2.43 * colorOut + 0.59) + 0.14), 0.0, 1.0);
+    vec3 mapped = linearHdr
+        ? max(colorOut, vec3(0.0))
+        : clamp((colorOut * (2.51 * colorOut + 0.03)) / (colorOut * (2.43 * colorOut + 0.59) + 0.14), 0.0, 1.0);
 
     if (uClusterPsData[2].w > 0.5) {
         float t = clamp(lightCountInCluster * 0.125, 0.0, 1.0);

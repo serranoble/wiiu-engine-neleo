@@ -70,6 +70,17 @@ struct PostProcessHDRSettings {
     float cameraNear{0.20f}; ///< Plano cercano de cámara.
     float cameraFar{120.0f}; ///< Plano lejano de cámara.
     float cameraFovYRad{1.04719755f}; ///< FOV vertical de cámara en radianes.
+    bool atmosphericFogEnabled{false}; ///< Habilita niebla atmosférica y de altura por profundidad.
+    Point3D fogColor{0.58f, 0.70f, 0.86f}; ///< Color base RGB lineal de la niebla.
+    Point3D fogSunColor{1.00f, 0.76f, 0.46f}; ///< Tinte solar Mie RGB lineal.
+    Point3D fogSunDir{0.0f, 0.35f, 0.93f}; ///< Dirección unitaria hacia el sol.
+    Point3D fogCamPos{0.0f, 0.0f, 0.0f}; ///< Posición de la cámara en espacio mundo.
+    float fogDensity{0.0038f}; ///< Densidad exponencial de niebla por distancia.
+    float fogStartDist{20.0f}; ///< Distancia inicial de la niebla en metros.
+    float fogBaseHeight{0.0f}; ///< Cota Y base de la niebla.
+    float fogHeightFalloff{0.035f}; ///< Caída exponencial de densidad con la altura Y.
+    float fogSunScatter{0.45f}; ///< Intensidad del halo solar Mie.
+    float fogMaxOpacity{0.92f}; ///< Opacidad máxima de niebla [0..1].
 };
 
 /**
@@ -97,9 +108,12 @@ public:
      * @brief Inicializa los render targets HDR, Bloom, LDR, SSAO, Cinemático y LUTs.
      * @param width Ancho del render target HDR en píxeles.
      * @param height Alto del render target HDR en píxeles.
+     * @param hdrColorFormat Formato del buffer de color HDR (RGBA16_Float o R11G11B10_Float).
      * @return `true` si todos los recursos se crearon correctamente.
      */
-    [[nodiscard]] bool Initialize(uint32_t width = 1280u, uint32_t height = 720u);
+    [[nodiscard]] bool Initialize(uint32_t width = 1280u,
+                                  uint32_t height = 720u,
+                                  RenderTargetFormat hdrColorFormat = RenderTargetFormat::RGBA16_Float);
 
     /**
      * @brief Inicializa el pipeline usando el perfil del `PlatformTier` activo.
@@ -232,6 +246,7 @@ private:
     bool m_lutReady{false};
     uint32_t m_width{1280u};
     uint32_t m_height{720u};
+    RenderTargetFormat m_hdrColorFormat{RenderTargetFormat::RGBA16_Float};
     int32_t m_sceneTexSlot{-1};
     int32_t m_bloomTexSlot{-1};
     int32_t m_ssaoTexSlot{-1};

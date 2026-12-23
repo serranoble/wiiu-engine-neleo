@@ -158,6 +158,16 @@ public:
     void RenderCaster(const StaticMesh& mesh, const Matrix4x4& modelMatrix);
 
     /**
+     * @brief Emite múltiples instancias de un caster estático con un solo enlace de buffers.
+     * @param mesh Malla estática a proyectar en el shadow map.
+     * @param modelMatrices Arreglo de matrices modelo.
+     * @param instanceCount Número de instancias.
+     */
+    void RenderCasterInstanced(const StaticMesh& mesh,
+                               const Matrix4x4* modelMatrices,
+                               uint32_t instanceCount);
+
+    /**
      * @brief Emite un caster animado con skinning por GPU hacia el mapa de sombras activo.
      * @param skinnedMesh Malla con atributos de huesos y pesos.
      * @param modelMatrix Matriz de modelo a mundo.
@@ -247,6 +257,16 @@ public:
      * @param modelMatrix Matriz de modelo a mundo.
      */
     void RenderCaster(const StaticMesh& mesh, const Matrix4x4& modelMatrix);
+
+    /**
+     * @brief Emite múltiples instancias de un caster estático con un solo enlace de buffers.
+     * @param mesh Malla estática a proyectar en el shadow map.
+     * @param modelMatrices Arreglo de matrices modelo.
+     * @param instanceCount Número de instancias.
+     */
+    void RenderCasterInstanced(const StaticMesh& mesh,
+                               const Matrix4x4* modelMatrices,
+                               uint32_t instanceCount);
 
     /**
      * @brief Emite un caster animado con skinning por GPU hacia el mapa de sombras activo.

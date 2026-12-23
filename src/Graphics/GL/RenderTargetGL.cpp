@@ -49,17 +49,28 @@ bool RenderTargetGX2::Initialize(uint32_t width,
 
     if (gl.ActiveTexture) gl.ActiveTexture(GL::GL_TEXTURE0_VAL);
     gl.BindTexture(GL::GL_TEXTURE_2D_VAL, tex);
-    const GL::GLint internalFmt = static_cast<GL::GLint>(
-        (format == RenderTargetFormat::RGBA16_Float) ? GL::GL_RGBA16F_VAL : GL::GL_RGBA8_VAL);
-    const GL::GLenum pixelType =
-        (format == RenderTargetFormat::RGBA16_Float) ? GL::GL_HALF_FLOAT_VAL : GL::GL_UNSIGNED_BYTE_VAL;
+    GL::GLint internalFmt = static_cast<GL::GLint>(GL::GL_RGBA8_VAL);
+    GL::GLenum pixelFmt = GL::GL_RGBA_VAL;
+    GL::GLenum pixelType = GL::GL_UNSIGNED_BYTE_VAL;
+    if (format == RenderTargetFormat::RGBA16_Float) {
+        internalFmt = static_cast<GL::GLint>(GL::GL_RGBA16F_VAL);
+        pixelType = GL::GL_HALF_FLOAT_VAL;
+    } else if (format == RenderTargetFormat::R11G11B10_Float) {
+        internalFmt = static_cast<GL::GLint>(GL::GL_R11F_G11F_B10F_VAL);
+        pixelFmt = GL::GL_RGB_VAL;
+        pixelType = GL::GL_UNSIGNED_INT_10F_11F_11F_REV_VAL;
+    } else if (format == RenderTargetFormat::R8_UNorm) {
+        internalFmt = static_cast<GL::GLint>(GL::GL_R8_VAL);
+        pixelFmt = GL::GL_RED_VAL;
+        pixelType = GL::GL_UNSIGNED_BYTE_VAL;
+    }
     gl.TexImage2D(GL::GL_TEXTURE_2D_VAL,
                   0,
                   internalFmt,
                   static_cast<GL::GLsizei>(width),
                   static_cast<GL::GLsizei>(height),
                   0,
-                  GL::GL_RGBA_VAL,
+                  pixelFmt,
                   pixelType,
                   nullptr);
     gl.TexParameteri(GL::GL_TEXTURE_2D_VAL, GL::GL_TEXTURE_MIN_FILTER_VAL, static_cast<GL::GLint>(GL::GL_LINEAR_VAL));

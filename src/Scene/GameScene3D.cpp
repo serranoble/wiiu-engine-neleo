@@ -1,9 +1,11 @@
 #include "Scene/GameScene3D.hpp"
 #include "Core/Window.hpp"
+#include "Graphics/DecalSystem.hpp"
 #include "Graphics/Render2D.hpp"
 #include "Graphics/RHI/RHIFullscreenShader.hpp"
 #include "Graphics/RHI/RHIPipelineCache.hpp"
 #include "Core/MemoryManager.hpp"
+#include <algorithm>
 #include <cstring>
 
 #if defined(__WIIU__) || defined(__wiiu__)
@@ -42,7 +44,9 @@ GameScene3D::~GameScene3D() {
 
 void GameScene3D::OnEnter() {
     // 1. Inicializar la tubería de hardware Latte GX2 (Z-Buffer + ContextState)
-    InitGX2Pipeline();
+    if (!InitGX2Pipeline()) {
+        return;
+    }
     // 2. Invocar la inicialización específica del juego derivado
     OnGameInit();
 }
@@ -89,7 +93,91 @@ Matrix4x4 GameScene3D::GetViewProjectionMatrix() const noexcept {
     return GetProjectionMatrix() * GetViewMatrix();
 }
 
+bool GameScene3D::SetHDRPipelineEnabled(bool enabled, Graphics::RenderTargetFormat hdrFormat) {
+    m_hdrPipelineEnabled = enabled;
+    m_hdrColorFormat = hdrFormat;
+    if (!enabled) {
+        return true;
+    }
+    if (m_postProcessHdr.IsReady()) {
+        return true;
+    }
+    if (!m_postProcessHdr.Initialize(1280u, 720u, hdrFormat)) {
+        m_hdrPipelineEnabled = false;
+        return false;
+    }
+    return true;
+}
+
+bool GameScene3D::SetDirectionalCSMEnabled(bool enabled,
+                                           uint32_t cascadeResolution,
+                                           float maxShadowDist,
+                                           float splitLambda) {
+    m_csmPipelineEnabled = enabled;
+    m_csmConfig.cascadeCount = 2u;
+    m_csmConfig.shadowMapResolution = std::clamp(cascadeResolution, 256u, 2048u);
+    m_csmConfig.maxShadowDistance = std::max(maxShadowDist, 10.0f);
+    m_csmConfig.splitLambda = std::clamp(splitLambda, 0.0f, 1.0f);
+    if (!enabled) {
+        return true;
+    }
+    auto& shadowMgr = ShadowMapRendererGX2::Instance();
+    if (!shadowMgr.IsReady() || !shadowMgr.IsCSMAtlas() || shadowMgr.GetResolution() != m_csmConfig.shadowMapResolution) {
+        if (!shadowMgr.InitializeCSM(m_csmConfig.shadowMapResolution, 2u)) {
+            m_csmPipelineEnabled = false;
+            return false;
+        }
+    }
+    return true;
+}
+
+GX2Texture* GameScene3D::GetActiveSceneDepthTexture() noexcept {
+    if (m_hdrPipelineEnabled && m_postProcessHdr.IsReady()) {
+        return m_postProcessHdr.GetHDRRenderTarget().GetDepthTexture();
+    }
+    return nullptr;
+}
+
 void GameScene3D::Render() {
+    const Matrix4x4 viewMatrix = GetViewMatrix();
+    const Matrix4x4 projMatrix = GetProjectionMatrix();
+    const Matrix4x4 viewProj = projMatrix * viewMatrix;
+    const Point3D camPos = DebugFreeCamera::Instance().IsActive()
+        ? DebugFreeCamera::Instance().GetPosition()
+        : m_orbitCamera.GetPosition();
+    const Point3D camTarget = DebugFreeCamera::Instance().IsActive()
+        ? (camPos + Point3D{-viewMatrix.m[2], -viewMatrix.m[6], -viewMatrix.m[10]})
+        : m_orbitCamera.GetTarget();
+
+    // Sincronizar matrices y planos de cámara para Niebla Atmosférica, SSAO, DoF y Motion Blur
+    m_postSettings.cameraNear = m_nearPlane;
+    m_postSettings.cameraFar = m_farPlane;
+    m_postSettings.cameraFovYRad = m_fovYRad;
+    m_postSettings.fogCamPos = camPos;
+    (void)DecalSystem::InvertMatrix4x4(viewProj, m_postSettings.invViewProj);
+    m_postSettings.prevViewProj = m_prevViewProj;
+    m_postSettings.hasPrevViewProj = m_hasPrevViewProj;
+
+    const float r = static_cast<float>(m_clearColor.r) / 255.0f;
+    const float g = static_cast<float>(m_clearColor.g) / 255.0f;
+    const float b = static_cast<float>(m_clearColor.b) / 255.0f;
+    const float a = static_cast<float>(m_clearColor.a) / 255.0f;
+
+    auto& shadowMgr = ShadowMapRendererGX2::Instance();
+    auto& fwdRenderer = ForwardRendererGX2::Instance();
+    const bool runCSM = m_csmPipelineEnabled && shadowMgr.IsReady() && shadowMgr.IsCSMAtlas();
+    if (runCSM) {
+        ShadowCameraDesc sCam{};
+        sCam.position = camPos;
+        sCam.target = camTarget;
+        sCam.up = Point3D{0.0f, 1.0f, 0.0f};
+        sCam.fovDeg = m_fovYRad * (180.0f / 3.14159265358979323846f);
+        sCam.aspectRatio = m_aspectRatio;
+        sCam.nearClip = m_nearPlane;
+        sCam.farClip = std::min(m_farPlane, m_csmConfig.maxShadowDistance);
+        ShadowSystem::ComputeCascades(sCam, m_shadowLightDir, m_csmConfig, m_csmCascades);
+    }
+
 #if defined(__WIIU__) || defined(__wiiu__)
     m_pColorBuffer = static_cast<GX2ColorBuffer*>(Window::GetActiveNativeColorBuffer());
     m_pDepthBuffer = static_cast<GX2DepthBuffer*>(Window::GetActiveNativeDepthBuffer());
@@ -97,106 +185,145 @@ void GameScene3D::Render() {
         return;
     }
 
-    // -------------------------------------------------------------------------
-    // CONFIGURACIÓN DETERMINISTA DE CONTEXTO GPU LATTE GX2 (eDRAM / MEM1 @ 560 GB/s)
-    // -------------------------------------------------------------------------
-    GX2SetContextState(m_nativeContextState);
-    GX2SetColorBuffer(m_pColorBuffer, GX2_RENDER_TARGET_0);
-    if (m_pDepthBuffer) {
-        GX2SetDepthBuffer(m_pDepthBuffer);
-    }
-    // Viewport y Scissor canónicos para escaneo de 720p (1280x720)
-    GX2SetViewport(0.0f, 0.0f, 1280.0f, 720.0f, 0.0f, 1.0f);
-    GX2SetScissor(0, 0, 1280, 720);
-
-    // Borrado de búferes de hardware (Color eDRAM y Z-Buffer FLOAT_R32 + HiZ en MEM1)
-    float r = static_cast<float>(m_clearColor.r) / 255.0f;
-    float g = static_cast<float>(m_clearColor.g) / 255.0f;
-    float b = static_cast<float>(m_clearColor.b) / 255.0f;
-    float a = static_cast<float>(m_clearColor.a) / 255.0f;
-    GX2ClearColor(m_pColorBuffer, r, g, b, a);
-    if (m_pDepthBuffer) {
-        GX2ClearDepthStencilEx(m_pDepthBuffer, 1.0f, 0u, GX2_CLEAR_FLAGS_DEPTH);
+    // Pase 1: Atlas CSM de 2 cascadas estabilizadas por texel
+    if (runCSM) {
+        if (shadowMgr.BeginShadowPassCSM(m_csmCascades, 2u, m_nativeContextState, true, 2.0f, 1.5f)) {
+            for (uint32_t c = 0u; c < 2u; ++c) {
+                shadowMgr.SelectCascade(c);
+                ViewFrustum cf{};
+                cf.ExtractFromViewProj(m_csmCascades[c].lightViewProjMatrix);
+                OnGameRenderShadowCasters(shadowMgr, c, cf);
+            }
+            shadowMgr.EndShadowPass(m_nativeContextState, m_pColorBuffer, m_pDepthBuffer, 1280u, 720u);
+        }
     }
 
-    // Restaurar contexto, targets, viewport/scissor y Color Control tras GX2Clear*
-    // (en silicio real gx2.rpl cambia al contexto de borrado y desactiva escritura de color).
-    GX2SetContextState(m_nativeContextState);
-    GX2SetColorBuffer(m_pColorBuffer, GX2_RENDER_TARGET_0);
-    if (m_pDepthBuffer) {
-        GX2SetDepthBuffer(m_pDepthBuffer);
+    // Pase 2: Escena 3D (HDR lineal o LDR directo)
+    const bool useHDR = m_hdrPipelineEnabled && m_postProcessHdr.IsReady() &&
+                        m_postProcessHdr.BeginHDRScenePass(r, g, b, a);
+    if (!useHDR) {
+        GX2SetContextState(m_nativeContextState);
+        GX2SetColorBuffer(m_pColorBuffer, GX2_RENDER_TARGET_0);
+        if (m_pDepthBuffer) GX2SetDepthBuffer(m_pDepthBuffer);
+        GX2SetViewport(0.0f, 0.0f, 1280.0f, 720.0f, 0.0f, 1.0f);
+        GX2SetScissor(0, 0, 1280, 720);
+        GX2ClearColor(m_pColorBuffer, r, g, b, a);
+        if (m_pDepthBuffer) GX2ClearDepthStencilEx(m_pDepthBuffer, 1.0f, 0u, GX2_CLEAR_FLAGS_DEPTH);
+        GX2SetContextState(m_nativeContextState);
+        GX2SetColorBuffer(m_pColorBuffer, GX2_RENDER_TARGET_0);
+        if (m_pDepthBuffer) GX2SetDepthBuffer(m_pDepthBuffer);
+        GX2SetViewport(0.0f, 0.0f, 1280.0f, 720.0f, 0.0f, 1.0f);
+        GX2SetScissor(0, 0, 1280, 720);
+        GX2SetColorControl(GX2_LOGIC_OP_COPY, 0x00, FALSE, TRUE);
+        RHIPipelineCache::Instance().Invalidate();
     }
+
     const RHIFullscreenShader::ScopedActiveFrameTargets scopedTargets(
         m_pColorBuffer, m_pDepthBuffer);
-    GX2SetViewport(0.0f, 0.0f, 1280.0f, 720.0f, 0.0f, 1.0f);
-    GX2SetScissor(0, 0, 1280, 720);
-    GX2SetColorControl(GX2_LOGIC_OP_COPY, 0x00, FALSE, TRUE);
-    RHIPipelineCache::Instance().Invalidate();
-
-    // Preparación de matrices de cámara y actualización del estado de DebugDraw3D
-    Matrix4x4 viewMatrix = GetViewMatrix();
-    Matrix4x4 projMatrix = GetProjectionMatrix();
-    Point3D camPos = DebugFreeCamera::Instance().IsActive()
-        ? DebugFreeCamera::Instance().GetPosition()
-        : m_orbitCamera.GetPosition();
-
     DebugDraw3D::SetMatrices(viewMatrix, projMatrix, 1280.0f, 720.0f, m_nearPlane);
 
-    // -------------------------------------------------------------------------
-    // FASE 1: PASE 3D PRINCIPAL CON FORWARD RENDERER GX2
-    // Z-Buffer activo, shaders de iluminación Half-Lambert y Skinning LBS
-    // -------------------------------------------------------------------------
-    auto& fwdRenderer = ForwardRendererGX2::Instance();
+    fwdRenderer.SetLinearHDROutput(useHDR);
     fwdRenderer.BeginFrame(camPos, viewMatrix, projMatrix);
+    if (runCSM) {
+        fwdRenderer.SetDirectionalCSMState(
+            m_csmCascades[0].lightViewProjMatrix,
+            m_csmCascades[1].lightViewProjMatrix,
+            m_csmCascades[0].splitDepthFar,
+            m_csmShadowMode,
+            m_csmDepthBias,
+            1.0f / static_cast<float>(shadowMgr.GetWidth()),
+            1.0f / static_cast<float>(shadowMgr.GetHeight()),
+            m_csmMinLit);
+    }
     OnGameRender3D(fwdRenderer);
+    fwdRenderer.FlushRenderQueue();
+    GX2Texture* depthTex = useHDR ? m_postProcessHdr.GetHDRRenderTarget().GetDepthTexture() : nullptr;
+    if (depthTex) {
+        depthTex = fwdRenderer.PrepareSoftParticleDepth(depthTex, 1280u, 720u);
+    }
+    OnGameRenderDecals(fwdRenderer, depthTex);
+    OnGameRenderTransparents(fwdRenderer, depthTex);
     fwdRenderer.EndFrame();
+    fwdRenderer.SetLinearHDROutput(false);
 
-    // -------------------------------------------------------------------------
-    // FASE 2: PASE 2D AISLADO MEDIANTE SCOPED UI PASS
-    // Desactiva Z-Test y Z-Write, activa mezcla alfa y orquesta Debug 3D + HUD
-    // Fuente: Jason Gregory (Cap. 14.5.3 "Render State Hygiene")
-    // -------------------------------------------------------------------------
+    // Pase 3: Composición HDR (Niebla Atmosférica + SSAO + God Rays + Motion Blur + Bloom + ACES + LUT + FXAA)
+    if (useHDR) {
+        m_postProcessHdr.EndHDRScenePassAndCompose(
+            m_postSettings, m_nativeContextState, m_pColorBuffer, m_pDepthBuffer, 1280u, 720u);
+    }
+
+    // Pase 4: Interfaz 2D aislada (Debug3D + HUD)
     {
         UI::ScopedUIPass uiPass(m_nativeContextState, m_pColorBuffer);
         OnGameRenderDebug3D();
         OnGameRenderHUD();
     }
 #else
-    if (Graphics::GL::IsLoaded()) {
+    if (runCSM) {
+        if (shadowMgr.BeginShadowPassCSM(m_csmCascades, 2u, nullptr, true, 2.0f, 1.5f)) {
+            for (uint32_t c = 0u; c < 2u; ++c) {
+                shadowMgr.SelectCascade(c);
+                ViewFrustum cf{};
+                cf.ExtractFromViewProj(m_csmCascades[c].lightViewProjMatrix);
+                OnGameRenderShadowCasters(shadowMgr, c, cf);
+            }
+            shadowMgr.EndShadowPass(nullptr, nullptr, nullptr, 1280u, 720u);
+        }
+    }
+
+    const bool useHDR = m_hdrPipelineEnabled && m_postProcessHdr.IsReady() &&
+                        m_postProcessHdr.BeginHDRScenePass(r, g, b, a);
+    if (!useHDR && Graphics::GL::IsLoaded()) {
         const auto& gl = Graphics::GL::GetFunctions();
         Graphics::GL::GLint vp[4]{0, 0, 1280, 720};
         if (gl.GetIntegerv) {
             gl.GetIntegerv(Graphics::GL::GL_VIEWPORT_VAL, vp);
         }
-        constexpr float kInv255 = 1.0f / 255.0f;
         gl.Enable(Graphics::GL::GL_SCISSOR_TEST_VAL);
         gl.Scissor(vp[0], vp[1], vp[2], vp[3]);
-        gl.ClearColor(static_cast<float>(m_clearColor.r) * kInv255,
-                      static_cast<float>(m_clearColor.g) * kInv255,
-                      static_cast<float>(m_clearColor.b) * kInv255,
-                      static_cast<float>(m_clearColor.a) * kInv255);
+        gl.ClearColor(r, g, b, a);
         gl.Clear(Graphics::GL::GL_COLOR_BUFFER_BIT_VAL | Graphics::GL::GL_DEPTH_BUFFER_BIT_VAL);
         gl.Disable(Graphics::GL::GL_SCISSOR_TEST_VAL);
     }
 
-    const Matrix4x4 viewMatrix = GetViewMatrix();
-    const Matrix4x4 projMatrix = GetProjectionMatrix();
-    const Point3D camPos = DebugFreeCamera::Instance().IsActive()
-        ? DebugFreeCamera::Instance().GetPosition()
-        : m_orbitCamera.GetPosition();
-
     DebugDraw3D::SetMatrices(viewMatrix, projMatrix, 1280.0f, 720.0f, m_nearPlane);
 
-    auto& fwdRenderer = ForwardRendererGX2::Instance();
+    fwdRenderer.SetLinearHDROutput(useHDR);
     fwdRenderer.BeginFrame(camPos, viewMatrix, projMatrix);
+    if (runCSM) {
+        fwdRenderer.SetDirectionalCSMState(
+            m_csmCascades[0].lightViewProjMatrix,
+            m_csmCascades[1].lightViewProjMatrix,
+            m_csmCascades[0].splitDepthFar,
+            m_csmShadowMode,
+            m_csmDepthBias,
+            1.0f / static_cast<float>(shadowMgr.GetWidth()),
+            1.0f / static_cast<float>(shadowMgr.GetHeight()),
+            m_csmMinLit);
+    }
     OnGameRender3D(fwdRenderer);
+    fwdRenderer.FlushRenderQueue();
+    GX2Texture* depthTex = useHDR ? m_postProcessHdr.GetHDRRenderTarget().GetDepthTexture() : nullptr;
+    if (depthTex) {
+        depthTex = fwdRenderer.PrepareSoftParticleDepth(depthTex, 1280u, 720u);
+    }
+    OnGameRenderDecals(fwdRenderer, depthTex);
+    OnGameRenderTransparents(fwdRenderer, depthTex);
     fwdRenderer.EndFrame();
+    fwdRenderer.SetLinearHDROutput(false);
+
+    if (useHDR) {
+        m_postProcessHdr.EndHDRScenePassAndCompose(m_postSettings, nullptr, nullptr, nullptr, 1280u, 720u);
+    }
 
     Render2D::Begin();
     OnGameRenderDebug3D();
     OnGameRenderHUD();
     Render2D::End();
 #endif
+
+    m_prevViewProj = viewProj;
+    m_hasPrevViewProj = true;
 }
 
 bool GameScene3D::InitGX2Pipeline() {
@@ -233,7 +360,9 @@ void GameScene3D::DestroyGX2Pipeline() {
     // Guarda de micronúcleo de Cafe OS: solo drenar si el proceso está activo en primer plano
     DrainGPUQueueIfForeground();
 
-    // Liberación automática RAII de todas las texturas y CubeMap de la escena (GPU ya drenada)
+    // Liberación automática RAII de todas las texturas, PostProcessHDR y CubeMap de la escena (GPU ya drenada)
+    m_postProcessHdr.Shutdown();
+    m_hasPrevViewProj = false;
     ReleaseSceneTextures();
 
     m_pColorBuffer = nullptr;
@@ -246,6 +375,8 @@ void GameScene3D::DestroyGX2Pipeline() {
         m_nativeContextState = nullptr;
     }
 #else
+    m_postProcessHdr.Shutdown();
+    m_hasPrevViewProj = false;
     ReleaseSceneTextures();
 #endif
 }

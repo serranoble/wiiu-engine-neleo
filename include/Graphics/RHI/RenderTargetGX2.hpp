@@ -21,8 +21,10 @@ namespace Neleo::Graphics {
  * @brief Formato de píxel soportado para render targets off-screen.
  */
 enum class RenderTargetFormat : uint8_t {
-    RGBA8_UNorm  = 0u, ///< Color LDR de 8 bits por canal normalizado.
-    RGBA16_Float = 1u  ///< Color HDR de 16 bits en punto flotante por canal.
+    RGBA8_UNorm     = 0u, ///< Color LDR de 8 bits por canal normalizado.
+    RGBA16_Float    = 1u, ///< Color HDR de 16 bits en punto flotante por canal.
+    R11G11B10_Float = 2u, ///< Color HDR empaquetado de 32 bits (ahorra 50% eDRAM MEM1).
+    R8_UNorm        = 3u  ///< Búfer monocanal de 8 bits normalizado (máscaras/oclusión).
 };
 
 /**

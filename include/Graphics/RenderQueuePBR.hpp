@@ -388,8 +388,8 @@ private:
     uint32_t m_count{0u};
 };
 
-/// Alias de cola de render PBR estándar con capacidad para hasta 256 comandos por frame.
-using RenderQueuePBR = BasicRenderQueuePBR<256u>;
-static_assert(sizeof(RenderQueuePBR) <= 65536u, "RenderQueuePBR debe mantenerse <= 64 KB");
+/// Alias de cola de render PBR estándar con capacidad para hasta 2048 comandos por frame.
+using RenderQueuePBR = BasicRenderQueuePBR<2048u>;
+static_assert(sizeof(RenderQueuePBR) <= 524288u, "RenderQueuePBR debe mantenerse <= 512 KB");
 
 } // namespace Neleo

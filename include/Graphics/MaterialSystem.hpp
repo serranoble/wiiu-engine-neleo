@@ -86,7 +86,9 @@ struct MaterialPropertyBlock {
  * @brief Bloque coalescido multi-luz alineado a 256 bytes para UBO / Registros KC2.
  */
 struct alignas(256) LightBlockUBO {
-    static constexpr uint32_t MAX_POINT_LIGHTS = 8; ///< Máximo de luces puntuales activas en el UBO.
+    static constexpr uint32_t MAX_POINT_LIGHTS = 8;      ///< Máximo de luces puntuales activas en el UBO.
+    static constexpr uint32_t MAX_EXTRA_SPOT_LIGHTS = 2; ///< Luces focales adicionales (total 3 conos).
+    static constexpr uint32_t MAX_SPOT_LIGHTS = 3;       ///< Máximo total de luces focales simultáneas.
 
     float dirLightDir[4]{0.60f, 0.55f, 0.58f, 1.0f};       ///< Dirección de la luz direccional (xyz).
     float dirLightColor[4]{1.0f, 0.96f, 0.88f, 32.0f};     ///< Color RGB de la luz direccional y shininess (w).
@@ -101,13 +103,66 @@ struct alignas(256) LightBlockUBO {
     uint32_t spotLightPad[3]{0, 0, 0};                         ///< Alineación a 16 bytes para `areaLightPosRadius`.
     float areaLightPosRadius[4]{0.0f, 4.0f, 2.0f, 0.0f};       ///< Posición (xyz) y radio esférico (w) de la luz de área.
     float areaLightColorIntensity[4]{1.0f, 0.95f, 0.88f, 0.0f}; ///< Color RGB e intensidad (w) de la luz de área.
-    uint32_t reservedPad[28]{};                                ///< Relleno exacto a 512 bytes (múltiplo de 256 B).
+    float extraSpotPosRange[MAX_EXTRA_SPOT_LIGHTS][4]{};       ///< Posición (xyz) y alcance (w) de focos extra.
+    float extraSpotDirInner[MAX_EXTRA_SPOT_LIGHTS][4]{};       ///< Dirección unitaria (xyz) y cos interno (w) de focos extra.
+    float extraSpotColorOuter[MAX_EXTRA_SPOT_LIGHTS][4]{};     ///< Color RGB y cos externo (w) de focos extra.
+    float extraSpotIntensity[MAX_EXTRA_SPOT_LIGHTS]{0.0f, 0.0f}; ///< Intensidad de focos extra (0 = apagado).
+    uint32_t extraSpotPad[2]{0u, 0u};                          ///< Relleno exacto a 512 bytes (múltiplo de 256 B).
 
     /** @brief Desactiva todas las luces puntuales del bloque. */
     void ClearPointLights() noexcept { activePointLights = 0; }
 
-    /** @brief Desactiva la luz focal del bloque. */
-    void ClearSpotLight() noexcept { spotLightIntensity = 0.0f; }
+    /** @brief Desactiva todas las luces focales del bloque (principal y extras). */
+    void ClearSpotLight() noexcept {
+        spotLightIntensity = 0.0f;
+        for (uint32_t i = 0u; i < MAX_EXTRA_SPOT_LIGHTS; ++i) {
+            extraSpotIntensity[i] = 0.0f;
+        }
+    }
+
+    /** @brief Alias explícito para desactivar las 3 luces focales del bloque. */
+    void ClearAllSpotLights() noexcept { ClearSpotLight(); }
+
+    /**
+     * @brief Configura una luz focal por índice (0 = principal, 1..2 = adicionales).
+     * @param index Índice de foco en [0, MAX_SPOT_LIGHTS).
+     * @param pos Posición de la fuente en espacio mundo.
+     * @param dir Dirección de apunte de la luz.
+     * @param color Color RGB lineal.
+     * @param intensity Intensidad luminosa.
+     * @param range Alcance máximo en metros.
+     * @param cosInnerCutoff Coseno del ángulo interior de penumbra.
+     * @param cosOuterCutoff Coseno del ángulo exterior de corte.
+     */
+    void SetSpotLightAt(uint32_t index,
+                        const Point3D& pos,
+                        const Point3D& dir,
+                        const Point3D& color,
+                        float intensity,
+                        float range = 28.0f,
+                        float cosInnerCutoff = 0.94f,
+                        float cosOuterCutoff = 0.84f) noexcept {
+        if (index == 0u) {
+            SetSpotLight(pos, dir, color, intensity, range, cosInnerCutoff, cosOuterCutoff);
+            return;
+        }
+        const uint32_t e = index - 1u;
+        if (e >= MAX_EXTRA_SPOT_LIGHTS) return;
+        const Point3D n = dir.Normalized();
+        extraSpotPosRange[e][0] = pos.x;
+        extraSpotPosRange[e][1] = pos.y;
+        extraSpotPosRange[e][2] = pos.z;
+        extraSpotPosRange[e][3] = range;
+        extraSpotDirInner[e][0] = n.x;
+        extraSpotDirInner[e][1] = n.y;
+        extraSpotDirInner[e][2] = n.z;
+        extraSpotDirInner[e][3] = cosInnerCutoff;
+        extraSpotColorOuter[e][0] = color.x;
+        extraSpotColorOuter[e][1] = color.y;
+        extraSpotColorOuter[e][2] = color.z;
+        extraSpotColorOuter[e][3] = cosOuterCutoff;
+        extraSpotIntensity[e] = intensity;
+    }
 
     /** @brief Desactiva la luz de área esférica del bloque. */
     void ClearAreaLight() noexcept {
