@@ -175,7 +175,9 @@ void GameScene3D::Render() {
         sCam.aspectRatio = m_aspectRatio;
         sCam.nearClip = m_nearPlane;
         sCam.farClip = std::min(m_farPlane, m_csmConfig.maxShadowDistance);
-        ShadowSystem::ComputeCascades(sCam, m_shadowLightDir, m_csmConfig, m_csmCascades);
+        // ShadowSystem::ComputeCascades espera el vector de propagación de la luz (desde el sol hacia el suelo)
+        const Point3D lightTravelDir{-m_shadowLightDir.x, -m_shadowLightDir.y, -m_shadowLightDir.z};
+        ShadowSystem::ComputeCascades(sCam, lightTravelDir, m_csmConfig, m_csmCascades);
     }
 
 #if defined(__WIIU__) || defined(__wiiu__)

@@ -23,8 +23,11 @@ public:
     static constexpr int DEFAULT_WINDOW_WIDTH = 1280;                 ///< Ancho por defecto de la ventana en píxeles.
     static constexpr int DEFAULT_WINDOW_HEIGHT = 720;                 ///< Alto por defecto de la ventana en píxeles.
 
-    /// @brief Construye una instancia del motor sin inicializar subsistemas.
-    Engine();
+    /**
+     * @brief Construye una instancia del motor sin inicializar subsistemas.
+     * @param windowTitle Título de la ventana (por defecto DEFAULT_WINDOW_TITLE).
+     */
+    explicit Engine(const char* windowTitle = DEFAULT_WINDOW_TITLE);
 
     /// @brief Destruye el motor asegurando el apagado limpio de los subsistemas.
     ~Engine();

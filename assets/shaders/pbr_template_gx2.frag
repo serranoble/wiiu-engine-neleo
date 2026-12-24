@@ -264,7 +264,8 @@ void main() {
     }
     bool hasTex = dot(texColor.rgb, vec3(1.0)) >= 0.01;
     bool isTangentNormalMap = (uPsData[4].y > 1.5);
-    vec3 baseAlbedo = clamp((hasTex && !isTangentNormalMap) ? (texColor.rgb * uPsData[3].rgb) : (vColor.rgb * uPsData[3].rgb), 0.0, 1.0);
+    vec3 vertRgb = (dot(vColor.rgb, vec3(1.0)) > 0.001) ? vColor.rgb : vec3(1.0);
+    vec3 baseAlbedo = clamp(((hasTex && !isTangentNormalMap) ? texColor.rgb : vec3(1.0)) * vertRgb * uPsData[3].rgb, 0.0, 1.0);
     vec3 albedoLin = baseAlbedo * baseAlbedo;
 
 #if USE_NORMAL_MAP

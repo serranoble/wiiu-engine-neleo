@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-set(NELEO_ENGINE_VERSION "1.1.0" CACHE STRING "Neleo Engine SDK version")
+set(NELEO_ENGINE_VERSION "1.1.1" CACHE STRING "Neleo Engine SDK version")
 if(NELEO_ENGINE_VERSION MATCHES "^([0-9]+(\\.[0-9]+)*)")
     set(NELEO_ENGINE_CMAKE_VERSION "${CMAKE_MATCH_1}")
 else()
-    set(NELEO_ENGINE_CMAKE_VERSION "1.1.0")
+    set(NELEO_ENGINE_CMAKE_VERSION "1.1.1")
 endif()
 project(wiiu_demos VERSION ${NELEO_ENGINE_CMAKE_VERSION} LANGUAGES C CXX)
 

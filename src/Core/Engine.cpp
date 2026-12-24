@@ -112,8 +112,9 @@ bool VerifyCrossSubsystemIntegrity() {
 }
 } // namespace
 
-Engine::Engine()
-    : m_window(DEFAULT_WINDOW_TITLE, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT) {}
+Engine::Engine(const char* windowTitle)
+    : m_window((windowTitle && windowTitle[0] != '\0') ? windowTitle : DEFAULT_WINDOW_TITLE,
+               DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT) {}
 
 Engine::~Engine() {
     Shutdown();

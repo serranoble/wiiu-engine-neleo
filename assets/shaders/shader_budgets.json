@@ -99,12 +99,12 @@
     },
     "pbr_multi_gx2.gsh": {
       "max_bytes": 13312,
-      "max_ps_gprs": 22,
+      "max_ps_gprs": 24,
       "role": "hot_path_pbr_multi"
     },
     "pbr_multi_bump_gx2.gsh": {
       "max_bytes": 14336,
-      "max_ps_gprs": 20,
+      "max_ps_gprs": 22,
       "role": "hot_path_pbr_multi_bump"
     },
     "pbr_lite_gx2.gsh": {

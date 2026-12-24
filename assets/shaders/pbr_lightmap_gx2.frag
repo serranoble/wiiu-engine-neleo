@@ -64,7 +64,8 @@ void main() {
     }
 
     bool hasTex = dot(texSample.rgb, vec3(1.0)) >= 0.01;
-    vec3 baseAlbedo = clamp((hasTex ? texSample.rgb : vColor.rgb) * uPsData[3].rgb, 0.0, 1.0);
+    vec3 vertRgb = (dot(vColor.rgb, vec3(1.0)) > 0.001) ? vColor.rgb : vec3(1.0);
+    vec3 baseAlbedo = clamp((hasTex ? texSample.rgb : vec3(1.0)) * vertRgb * uPsData[3].rgb, 0.0, 1.0);
     vec3 albedoLin = baseAlbedo * baseAlbedo;
 
     vec3 lmSample = texture(uLightmap, vTexCoord2).rgb;
