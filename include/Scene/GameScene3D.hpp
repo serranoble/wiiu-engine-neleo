@@ -206,10 +206,12 @@ public:
      * @brief Activa o desactiva el pipeline HDR multipase (niebla atmosférica, SSAO, bloom, ACES, LUT y FXAA).
      * @param enabled true para habilitar el renderizado HDR.
      * @param hdrFormat Formato del buffer HDR (por defecto `R11G11B10_Float` para ahorrar 50% de eDRAM).
+     * @param useActiveTierResolution Si es true, utiliza la resolución del PlatformTier activo (960x540 en Wii U, 1280x720 en PC).
      * @return true si el estado quedó activo correctamente.
      */
     bool SetHDRPipelineEnabled(bool enabled,
-                               Graphics::RenderTargetFormat hdrFormat = Graphics::RenderTargetFormat::R11G11B10_Float);
+                               Graphics::RenderTargetFormat hdrFormat = Graphics::RenderTargetFormat::R11G11B10_Float,
+                               bool useActiveTierResolution = true);
 
     /** @brief Indica si el pipeline HDR multipase está activo y listo. @return true si está activo. */
     [[nodiscard]] bool IsHDRPipelineActive() const noexcept {
@@ -224,17 +226,19 @@ public:
     [[nodiscard]] Graphics::PostProcessHDRGX2& GetPostProcessPipeline() noexcept { return m_postProcessHdr; }
 
     /**
-     * @brief Activa o desactiva el pase automático de 2 cascadas CSM estabilizadas por texel.
-     * @param enabled true para habilitar el pase CSM.
-     * @param cascadeResolution Resolución cuadrada de cada cascada (p. ej. 1024 o 2048).
+     * @brief Activa o desactiva el pase automático de sombras direccionales (1 cascada o atlas CSM de 2 cascadas).
+     * @param enabled true para habilitar el pase de sombras.
+     * @param cascadeResolution Resolución cuadrada de cada cascada (p. ej. 512, 1024 o 2048).
      * @param maxShadowDist Distancia máxima de cobertura de sombra en metros.
      * @param splitLambda Factor práctico logarítmico/lineal [0..1].
-     * @return true si el atlas CSM quedó listo.
+     * @param cascadeCount Número de cascadas (1 = sombra única enfocada, 2 = atlas CSM).
+     * @return true si el mapa o atlas de sombras quedó listo.
      */
     bool SetDirectionalCSMEnabled(bool enabled,
                                   uint32_t cascadeResolution = 1024u,
                                   float maxShadowDist = 145.0f,
-                                  float splitLambda = 0.62f);
+                                  float splitLambda = 0.62f,
+                                  uint32_t cascadeCount = 2u);
 
     /** @brief Indica si el pase CSM automático está activo y listo. @return true si está activo. */
     [[nodiscard]] bool IsDirectionalCSMActive() const noexcept {

@@ -1,4 +1,5 @@
 #include "Scene/GameScene3D.hpp"
+#include "Core/Config/EngineConfig.hpp"
 #include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/Window.hpp"
 #include "Graphics/DecalSystem.hpp"
@@ -116,16 +117,28 @@ Matrix4x4 GameScene3D::GetViewProjectionMatrix() const noexcept {
     return GetProjectionMatrix() * GetViewMatrix();
 }
 
-bool GameScene3D::SetHDRPipelineEnabled(bool enabled, Graphics::RenderTargetFormat hdrFormat) {
+bool GameScene3D::SetHDRPipelineEnabled(bool enabled,
+                                        Graphics::RenderTargetFormat hdrFormat,
+                                        bool useActiveTierResolution) {
     m_hdrPipelineEnabled = enabled;
     m_hdrColorFormat = hdrFormat;
     if (!enabled) {
         return true;
     }
-    if (m_postProcessHdr.IsReady()) {
+    uint32_t targetW = 1280u;
+    uint32_t targetH = 720u;
+    if (useActiveTierResolution) {
+        const TierBudgetProfile tier = EngineConfig::Instance().graphics.GetActiveTierProfile();
+        targetW = std::clamp(tier.hdrRenderWidth, 64u, 1920u);
+        targetH = std::clamp(tier.hdrRenderHeight, 64u, 1080u);
+    }
+    if (m_postProcessHdr.IsReady() &&
+        m_postProcessHdr.GetWidth() == targetW &&
+        m_postProcessHdr.GetHeight() == targetH &&
+        m_postProcessHdr.GetHDRColorFormat() == hdrFormat) {
         return true;
     }
-    if (!m_postProcessHdr.Initialize(1280u, 720u, hdrFormat)) {
+    if (!m_postProcessHdr.Initialize(targetW, targetH, hdrFormat)) {
         m_hdrPipelineEnabled = false;
         return false;
     }
@@ -135,21 +148,29 @@ bool GameScene3D::SetHDRPipelineEnabled(bool enabled, Graphics::RenderTargetForm
 bool GameScene3D::SetDirectionalCSMEnabled(bool enabled,
                                            uint32_t cascadeResolution,
                                            float maxShadowDist,
-                                           float splitLambda) {
+                                           float splitLambda,
+                                           uint32_t cascadeCount) {
+    const uint32_t clampedCascades = std::clamp(cascadeCount, 1u, ShadowMapRendererGX2::MAX_CSM_CASCADES);
+    const uint32_t maxSingleRes = (clampedCascades == 1u) ? 2048u : 1024u;
     m_csmPipelineEnabled = enabled;
-    m_csmConfig.cascadeCount = 2u;
-    m_csmConfig.shadowMapResolution = std::clamp(cascadeResolution, 256u, 2048u);
+    m_csmConfig.cascadeCount = clampedCascades;
+    m_csmConfig.shadowMapResolution = std::clamp(cascadeResolution, 256u, maxSingleRes);
     m_csmConfig.maxShadowDistance = std::max(maxShadowDist, 10.0f);
     m_csmConfig.splitLambda = std::clamp(splitLambda, 0.0f, 1.0f);
     if (!enabled) {
         return true;
     }
     auto& shadowMgr = ShadowMapRendererGX2::Instance();
-    if (!shadowMgr.IsReady() || !shadowMgr.IsCSMAtlas() || shadowMgr.GetResolution() != m_csmConfig.shadowMapResolution) {
-        if (!shadowMgr.InitializeCSM(m_csmConfig.shadowMapResolution, 2u)) {
+    const bool expectAtlas = (clampedCascades > 1u);
+    if (!shadowMgr.IsReady() ||
+        shadowMgr.IsCSMAtlas() != expectAtlas ||
+        shadowMgr.GetActiveCascadeCount() != clampedCascades ||
+        shadowMgr.GetResolution() != m_csmConfig.shadowMapResolution) {
+        if (!shadowMgr.InitializeCSM(m_csmConfig.shadowMapResolution, clampedCascades)) {
             m_csmPipelineEnabled = false;
             return false;
         }
+        m_csmConfig.shadowMapResolution = shadowMgr.GetResolution();
     }
     return true;
 }
@@ -188,7 +209,9 @@ void GameScene3D::Render() {
 
     auto& shadowMgr = ShadowMapRendererGX2::Instance();
     auto& fwdRenderer = ForwardRendererGX2::Instance();
-    const bool runCSM = m_csmPipelineEnabled && shadowMgr.IsReady() && shadowMgr.IsCSMAtlas();
+    const uint32_t activeCascades = std::clamp(m_csmConfig.cascadeCount, 1u, ShadowMapRendererGX2::MAX_CSM_CASCADES);
+    const bool runCSM = m_csmPipelineEnabled && shadowMgr.IsReady() &&
+                        (shadowMgr.GetActiveCascadeCount() == activeCascades);
     if (runCSM) {
         ShadowCameraDesc sCam{};
         sCam.position = camPos;
@@ -210,10 +233,10 @@ void GameScene3D::Render() {
         return;
     }
 
-    // Pase 1: Atlas CSM de 2 cascadas estabilizadas por texel
+    // Pase 1: Sombras direccionales (1 cascada enfocada o atlas CSM de 2 cascadas)
     if (runCSM) {
-        if (shadowMgr.BeginShadowPassCSM(m_csmCascades, 2u, m_nativeContextState, true, 2.0f, 1.5f)) {
-            for (uint32_t c = 0u; c < 2u; ++c) {
+        if (shadowMgr.BeginShadowPassCSM(m_csmCascades, activeCascades, m_nativeContextState, true, 2.0f, 1.5f)) {
+            for (uint32_t c = 0u; c < activeCascades; ++c) {
                 shadowMgr.SelectCascade(c);
                 ViewFrustum cf{};
                 cf.ExtractFromViewProj(m_csmCascades[c].lightViewProjMatrix);
@@ -250,21 +273,31 @@ void GameScene3D::Render() {
     fwdRenderer.SetLinearHDROutput(useHDR);
     fwdRenderer.BeginFrame(camPos, viewMatrix, projMatrix);
     if (runCSM) {
-        fwdRenderer.SetDirectionalCSMState(
-            m_csmCascades[0].lightViewProjMatrix,
-            m_csmCascades[1].lightViewProjMatrix,
-            m_csmCascades[0].splitDepthFar,
-            m_csmShadowMode,
-            m_csmDepthBias,
-            1.0f / static_cast<float>(shadowMgr.GetWidth()),
-            1.0f / static_cast<float>(shadowMgr.GetHeight()),
-            m_csmMinLit);
+        if (activeCascades == 1u) {
+            fwdRenderer.SetDirectionalShadowState(
+                m_csmCascades[0].lightViewProjMatrix,
+                m_csmShadowMode,
+                m_csmDepthBias,
+                1.0f / static_cast<float>(shadowMgr.GetResolution()),
+                m_csmMinLit);
+        } else {
+            fwdRenderer.SetDirectionalCSMState(
+                m_csmCascades[0].lightViewProjMatrix,
+                m_csmCascades[1].lightViewProjMatrix,
+                m_csmCascades[0].splitDepthFar,
+                m_csmShadowMode,
+                m_csmDepthBias,
+                1.0f / static_cast<float>(shadowMgr.GetWidth()),
+                1.0f / static_cast<float>(shadowMgr.GetHeight()),
+                m_csmMinLit);
+        }
     }
     OnGameRender3D(fwdRenderer);
     fwdRenderer.FlushRenderQueue();
     GX2Texture* depthTex = useHDR ? m_postProcessHdr.GetHDRRenderTarget().GetDepthTexture() : nullptr;
     if (depthTex) {
-        depthTex = fwdRenderer.PrepareSoftParticleDepth(depthTex, 1280u, 720u);
+        depthTex = fwdRenderer.PrepareSoftParticleDepth(
+            depthTex, m_postProcessHdr.GetWidth(), m_postProcessHdr.GetHeight());
     }
     OnGameRenderDecals(fwdRenderer, depthTex);
     OnGameRenderTransparents(fwdRenderer, depthTex);
@@ -285,8 +318,8 @@ void GameScene3D::Render() {
     }
 #else
     if (runCSM) {
-        if (shadowMgr.BeginShadowPassCSM(m_csmCascades, 2u, nullptr, true, 2.0f, 1.5f)) {
-            for (uint32_t c = 0u; c < 2u; ++c) {
+        if (shadowMgr.BeginShadowPassCSM(m_csmCascades, activeCascades, nullptr, true, 2.0f, 1.5f)) {
+            for (uint32_t c = 0u; c < activeCascades; ++c) {
                 shadowMgr.SelectCascade(c);
                 ViewFrustum cf{};
                 cf.ExtractFromViewProj(m_csmCascades[c].lightViewProjMatrix);
@@ -316,21 +349,31 @@ void GameScene3D::Render() {
     fwdRenderer.SetLinearHDROutput(useHDR);
     fwdRenderer.BeginFrame(camPos, viewMatrix, projMatrix);
     if (runCSM) {
-        fwdRenderer.SetDirectionalCSMState(
-            m_csmCascades[0].lightViewProjMatrix,
-            m_csmCascades[1].lightViewProjMatrix,
-            m_csmCascades[0].splitDepthFar,
-            m_csmShadowMode,
-            m_csmDepthBias,
-            1.0f / static_cast<float>(shadowMgr.GetWidth()),
-            1.0f / static_cast<float>(shadowMgr.GetHeight()),
-            m_csmMinLit);
+        if (activeCascades == 1u) {
+            fwdRenderer.SetDirectionalShadowState(
+                m_csmCascades[0].lightViewProjMatrix,
+                m_csmShadowMode,
+                m_csmDepthBias,
+                1.0f / static_cast<float>(shadowMgr.GetResolution()),
+                m_csmMinLit);
+        } else {
+            fwdRenderer.SetDirectionalCSMState(
+                m_csmCascades[0].lightViewProjMatrix,
+                m_csmCascades[1].lightViewProjMatrix,
+                m_csmCascades[0].splitDepthFar,
+                m_csmShadowMode,
+                m_csmDepthBias,
+                1.0f / static_cast<float>(shadowMgr.GetWidth()),
+                1.0f / static_cast<float>(shadowMgr.GetHeight()),
+                m_csmMinLit);
+        }
     }
     OnGameRender3D(fwdRenderer);
     fwdRenderer.FlushRenderQueue();
     GX2Texture* depthTex = useHDR ? m_postProcessHdr.GetHDRRenderTarget().GetDepthTexture() : nullptr;
     if (depthTex) {
-        depthTex = fwdRenderer.PrepareSoftParticleDepth(depthTex, 1280u, 720u);
+        depthTex = fwdRenderer.PrepareSoftParticleDepth(
+            depthTex, m_postProcessHdr.GetWidth(), m_postProcessHdr.GetHeight());
     }
     OnGameRenderDecals(fwdRenderer, depthTex);
     OnGameRenderTransparents(fwdRenderer, depthTex);

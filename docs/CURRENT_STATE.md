@@ -1,6 +1,6 @@
 # Estado Vivo del Proyecto — Neleo 3D Engine C++20
 
-**Última actualización:** 23 de Diciembre de 2026 (**Neleo Engine v1.1.0**: **HDR `R11G11B10_Float` (-50% eDRAM), Niebla Atmosférica/Altura + Mie, `LightBlockUBO` 3 focos `SpotLight` + `SetGlobalWetness`, `pbr_inst_shadow_dir_gx2`, `DynamicSkyCubeAtlas`, `RenderSoftParticleBatch` instanciado, `LowPolyMeshBuilder` y `GameScene3D` multipase HDR+CSM** — +3 pruebas en `EngineSelfTestSuite`, **20/20 gates** `check`, **0 warnings/errors** Wii U + Windows)
+**Última actualización:** 27 de Diciembre de 2026 (**Neleo Engine v1.2.1**: **HDR tier-aware (`960x540` en `Tier0_ConsoleWiiU`, `1280x720` en PC), sombras direccionales de 1 o 2 cascadas en `GameScene3D`, `ShadowMapRendererGX2::RenderCasterInstanced` con instanciado real por hardware GX2 (`shadow_depth_inst_gx2.gsh`, ring buffer 3 frames) y OpenGL 3.3 (`glDrawElementsInstanced`), `StaticMesh::UpdateDynamicVertices` sin recrear búferes GPU, preservación de `m_hdrColorFormat` en `ApplyTierBudget`, y suelo de rugosidad en charcos PBR suavizado** — +1 prueba `V121_SHADOW_INST_DYNMESH_TIER` en `EngineSelfTestSuite`, `119/119 PASS`)
 **Rama activa:** `main`
 **Plataformas activas:** Nintendo Wii U (Espresso PPC 750CL / AMD Latte GX2 / Cafe OS) + **Windows x64 Nativo (`build-win/wiiu_demos.exe` — 0 SDL2, 0 DLLs externas, 2D + 3D + FBOs + Sombras + HDR OpenGL 3.3 Core)** — diseño multi-consola (Wii U / Windows-ROG Ally / Linux / Switch).
 

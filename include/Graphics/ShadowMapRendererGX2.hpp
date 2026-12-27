@@ -37,6 +37,10 @@ class ShadowMapRendererGX2 {
 public:
     static constexpr uint32_t DEFAULT_RESOLUTION = 1024; ///< Resolución por defecto del mapa de sombras.
     static constexpr uint32_t MAX_CSM_CASCADES = 2u;     ///< Máximo de cascadas CSM soportadas en el atlas.
+    static constexpr uint32_t SHADOW_INST_RING_FRAMES = 3u;       ///< Frames en vuelo del ring buffer de instancias.
+    static constexpr uint32_t SHADOW_INST_MAX_PER_FRAME = 2048u;  ///< Máximo de matrices por frame en el pase de sombra.
+    static constexpr uint32_t SHADOW_INST_MAX_PER_DRAW = 512u;    ///< Máximo de instancias por draw call hardware.
+    static constexpr uint32_t SHADOW_INST_RING_CAPACITY = SHADOW_INST_RING_FRAMES * SHADOW_INST_MAX_PER_FRAME; ///< Capacidad total del ring buffer.
 
     /**
      * @brief Obtiene la instancia singleton del renderizador de mapas de sombras.
@@ -95,6 +99,15 @@ public:
 #endif
     }
 
+    /** @brief Indica si el shader de sombras instanciado por hardware está listo. @return true si está disponible. */
+    [[nodiscard]] bool IsInstancedShadowReady() const noexcept {
+#if defined(__WIIU__) || defined(__wiiu__)
+        return m_initialized && m_instShaderLoaded;
+#else
+        return m_initialized && (m_depthInstProgram != 0u) && (m_instMatrixVbo != 0u);
+#endif
+    }
+
     /** @brief Obtiene la resolución base de cada mapa de sombras. @return Resolución en píxeles. */
     [[nodiscard]] uint32_t GetResolution() const noexcept { return m_resolution; }
     /** @brief Obtiene el ancho total del atlas de sombras. @return Ancho en píxeles. */
@@ -129,7 +142,12 @@ public:
 #if defined(__WIIU__) || defined(__wiiu__)
     /**
      * @brief Inicia el pase de profundidad hacia el Shadow Map (Null PS + color writes OFF + hardware slope bias).
-     *        Requiere contextState != nullptr para restaurar contexto tras GX2ClearDepthStencilEx.
+     * @param lightViewProj Matriz View-Projection de la luz.
+     * @param contextState Estado de contexto GX2 no nulo para restaurar tras GX2ClearDepthStencilEx.
+     * @param cullFrontFaces true para descartar caras frontales y mitigar shadow acne.
+     * @param depthBiasUnits Sesgo de profundidad constante.
+     * @param depthBiasSlope Sesgo de profundidad proporcional a la pendiente.
+     * @return true si el pase de sombras se inició correctamente.
      */
     bool BeginShadowPass(const Matrix4x4& lightViewProj, GX2ContextState* contextState,
                          bool cullFrontFaces = true,
@@ -138,6 +156,13 @@ public:
 
     /**
      * @brief Inicia un pase multi-cascada CSM sobre un atlas horizontal D32F y selecciona la cascada 0.
+     * @param cascades Arreglo de cascadas de sombra.
+     * @param cascadeCount Número de cascadas activas.
+     * @param contextState Estado de contexto GX2 no nulo.
+     * @param cullFrontFaces true para descartar caras frontales.
+     * @param depthBiasUnits Sesgo de profundidad constante.
+     * @param depthBiasSlope Sesgo de profundidad proporcional a la pendiente.
+     * @return true si el pase CSM se inició correctamente.
      */
     bool BeginShadowPassCSM(const ShadowCascade* cascades, uint32_t cascadeCount,
                             GX2ContextState* contextState,
@@ -147,6 +172,7 @@ public:
 
     /**
      * @brief Selecciona la sub-región y matriz LightVP de la cascada indicada dentro del atlas CSM.
+     * @param cascadeIndex Índice de la cascada a activar.
      */
     void SelectCascade(uint32_t cascadeIndex);
 
@@ -194,6 +220,11 @@ public:
 
     /**
      * @brief Finaliza el pase de sombra, invalida cache de textura y restaura targets principales.
+     * @param contextState Estado de contexto principal a restaurar.
+     * @param restoreColor Búfer de color principal a restaurar.
+     * @param restoreDepth Búfer de profundidad principal a restaurar.
+     * @param restoreWidth Ancho del viewport a restaurar en píxeles.
+     * @param restoreHeight Alto del viewport a restaurar en píxeles.
      */
     void EndShadowPass(GX2ContextState* contextState,
                        GX2ColorBuffer* restoreColor,
@@ -203,16 +234,23 @@ public:
 
     /**
      * @brief Enlaza la textura de profundidad y el sampler hardware PCF 2x2 al slot indicado.
+     * @param texSlot Ranura de textura.
+     * @param samplerSlot Ranura de sampler.
      */
     void BindShadowMap(uint32_t texSlot = 2, uint32_t samplerSlot = 2) const;
 
     /**
      * @brief Enlaza la textura de profundidad con muestreo puntual directo (sin DepthCompare) para PCF manual 3x3/5x5 y Debug.
+     * @param texSlot Ranura de textura.
+     * @param samplerSlot Ranura de sampler.
      */
     void BindShadowMapRaw(uint32_t texSlot = 2, uint32_t samplerSlot = 2) const;
 
+    /** @brief Devuelve la textura de profundidad del mapa de sombras. @return Puntero a GX2Texture o nullptr. */
     [[nodiscard]] GX2Texture* GetShadowTexture() noexcept { return m_initialized ? &m_shadowTexture : nullptr; }
+    /** @brief Devuelve el sampler hardware PCF del mapa de sombras. @return Puntero a GX2Sampler o nullptr. */
     [[nodiscard]] GX2Sampler* GetShadowSampler() noexcept { return m_initialized ? &m_shadowSampler : nullptr; }
+    /** @brief Devuelve el búfer de profundidad nativo del mapa de sombras. @return Puntero a GX2DepthBuffer o nullptr. */
     [[nodiscard]] GX2DepthBuffer* GetShadowDepthBuffer() noexcept { return m_initialized ? &m_shadowDepthBuffer : nullptr; }
 #else
     /**
@@ -331,10 +369,19 @@ private:
 
     bool InitializeSurface(uint32_t width, uint32_t height);
     bool InitDepthShader();
+    bool InitDepthInstShader();
     bool InitDepthSkinShader();
 
+    enum class BoundShadowShader : uint8_t {
+        DepthStatic = 0,
+        DepthInst = 1,
+        DepthSkin = 2
+    };
+
     bool m_initialized{false};
-    bool m_skinShaderBound{false};
+    BoundShadowShader m_boundShader{BoundShadowShader::DepthStatic};
+    uint32_t m_instFrameSlice{0u};
+    uint32_t m_instWriteCursor{0u};
     uint32_t m_resolution{DEFAULT_RESOLUTION};
     uint32_t m_atlasWidth{DEFAULT_RESOLUTION};
     uint32_t m_atlasHeight{DEFAULT_RESOLUTION};
@@ -361,6 +408,17 @@ private:
     void* m_depthFsProgram{nullptr};
     bool m_shaderLoaded{false};
 
+    GX2VertexShader* m_depthInstVs{nullptr};
+    void* m_depthInstVsProgram{nullptr};
+    GX2PixelShader* m_depthInstPs{nullptr};
+    void* m_depthInstPsProgram{nullptr};
+    GX2FetchShader m_depthInstFs{};
+    void* m_depthInstFsProgram{nullptr};
+    GX2RBuffer m_instMatrixBuffer{};
+    uint32_t m_depthInstVpReg{0u};
+    bool m_instBufferCreated{false};
+    bool m_instShaderLoaded{false};
+
     GX2VertexShader* m_depthSkinVs{nullptr};
     void* m_depthSkinVsProgram{nullptr};
     GX2PixelShader* m_depthSkinPs{nullptr};
@@ -374,10 +432,14 @@ private:
     GX2Texture m_shadowTexture{};
     uint32_t m_shadowFbo{0u};
     uint32_t m_depthProgram{0u};
+    uint32_t m_depthInstProgram{0u};
     uint32_t m_depthSkinProgram{0u};
     uint32_t m_shadowVao{0u};
+    uint32_t m_shadowInstVao{0u};
     uint32_t m_shadowSkinVao{0u};
+    uint32_t m_instMatrixVbo{0u};
     int32_t m_mvpLoc{-1};
+    int32_t m_instVpLoc{-1};
     int32_t m_skinMvpLoc{-1};
     int32_t m_skinBonesLoc{-1};
     int32_t m_savedViewport[4]{0, 0, 1280, 720};

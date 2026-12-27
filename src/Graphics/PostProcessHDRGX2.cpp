@@ -41,7 +41,7 @@ bool PostProcessHDRGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool i
         return true;
     }
     // Shutdown() invocado dentro de Initialize() drena GX2DrawDone() bajo guarda completa ProcUI/Window
-    return Initialize(targetW, targetH);
+    return Initialize(targetW, targetH, m_hdrColorFormat);
 }
 
 bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height, RenderTargetFormat hdrColorFormat) {

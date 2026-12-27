@@ -25,7 +25,9 @@
 #include "Audio/AudioSelfTest.hpp"
 #include "Input/InputSelfTest.hpp"
 #include "Graphics/GraphicsSelfTest.hpp"
+#include "Graphics/ShadowMapRendererGX2.hpp"
 #include "Graphics/Mesh/StaticMesh.hpp"
+#include "Core/Config/PlatformTier.hpp"
 #include "Graphics/UI/UIToolkit.hpp"
 #include "Graphics/UI/UIStyle.hpp"
 #include "Graphics/UI/UILayout.hpp"
@@ -463,6 +465,39 @@ EngineSelfTestReport EngineSelfTestSuite::RunAll() {
         const bool ok = geomOk && gridOk && physOk && charOk && (allocsBefore == allocsAfter);
         report.Record("PHYS", "PHYSICS_2D_COLLISION_AND_SWEPT", ok,
                       ok ? "SAT/SWEPT/HASH2D/CHAR2D/ZERO-ALLOC OK" : "FALLO PHYSICS 2D");
+    }
+    {
+        // [v1.2.1] Validación de constantes del ring buffer de sombras instanciadas y reutilización de StaticMesh dinámico
+        const bool ringOk = (ShadowMapRendererGX2::SHADOW_INST_RING_FRAMES >= 3u) &&
+                            (ShadowMapRendererGX2::SHADOW_INST_MAX_PER_DRAW > 0u) &&
+                            (ShadowMapRendererGX2::SHADOW_INST_RING_CAPACITY ==
+                             ShadowMapRendererGX2::SHADOW_INST_RING_FRAMES * ShadowMapRendererGX2::SHADOW_INST_MAX_PER_FRAME);
+
+        StaticMesh dynMesh;
+        std::vector<MeshVertex> verts(3);
+        verts[0].pos[0] = 0.0f; verts[0].pos[1] = 0.0f; verts[0].pos[2] = 0.0f;
+        verts[1].pos[0] = 1.0f; verts[1].pos[1] = 0.0f; verts[1].pos[2] = 0.0f;
+        verts[2].pos[0] = 0.0f; verts[2].pos[1] = 1.0f; verts[2].pos[2] = 0.0f;
+        std::vector<uint32_t> idxs{0u, 1u, 2u};
+        const bool created = dynMesh.CreateFromVertices(verts, idxs);
+        const uint32_t capV = dynMesh.GetVBOCapacityBytes();
+        const uint32_t capI = dynMesh.GetIBOCapacityBytes();
+        const size_t allocsBefore = MemoryManager::Instance().GetActiveAllocationCount();
+        verts[2].pos[1] = 2.0f;
+        const bool updated = created && dynMesh.UpdateDynamicVertices(verts, idxs);
+        const bool reusedCap = updated && (dynMesh.GetVBOCapacityBytes() == capV) && (dynMesh.GetIBOCapacityBytes() == capI);
+        const size_t allocsAfter = MemoryManager::Instance().GetActiveAllocationCount();
+        StaticMesh movedMesh(std::move(dynMesh));
+        const bool moveCapOk = (movedMesh.GetVBOCapacityBytes() == capV) && (movedMesh.GetIBOCapacityBytes() == capI) &&
+                               (dynMesh.GetVBOCapacityBytes() == 0u) && (dynMesh.GetIBOCapacityBytes() == 0u);
+        movedMesh.Destroy();
+
+        const TierBudgetProfile wiiuTier = PlatformCapabilities::GetProfile(QualityTier::Tier0_ConsoleWiiU);
+        const bool tierOk = (wiiuTier.hdrRenderWidth == 960u) && (wiiuTier.hdrRenderHeight == 540u) && (wiiuTier.csmCascadeCount == 1u);
+
+        const bool ok = ringOk && reusedCap && moveCapOk && (allocsBefore == allocsAfter) && tierOk;
+        report.Record("GFX", "V121_SHADOW_INST_DYNMESH_TIER", ok,
+                      ok ? "INST-SHADOW-RING/DYNMESH-REUSE/TIER0-540P OK" : "FALLO V121 GFX INVARIANTS");
     }
 
     return report;

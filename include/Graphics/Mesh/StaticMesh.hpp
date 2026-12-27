@@ -88,6 +88,20 @@ public:
     bool CreateFromVertices(const std::vector<MeshVertex>& vertices, const std::vector<uint32_t>& indices);
 
     /**
+     * @brief Actualiza una malla dinámica reutilizando los búferes GPU existentes cuando su capacidad alcanza.
+     * @param vertices Vector de vértices de entrada.
+     * @param indices Vector de índices de entrada.
+     * @return true si los datos se actualizaron correctamente.
+     * @note En hardware GX2, evite sobrescribir en el mismo frame un búfer aún en vuelo (use doble búfer).
+     */
+    bool UpdateDynamicVertices(const std::vector<MeshVertex>& vertices, const std::vector<uint32_t>& indices);
+
+    /** @brief Capacidad actual reservada del VBO en bytes. @return Capacidad en bytes. */
+    [[nodiscard]] uint32_t GetVBOCapacityBytes() const noexcept { return m_vboCapacityBytes; }
+    /** @brief Capacidad actual reservada del IBO en bytes. @return Capacidad en bytes. */
+    [[nodiscard]] uint32_t GetIBOCapacityBytes() const noexcept { return m_iboCapacityBytes; }
+
+    /**
      * @brief Libera los búferes de hardware en VRAM y reinicializa el estado.
      */
     void Destroy() noexcept;
@@ -169,6 +183,8 @@ private:
     MeshHeader m_header{};
     bool m_loaded{false};
     bool m_hasUv2{false};
+    uint32_t m_vboCapacityBytes{0u};
+    uint32_t m_iboCapacityBytes{0u};
 
     GX2RBuffer m_vbo{};
     GX2RBuffer m_ibo{};

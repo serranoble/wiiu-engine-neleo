@@ -158,6 +158,8 @@ public:
     [[nodiscard]] uint32_t GetWidth() const noexcept { return m_width; }
     /** @brief Obtiene el alto del render target HDR en píxeles. @return Alto en píxeles. */
     [[nodiscard]] uint32_t GetHeight() const noexcept { return m_height; }
+    /** @brief Obtiene el formato de color del render target HDR actual. @return Formato RenderTargetFormat. */
+    [[nodiscard]] RenderTargetFormat GetHDRColorFormat() const noexcept { return m_hdrColorFormat; }
     /** @brief Obtiene referencia mutable al render target HDR principal. @return Referencia a RenderTargetGX2. */
     [[nodiscard]] RenderTargetGX2& GetHDRRenderTarget() noexcept { return m_hdrRT; }
     /** @brief Obtiene referencia constante al render target HDR principal. @return Referencia constante a RenderTargetGX2. */

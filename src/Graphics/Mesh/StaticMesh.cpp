@@ -40,6 +40,8 @@ StaticMesh::StaticMesh(StaticMesh&& other) noexcept
     : m_header(other.m_header),
       m_loaded(other.m_loaded),
       m_hasUv2(other.m_hasUv2),
+      m_vboCapacityBytes(other.m_vboCapacityBytes),
+      m_iboCapacityBytes(other.m_iboCapacityBytes),
       m_vbo(other.m_vbo),
       m_ibo(other.m_ibo),
       m_uv2Vbo(other.m_uv2Vbo) {
@@ -48,6 +50,8 @@ StaticMesh::StaticMesh(StaticMesh&& other) noexcept
     std::memset(&other.m_uv2Vbo, 0, sizeof(other.m_uv2Vbo));
     other.m_loaded = false;
     other.m_hasUv2 = false;
+    other.m_vboCapacityBytes = 0u;
+    other.m_iboCapacityBytes = 0u;
     std::memset(&other.m_header, 0, sizeof(other.m_header));
 }
 
@@ -58,6 +62,8 @@ StaticMesh& StaticMesh::operator=(StaticMesh&& other) noexcept {
         m_header = other.m_header;
         m_loaded = other.m_loaded;
         m_hasUv2 = other.m_hasUv2;
+        m_vboCapacityBytes = other.m_vboCapacityBytes;
+        m_iboCapacityBytes = other.m_iboCapacityBytes;
         m_vbo = other.m_vbo;
         m_ibo = other.m_ibo;
         m_uv2Vbo = other.m_uv2Vbo;
@@ -67,6 +73,8 @@ StaticMesh& StaticMesh::operator=(StaticMesh&& other) noexcept {
         std::memset(&other.m_uv2Vbo, 0, sizeof(other.m_uv2Vbo));
         other.m_loaded = false;
         other.m_hasUv2 = false;
+        other.m_vboCapacityBytes = 0u;
+        other.m_iboCapacityBytes = 0u;
         std::memset(&other.m_header, 0, sizeof(other.m_header));
     }
     return *this;
@@ -307,6 +315,108 @@ bool StaticMesh::CreateFromVertices(const std::vector<MeshVertex>& vertices, con
     return true;
 }
 
+bool StaticMesh::UpdateDynamicVertices(const std::vector<MeshVertex>& vertices,
+                                       const std::vector<uint32_t>& indices) {
+    if (vertices.empty() || indices.empty()) {
+        return false;
+    }
+
+    const uint64_t vboBytes64 = static_cast<uint64_t>(vertices.size()) * sizeof(MeshVertex);
+    const uint64_t iboBytes64 = static_cast<uint64_t>(indices.size()) * sizeof(uint32_t);
+    if (vboBytes64 > 0xFFFFFFFFULL || iboBytes64 > 0xFFFFFFFFULL) {
+        return false;
+    }
+    const uint32_t vboBytes = static_cast<uint32_t>(vboBytes64);
+    const uint32_t iboBytes = static_cast<uint32_t>(iboBytes64);
+
+    if (!m_loaded ||
+        m_header.vertexStride != sizeof(MeshVertex) ||
+        m_header.indexFormat != 1u ||
+        vboBytes > m_vboCapacityBytes ||
+        iboBytes > m_iboCapacityBytes) {
+        return CreateFromVertices(vertices, indices);
+    }
+
+    if (m_hasUv2 && static_cast<uint32_t>(vertices.size()) != m_header.vertexCount) {
+        DestroyUV2();
+    }
+
+#if defined(__WIIU__) || defined(__wiiu__)
+    void* pVbo = GX2RLockBufferEx(&m_vbo, GX2R_RESOURCE_BIND_NONE);
+    if (!pVbo) {
+        return false;
+    }
+    void* pIbo = GX2RLockBufferEx(&m_ibo, GX2R_RESOURCE_BIND_NONE);
+    if (!pIbo) {
+        GX2RUnlockBufferEx(&m_vbo, GX2R_RESOURCE_DISABLE_CPU_INVALIDATE);
+        return false;
+    }
+    std::memcpy(pVbo, vertices.data(), vboBytes);
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, pVbo, vboBytes);
+    GX2RUnlockBufferEx(&m_vbo, GX2R_RESOURCE_DISABLE_CPU_INVALIDATE);
+
+    std::memcpy(pIbo, indices.data(), iboBytes);
+    GX2Invalidate(GX2_INVALIDATE_MODE_CPU, pIbo, iboBytes);
+    GX2RUnlockBufferEx(&m_ibo, GX2R_RESOURCE_DISABLE_CPU_INVALIDATE);
+#else
+    if (Graphics::GL::IsLoaded()) {
+        const auto& gl = Graphics::GL::GetFunctions();
+        if (m_vbo.glBufferId == 0u || m_ibo.glBufferId == 0u || !gl.BindBuffer ||
+            (!gl.BufferSubData && !gl.BufferData)) {
+            return CreateFromVertices(vertices, indices);
+        }
+        gl.BindBuffer(Graphics::GL::GL_ARRAY_BUFFER_VAL, m_vbo.glBufferId);
+        if (gl.BufferSubData) {
+            gl.BufferSubData(Graphics::GL::GL_ARRAY_BUFFER_VAL, 0,
+                             static_cast<Graphics::GL::GLsizeiptr>(vboBytes), vertices.data());
+        } else {
+            gl.BufferData(Graphics::GL::GL_ARRAY_BUFFER_VAL,
+                          static_cast<Graphics::GL::GLsizeiptr>(vboBytes), vertices.data(),
+                          Graphics::GL::GL_DYNAMIC_DRAW_VAL);
+            m_vboCapacityBytes = vboBytes;
+        }
+        gl.BindBuffer(Graphics::GL::GL_ARRAY_BUFFER_VAL, m_ibo.glBufferId);
+        if (gl.BufferSubData) {
+            gl.BufferSubData(Graphics::GL::GL_ARRAY_BUFFER_VAL, 0,
+                             static_cast<Graphics::GL::GLsizeiptr>(iboBytes), indices.data());
+        } else {
+            gl.BufferData(Graphics::GL::GL_ARRAY_BUFFER_VAL,
+                          static_cast<Graphics::GL::GLsizeiptr>(iboBytes), indices.data(),
+                          Graphics::GL::GL_DYNAMIC_DRAW_VAL);
+            m_iboCapacityBytes = iboBytes;
+        }
+        gl.BindBuffer(Graphics::GL::GL_ARRAY_BUFFER_VAL, 0u);
+    }
+#endif
+
+    // Mantener m_vbo.elemCount / m_ibo.elemCount fijados a la capacidad reservada para GX2R
+    m_header.vertexCount = static_cast<uint32_t>(vertices.size());
+    m_header.indexCount = static_cast<uint32_t>(indices.size());
+    m_header.vboSize = vboBytes;
+    m_header.iboSize = iboBytes;
+
+    float minX = vertices[0].pos[0], minY = vertices[0].pos[1], minZ = vertices[0].pos[2];
+    float maxX = minX, maxY = minY, maxZ = minZ;
+    for (const auto& v : vertices) {
+        minX = std::min(minX, v.pos[0]);
+        minY = std::min(minY, v.pos[1]);
+        minZ = std::min(minZ, v.pos[2]);
+        maxX = std::max(maxX, v.pos[0]);
+        maxY = std::max(maxY, v.pos[1]);
+        maxZ = std::max(maxZ, v.pos[2]);
+    }
+    m_header.aabbMin[0] = minX; m_header.aabbMin[1] = minY; m_header.aabbMin[2] = minZ;
+    m_header.aabbMax[0] = maxX; m_header.aabbMax[1] = maxY; m_header.aabbMax[2] = maxZ;
+    m_header.boundingSphere[0] = (minX + maxX) * 0.5f;
+    m_header.boundingSphere[1] = (minY + maxY) * 0.5f;
+    m_header.boundingSphere[2] = (minZ + maxZ) * 0.5f;
+    const float dx = maxX - minX;
+    const float dy = maxY - minY;
+    const float dz = maxZ - minZ;
+    m_header.boundingSphere[3] = std::sqrt(dx * dx + dy * dy + dz * dz) * 0.5f;
+    return true;
+}
+
 bool StaticMesh::UploadToGPU(const uint8_t* vboData, uint32_t vboSize,
                             const uint8_t* iboData, uint32_t iboSize) {
     if (!vboData || !iboData ||
@@ -383,6 +493,8 @@ bool StaticMesh::UploadToGPU(const uint8_t* vboData, uint32_t vboSize,
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU, pIbo, gpuIboBytes);
     GX2RUnlockBufferEx(&m_ibo, GX2R_RESOURCE_DISABLE_CPU_INVALIDATE);
 
+    m_vboCapacityBytes = gpuVboBytes;
+    m_iboCapacityBytes = gpuIboBytes;
     return true;
 #else
     (void)vboSize;
@@ -427,6 +539,8 @@ bool StaticMesh::UploadToGPU(const uint8_t* vboData, uint32_t vboSize,
         m_vbo.glBufferId = vboId;
         m_ibo.glBufferId = iboId;
     }
+    m_vboCapacityBytes = gpuVboBytes;
+    m_iboCapacityBytes = gpuIboBytes;
     return true;
 #endif
 }
@@ -533,6 +647,8 @@ void StaticMesh::Destroy() noexcept {
     std::memset(&m_ibo, 0, sizeof(m_ibo));
 
     std::memset(&m_header, 0, sizeof(m_header));
+    m_vboCapacityBytes = 0u;
+    m_iboCapacityBytes = 0u;
     m_loaded = false;
 }
 

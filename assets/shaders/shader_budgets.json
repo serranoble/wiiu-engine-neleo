@@ -127,6 +127,11 @@
       "max_ps_gprs": 8,
       "role": "hot_path_shadow_skin"
     },
+    "shadow_depth_inst_gx2.gsh": {
+      "max_bytes": 2048,
+      "max_ps_gprs": 8,
+      "role": "hot_path_shadow_inst"
+    },
     "pbr_dir_pom_gx2.gsh": {
       "max_bytes": 10240,
       "max_ps_gprs": 20,

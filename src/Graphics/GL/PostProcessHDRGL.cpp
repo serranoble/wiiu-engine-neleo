@@ -280,7 +280,7 @@ bool PostProcessHDRGX2::ApplyTierBudget(const TierBudgetProfile& profile, bool i
     if (m_initialized && m_width == targetW && m_height == targetH) {
         return true;
     }
-    return Initialize(targetW, targetH);
+    return Initialize(targetW, targetH, m_hdrColorFormat);
 }
 
 bool PostProcessHDRGX2::Initialize(uint32_t width, uint32_t height, RenderTargetFormat hdrColorFormat) {
