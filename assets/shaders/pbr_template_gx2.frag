@@ -382,9 +382,18 @@ void main() {
     }
 
     // Ruta PBR Cook-Torrance pre-factorizada para AMD Latte VLIW5 [OPT-468: 1 RCP/luz]
+#if !USE_MULTILIGHT
+    float gWet = clamp(uPsData[1].w, 0.0, 1.0);
+    float puddleNoise = fract(vWorldPos.x * 0.037 + vWorldPos.z * 0.023);
+    float puddleMask = gWet * step(0.75, N.y) * clamp(1.0 - abs(puddleNoise - 0.5) * 3.0, 0.0, 1.0);
+    float wetMask = max(gWet * (1.0 - metallic) * clamp(roughness * 2.0 - 0.7, 0.0, 1.0), puddleMask);
+    albedoLin *= 1.0 - 0.28 * wetMask;
+    roughness = mix(roughness, mix(max(0.10, roughness * 0.30), 0.04, puddleMask), wetMask);
+#else
     float wetMask = clamp(uPsData[1].w, 0.0, 1.0) * (1.0 - metallic) * smoothstep(0.35, 0.85, roughness);
     albedoLin *= mix(1.0, 0.72, wetMask);
     roughness = mix(roughness, max(0.10, roughness * 0.30), wetMask);
+#endif
     vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
     float NdotV = max(dot(N, V), 0.001);
 #if USE_NORMAL_MAP

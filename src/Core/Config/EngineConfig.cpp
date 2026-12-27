@@ -63,6 +63,8 @@ void EngineConfig::ResetToDefaults() noexcept {
     controls.rumbleEnabled = true;
     controls.rumbleIntensity = 1.0f;
     controls.deadzoneRadius = 0.18f;
+    controls.allowGlobalPauseShortcut = true;
+    controls.allowResourceMonitorShortcut = true;
     network = NetConfig{};
 }
 
@@ -174,6 +176,10 @@ bool EngineConfig::LoadFromFile(const char* filepath) {
             } else if (std::strcmp(key, "deadzone_radius") == 0) {
                 float v = static_cast<float>(std::atof(val));
                 if (std::isfinite(v)) controls.deadzoneRadius = std::clamp(v, 0.05f, 0.50f);
+            } else if (std::strcmp(key, "allow_global_pause") == 0) {
+                controls.allowGlobalPauseShortcut = (std::atoi(val) != 0);
+            } else if (std::strcmp(key, "allow_resource_monitor") == 0) {
+                controls.allowResourceMonitorShortcut = (std::atoi(val) != 0);
             }
         } else if (std::strcmp(currentSection, "Network") == 0) {
             if (std::strcmp(key, "server_ip") == 0 && val[0] != '\0') {
@@ -216,7 +222,9 @@ size_t EngineConfig::FormatIni(char* outBuf, size_t capacity) const noexcept {
         "[Controls]\n"
         "rumble_enabled=%d\n"
         "rumble_intensity=%.2f\n"
-        "deadzone_radius=%.2f\n\n"
+        "deadzone_radius=%.2f\n"
+        "allow_global_pause=%d\n"
+        "allow_resource_monitor=%d\n\n"
         "[Network]\n"
         "server_ip=%s\n"
         "tcp_port=%u\n"
@@ -235,6 +243,8 @@ size_t EngineConfig::FormatIni(char* outBuf, size_t capacity) const noexcept {
         controls.rumbleEnabled ? 1 : 0,
         controls.rumbleIntensity,
         controls.deadzoneRadius,
+        controls.allowGlobalPauseShortcut ? 1 : 0,
+        controls.allowResourceMonitorShortcut ? 1 : 0,
         network.serverIp,
         static_cast<unsigned>(network.tcpPort),
         static_cast<unsigned>(network.udpPort)

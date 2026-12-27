@@ -321,13 +321,33 @@ public:
      * @param fovYDeg Campo de visión vertical en grados sexagesimales (convertido automáticamente a radianes).
      * @param nearZ Distancia del plano de corte anterior (por defecto 0.20m).
      * @param farZ Distancia del plano de corte posterior (por defecto 1000.0m).
+     * @param reversedZ Activa proyección Reversed-Z (near->1.0, far->0.0) para mayor precisión lejana.
      */
-    void SetCameraProjection(float fovYDeg, float nearZ = 0.20f, float farZ = 1000.0f) noexcept {
+    void SetCameraProjection(float fovYDeg, float nearZ = 0.20f, float farZ = 1000.0f, bool reversedZ = false) noexcept {
         constexpr float DEG_TO_RAD = 3.14159265358979323846f / 180.0f;
         m_fovYRad = fovYDeg * DEG_TO_RAD;
         m_nearPlane = nearZ;
         m_farPlane = farZ;
+        m_reversedZ = reversedZ;
     }
+
+    /**
+     * @brief Activa o desactiva la proyección Reversed-Z de la cámara.
+     * @param enabled true para mapear near->1.0 y far->0.0; false para profundidad estándar.
+     */
+    void SetReversedZEnabled(bool enabled) noexcept { m_reversedZ = enabled; }
+
+    /**
+     * @brief Indica si la proyección Reversed-Z está activa.
+     * @return true si Reversed-Z está habilitado.
+     */
+    [[nodiscard]] bool IsReversedZEnabled() const noexcept { return m_reversedZ; }
+
+    /**
+     * @brief Desplaza atómicamente el origen del mundo (Floating Origin) en ECS, cámara y niebla.
+     * @param delta Vector de desplazamiento aplicado a todas las posiciones mundiales activas.
+     */
+    void ShiftWorldOrigin(const Point3D& delta) noexcept;
 
     /**
      * @brief Retorna la matriz de vista actual derivada de la cámara orbital.
@@ -452,6 +472,7 @@ protected:
     float m_aspectRatio{1280.0f / 720.0f}; ///< Relación de aspecto de la proyección.
     float m_nearPlane{0.20f};  ///< Distancia al plano cercano.
     float m_farPlane{1000.0f}; ///< Distancia al plano lejano.
+    bool m_reversedZ{false};   ///< Indica si la proyección utiliza Reversed-Z (near->1.0, far->0.0).
 
     float m_fps{60.0f};          ///< Tasa de cuadros por segundo suavizada.
     float m_frameTimeMs{16.6f};  ///< Tiempo de cuadro en milisegundos.

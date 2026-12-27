@@ -103,15 +103,28 @@ void OrbitCameraSystem::Update(ECSWorld& world, float deltaTime) {
         return;
     }
 
-    // 4. Órbita manual con Stick Derecho
+    // 4. Órbita manual con Stick Derecho + auto-recentrado de rumbo opcional
     const auto stickR = input.GetRightStick();
-    if (std::abs(stickR.x) > 0.15f) {
-        m_yaw += stickR.x * 110.0f * dt;
-    }
-    if (std::abs(stickR.y) > 0.15f) {
-        m_pitch += stickR.y * 75.0f * dt;
-        if (m_pitch < -15.0f) m_pitch = -15.0f;
-        if (m_pitch > 75.0f) m_pitch = 75.0f;
+    const bool manualOrbit = (std::abs(stickR.x) > 0.15f) || (std::abs(stickR.y) > 0.15f);
+    if (manualOrbit) {
+        if (std::abs(stickR.x) > 0.15f) {
+            m_yaw += stickR.x * 110.0f * dt;
+        }
+        if (std::abs(stickR.y) > 0.15f) {
+            m_pitch += stickR.y * 75.0f * dt;
+            if (m_pitch < -15.0f) m_pitch = -15.0f;
+            if (m_pitch > 75.0f) m_pitch = 75.0f;
+        }
+        m_recenterTimer = 0.0f;
+    } else if (m_followHeadingEnabled) {
+        m_recenterTimer += dt;
+        if (m_recenterTimer >= m_recenterDelaySec) {
+            float diff = m_followTargetYaw - m_yaw;
+            while (diff > 180.0f) diff -= 360.0f;
+            while (diff < -180.0f) diff += 360.0f;
+            const float alpha = (dt > 0.0f) ? std::clamp(1.0f - std::exp(-m_followStiffness * dt), 0.0f, 1.0f) : 1.0f;
+            m_yaw += diff * alpha;
+        }
     }
 
     // 5. Zoom con Stick Izquierdo Y (si no está reservado para locomoción de jugador)
@@ -119,6 +132,17 @@ void OrbitCameraSystem::Update(ECSWorld& world, float deltaTime) {
         const auto stickL = input.GetLeftStick();
         if (std::abs(stickL.y) > 0.20f) {
             AdjustZoom(-stickL.y * 5.0f * dt);
+        }
+    }
+
+    // 5b. Zoom opcional con gatillos ZL/ZR (desactivable cuando son pedales o disparo)
+    if (m_triggerZoom) {
+        const auto& pad = input.GetGamepad(0);
+        if (pad.IsHeld(VirtualButton::ZL)) {
+            AdjustZoom(-6.0f * dt);
+        }
+        if (pad.IsHeld(VirtualButton::ZR)) {
+            AdjustZoom(6.0f * dt);
         }
     }
 
@@ -162,6 +186,15 @@ void OrbitCameraSystem::Update(ECSWorld& world, float deltaTime) {
     }
 
     m_camPos = focusPoint + rayDir * m_effectiveDistance + shakePosOffset;
+
+    // 7b. Restricción de altura de terreno procedural para impedir clipping bajo el suelo
+    if (m_groundHeightCb) {
+        const float terrainY = m_groundHeightCb(m_camPos.x, m_camPos.z, m_groundHeightCtx);
+        const float minAllowedY = terrainY + m_probeRadius + m_minGroundY;
+        if (m_camPos.y < minAllowedY) {
+            m_camPos.y = minAllowedY;
+        }
+    }
 
     // 8. LookAt View Matrix
     m_viewMatrix = Matrix4x4::LookAt(m_camPos, focusPoint + shakePosOffset, Point3D{0.0f, 1.0f, 0.0f});

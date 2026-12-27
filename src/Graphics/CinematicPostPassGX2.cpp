@@ -294,7 +294,7 @@ const GX2Texture* CinematicPostPassGX2::Execute(const GX2Texture* sceneHdrTex,
     if (params.atmosphericFogEnabled && depthTex && m_atmoFogReady) {
         RenderTargetGX2& dstRT = pickDestRT();
         if (dstRT.BeginPass(0.0f, 0.0f, 0.0f, 1.0f)) {
-            alignas(256) float fogData[36]{};
+            alignas(256) float fogData[44]{};
             std::memcpy(&fogData[0], params.invViewProj.m, 16u * sizeof(float));
             fogData[16] = params.fogCamPos.x;
             fogData[17] = params.fogCamPos.y;
@@ -315,13 +315,21 @@ const GX2Texture* CinematicPostPassGX2::Execute(const GX2Texture* sceneHdrTex,
             fogData[32] = params.fogSunScatter;
             fogData[33] = params.fogMaxOpacity;
             fogData[34] = -1.0f; // ndcYSign GX2 (UV y=0 arriba -> ndc=+1)
-            fogData[35] = 0.0f;
+            fogData[35] = params.mistBaseHeight;
+            fogData[36] = params.aerialExtinction;
+            fogData[37] = params.aerialStartDist;
+            fogData[38] = params.aerialScaleHeight;
+            fogData[39] = params.mistDensity;
+            fogData[40] = params.mistFalloff;
+            fogData[41] = 0.0f;
+            fogData[42] = 0.0f;
+            fogData[43] = 0.0f;
 
             GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_REGISTER);
             GX2SetFetchShader(&m_fs);
             GX2SetVertexShader(m_vs);
             GX2SetPixelShader(m_atmoFogPs);
-            GX2SetPixelUniformReg(0u, 36u, fogData);
+            GX2SetPixelUniformReg(0u, 44u, fogData);
 
             GX2SetPixelTexture(const_cast<GX2Texture*>(activeHDR), static_cast<uint32_t>(m_atmoFogSceneSlot));
             GX2SetPixelSampler(&m_linearSampler, static_cast<uint32_t>(m_atmoFogSceneSlot));

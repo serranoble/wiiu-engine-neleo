@@ -363,7 +363,8 @@ void Engine::Run() {
 void Engine::Update(float dt) {
     m_debugClock.Tick(dt);
 
-    if (InputManager::Instance().IsResourceMonitorRequested()) {
+    if (EngineConfig::Instance().controls.allowResourceMonitorShortcut &&
+        InputManager::Instance().IsResourceMonitorRequested()) {
         ResourceMonitor::Instance().Toggle();
         EngineConfig::Instance().graphics.showOSDTelemetry = ResourceMonitor::Instance().IsVisible();
         InputManager::Instance().ConsumeResourceMonitorRequest();

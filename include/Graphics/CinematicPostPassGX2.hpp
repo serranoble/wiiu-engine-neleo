@@ -64,6 +64,12 @@ struct CinematicPostParams {
     float fogHeightFalloff{0.035f};          ///< Factor de caída vertical de la niebla con la altura.
     float fogSunScatter{0.45f};              ///< Intensidad del halo solar Mie dentro de la niebla.
     float fogMaxOpacity{0.92f};              ///< Opacidad máxima de la niebla [0..1].
+    float aerialExtinction{0.0f};            ///< Extinción atmosférica uniforme independiente (>0 activa modo separado).
+    float aerialStartDist{60.0f};            ///< Distancia inicial de la perspectiva aérea en metros.
+    float aerialScaleHeight{1200.0f};        ///< Altura de escala atmosférica en metros (~1200 m).
+    float mistDensity{0.0f};                 ///< Densidad de niebla baja de valle/río independiente.
+    float mistBaseHeight{0.0f};              ///< Cota Y base de la niebla de valle.
+    float mistFalloff{0.08f};                ///< Caída vertical exponencial de la niebla de valle.
 };
 
 /**

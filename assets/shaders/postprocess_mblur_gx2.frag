@@ -39,12 +39,22 @@ void main() {
         return;
     }
 
-    // 5 taps simetricos estilo Kawase (c0..c4 con clamp HDR)
+    // 5 taps simetricos estilo Kawase con rechazo de discontinuidades de profundidad
     vec3 c0 = clamp(texture(uSceneHDR, vUV).rgb, vec3(0.0), vec3(8.0));
-    vec3 c1 = clamp(texture(uSceneHDR, clamp(vUV - vel * 0.45, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 c2 = clamp(texture(uSceneHDR, clamp(vUV - vel * 0.18, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 c3 = clamp(texture(uSceneHDR, clamp(vUV + vel * 0.18, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 c4 = clamp(texture(uSceneHDR, clamp(vUV + vel * 0.45, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 acc = c0 * 0.36 + (c2 + c3) * 0.20 + (c1 + c4) * 0.12;
+    vec2 uv1 = clamp(vUV - vel * 0.45, 0.002, 0.998);
+    vec2 uv2 = clamp(vUV - vel * 0.18, 0.002, 0.998);
+    vec2 uv3 = clamp(vUV + vel * 0.18, 0.002, 0.998);
+    vec2 uv4 = clamp(vUV + vel * 0.45, 0.002, 0.998);
+    float dTol = 0.006 + (1.0 - depth) * 0.02;
+    float w1 = 0.12 * clamp(1.0 - abs(texture(uDepthTex, uv1).r - depth) / dTol, 0.0, 1.0);
+    float w2 = 0.20 * clamp(1.0 - abs(texture(uDepthTex, uv2).r - depth) / dTol, 0.0, 1.0);
+    float w3 = 0.20 * clamp(1.0 - abs(texture(uDepthTex, uv3).r - depth) / dTol, 0.0, 1.0);
+    float w4 = 0.12 * clamp(1.0 - abs(texture(uDepthTex, uv4).r - depth) / dTol, 0.0, 1.0);
+    float wSum = 0.36 + w1 + w2 + w3 + w4;
+    vec3 acc = (c0 * 0.36
+              + clamp(texture(uSceneHDR, uv1).rgb, vec3(0.0), vec3(8.0)) * w1
+              + clamp(texture(uSceneHDR, uv2).rgb, vec3(0.0), vec3(8.0)) * w2
+              + clamp(texture(uSceneHDR, uv3).rgb, vec3(0.0), vec3(8.0)) * w3
+              + clamp(texture(uSceneHDR, uv4).rgb, vec3(0.0), vec3(8.0)) * w4) / max(wSum, 0.001);
     fragColor = vec4(acc, 1.0);
 }

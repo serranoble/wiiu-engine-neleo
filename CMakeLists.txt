@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-set(NELEO_ENGINE_VERSION "1.1.1" CACHE STRING "Neleo Engine SDK version")
+set(NELEO_ENGINE_VERSION "1.2.0" CACHE STRING "Neleo Engine SDK version")
 if(NELEO_ENGINE_VERSION MATCHES "^([0-9]+(\\.[0-9]+)*)")
     set(NELEO_ENGINE_CMAKE_VERSION "${CMAKE_MATCH_1}")
 else()
-    set(NELEO_ENGINE_CMAKE_VERSION "1.1.1")
+    set(NELEO_ENGINE_CMAKE_VERSION "1.2.0")
 endif()
 project(wiiu_demos VERSION ${NELEO_ENGINE_CMAKE_VERSION} LANGUAGES C CXX)
 
@@ -101,6 +101,8 @@ endif()
 # 2. SUBSISTEMA DE FÍSICA Y COLISIONES
 add_library(engine_physics STATIC
     src/Core/Physics/SpatialHashGrid.cpp
+    src/Core/Physics/HeightfieldGrid.cpp
+    src/Core/Physics/RaycastVehicle3D.cpp
     src/Core/Physics/PhysicsSelfTest.cpp
     src/Core/ECS/Systems/CollisionSystem.cpp
     src/Core/ECS/Systems/KinematicCharacterSystem.cpp

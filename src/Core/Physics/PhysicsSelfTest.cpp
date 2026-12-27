@@ -1,5 +1,7 @@
 #include "Core/Physics/PhysicsSelfTest.hpp"
 #include "Core/Physics/SpatialHashGrid.hpp"
+#include "Core/Physics/HeightfieldGrid.hpp"
+#include "Core/Physics/RaycastVehicle3D.hpp"
 #include "Core/Spatial/SpatialBVH.hpp"
 #include "Core/ECS/ECSWorld.hpp"
 #include "Core/ECS/Components/ClothComponent.hpp"
@@ -344,6 +346,42 @@ void PhysicsSelfTest::RunAll(Diagnostics::EngineSelfTestReport& outReport) {
         const bool ok = initOk && inv60HzOk && movedOk && nanSafeOk && stable30HzOk;
         outReport.Record("PHYS", "PHYSICS_CLOTH_XPBD", ok,
                          ok ? "CLOTH XPBD 6X6 60/30HZ + NAN + STRETCH OK" : "FALLO PHYSICS CLOTH XPBD");
+    }
+
+    // 8. [v1.2.0] HeightfieldGrid baricéntrico O(1) compartido
+    {
+        HeightfieldGrid hf;
+        const bool initOk = hf.Initialize(4u, 4u, 2.0f, 0.0f, 0.0f);
+        for (uint32_t r = 0u; r < 4u; ++r) {
+            for (uint32_t c = 0u; c < 4u; ++c) {
+                hf.SetSample(c, r, static_cast<float>(c) * 1.0f, static_cast<uint8_t>((c + r) & 1u));
+            }
+        }
+        const float hCenter = hf.SampleHeight(1.0f, 1.0f);
+        const Point3D nCenter = hf.SampleNormal(1.0f, 1.0f);
+        const bool hOk = std::fabs(hCenter - 0.5f) < 0.01f;
+        const bool nOk = (nCenter.y > 0.85f) && (nCenter.x < -0.35f);
+        const bool ok = initOk && hOk && nOk;
+        outReport.Record("PHYS", "HEIGHTFIELD_GRID_BARYCENTRIC", ok,
+                         ok ? "HEIGHTFIELD O(1) BARICENTRICO + NORMAL OK" : "FALLO HEIGHTFIELD GRID");
+    }
+
+    // 9. [v1.2.0] RaycastVehicle3D 6-DOF (suspensión + tracción + pendiente)
+    {
+        HeightfieldGrid flat;
+        flat.Initialize(8u, 8u, 4.0f, -16.0f, -16.0f);
+        RaycastVehicle3D veh;
+        veh.Reset(Point3D{0.0f, 0.72f, 0.0f}, 0.0f);
+        VehicleControlInput inp{};
+        inp.throttle = 1.0f;
+        for (int i = 0; i < 60; ++i) {
+            veh.Step(1.0f / 60.0f, inp, flat);
+        }
+        const bool contactOk = veh.GetWheelState(0u).inContact && veh.GetWheelState(2u).inContact;
+        const bool movedOk = veh.GetPosition().z > 0.5f && std::isfinite(veh.GetPitch()) && std::isfinite(veh.GetRoll());
+        const bool ok = contactOk && movedOk;
+        outReport.Record("PHYS", "RAYCAST_VEHICLE_6DOF", ok,
+                         ok ? "RAYCAST VEHICLE 6-DOF SUSP + TRACCION OK" : "FALLO RAYCAST VEHICLE 6-DOF");
     }
 }
 

@@ -81,6 +81,14 @@ struct PostProcessHDRSettings {
     float fogHeightFalloff{0.035f}; ///< Caída exponencial de densidad con la altura Y.
     float fogSunScatter{0.45f}; ///< Intensidad del halo solar Mie.
     float fogMaxOpacity{0.92f}; ///< Opacidad máxima de niebla [0..1].
+    float aerialExtinction{0.0f}; ///< Extinción de perspectiva aérea independiente (>0 activa modo separado).
+    float aerialStartDist{60.0f}; ///< Distancia inicial de la perspectiva aérea en metros.
+    float aerialScaleHeight{1200.0f}; ///< Altura de escala atmosférica en metros (~1200 m).
+    float mistDensity{0.0f}; ///< Densidad de niebla baja de valle independiente.
+    float mistBaseHeight{0.0f}; ///< Cota Y base de la niebla de valle.
+    float mistFalloff{0.08f}; ///< Caída vertical exponencial de la niebla de valle.
+    bool ssrEnabled{false}; ///< Habilita Screen-Space Reflections a media resolución cuando esté soportado.
+    float ssrIntensity{0.0f}; ///< Intensidad de mezcla de reflexiones SSR [0..1].
 };
 
 /**

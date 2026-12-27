@@ -8,8 +8,11 @@ function(neleo_configure_game_target TARGET_NAME)
     set(_sync_deps "")
     set(_assets_stamp "${CMAKE_CURRENT_BINARY_DIR}/.${TARGET_NAME}_assets.stamp")
     set(_sync_cmds "")
+    set(_asset_inputs "")
 
     if(DEFINED NELEO_ENGINE_SHADERS_DIR AND EXISTS "${NELEO_ENGINE_SHADERS_DIR}")
+        file(GLOB_RECURSE _neleo_shader_inputs CONFIGURE_DEPENDS "${NELEO_ENGINE_SHADERS_DIR}/*")
+        list(APPEND _asset_inputs ${_neleo_shader_inputs})
         list(APPEND _sync_cmds
             COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/shaders"
             COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -27,6 +30,8 @@ function(neleo_configure_game_target TARGET_NAME)
     endif()
 
     if(ARG_ASSETS_DIR AND EXISTS "${ARG_ASSETS_DIR}")
+        file(GLOB_RECURSE _game_asset_inputs CONFIGURE_DEPENDS "${ARG_ASSETS_DIR}/*")
+        list(APPEND _asset_inputs ${_game_asset_inputs})
         list(APPEND _sync_cmds
             COMMAND ${CMAKE_COMMAND} -E copy_directory
                 "${ARG_ASSETS_DIR}"
@@ -46,6 +51,7 @@ function(neleo_configure_game_target TARGET_NAME)
             OUTPUT "${_assets_stamp}"
             ${_sync_cmds}
             COMMAND ${CMAKE_COMMAND} -E touch "${_assets_stamp}"
+            DEPENDS ${_asset_inputs}
             COMMENT "Sincronizando shaders y assets de ${TARGET_NAME}..."
         )
         add_custom_target(${TARGET_NAME}_sync_neleo_assets ALL DEPENDS "${_assets_stamp}")

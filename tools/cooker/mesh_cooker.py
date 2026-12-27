@@ -1004,5 +1004,39 @@ def main():
         print("Error: Debe especificar --input <archivo.obj|archivo.fbx> o --procedural <pillar|obelisk|beacon>")
         sys.exit(1)
 
+def lint_coplanar_faces(verts, indices, plane_eps=1e-3, normal_dot_min=0.999):
+    """Detecta pares de triangulos coplanares con distinto color de vertice (riesgo de Z-fighting)."""
+    warnings = []
+    planes = {}
+    tri_count = len(indices) // 3
+    for t in range(tri_count):
+        v0 = verts[indices[t * 3]]
+        v1 = verts[indices[t * 3 + 1]]
+        v2 = verts[indices[t * 3 + 2]]
+        ax, ay, az = v1.pos[0] - v0.pos[0], v1.pos[1] - v0.pos[1], v1.pos[2] - v0.pos[2]
+        bx, by, bz = v2.pos[0] - v0.pos[0], v2.pos[1] - v0.pos[1], v2.pos[2] - v0.pos[2]
+        nx, ny, nz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+        nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if nlen < 1e-6:
+            continue
+        nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
+        d = -(nx * v0.pos[0] + ny * v0.pos[1] + nz * v0.pos[2])
+        key = (round(nx / 0.05), round(ny / 0.05), round(nz / 0.05), round(d / max(plane_eps, 1e-4)))
+        col = tuple(round(c, 2) for c in v0.col[:3])
+        cx = (v0.pos[0] + v1.pos[0] + v2.pos[0]) / 3.0
+        cy = (v0.pos[1] + v1.pos[1] + v2.pos[1]) / 3.0
+        cz = (v0.pos[2] + v1.pos[2] + v2.pos[2]) / 3.0
+        r = max(
+            math.dist((cx, cy, cz), v0.pos),
+            math.dist((cx, cy, cz), v1.pos),
+            math.dist((cx, cy, cz), v2.pos),
+        )
+        for prev_t, pnorm, pcol, pc, pr in planes.get(key, []):
+            if pcol != col and (nx * pnorm[0] + ny * pnorm[1] + nz * pnorm[2]) >= normal_dot_min:
+                if math.dist((cx, cy, cz), pc) < (r + pr) * 0.85:
+                    warnings.append((prev_t, t, pcol, col))
+        planes.setdefault(key, []).append((t, (nx, ny, nz), col, (cx, cy, cz), r))
+    return warnings
+
 if __name__ == '__main__':
     main()

@@ -1,6 +1,7 @@
 #include "Scene/SceneManager.hpp"
 #include "Scene/SceneAssetError.hpp"
 #include "Core/AssetManager.hpp"
+#include "Core/Config/EngineConfig.hpp"
 #include "Core/MemoryManager.hpp"
 #include "Core/Localization/LocalizationManager.hpp"
 #include "Core/JobSystem.hpp"
@@ -233,7 +234,8 @@ void SceneManager::Update(float dt) {
     }
 
     // Comprobar solicitud de alternar pausa desde mandos físicos o atajos de teclado (solo en escenas de juego, no en menús)
-    if (InputManager::Instance().IsPauseRequested()) {
+    if (EngineConfig::Instance().controls.allowGlobalPauseShortcut &&
+        InputManager::Instance().IsPauseRequested()) {
         if (!m_currentScene || !m_currentScene->IsMenu()) {
             TogglePause();
             InputManager::Instance().ConsumePauseRequest();

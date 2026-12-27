@@ -97,10 +97,69 @@ public:
     [[nodiscard]] float GetPitch() const noexcept { return m_pitch; }
 
     /**
+     * @brief Callback opcional para consultar la altura del terreno bajo la cámara y evitar clipping.
+     * @param x Coordenada mundial X.
+     * @param z Coordenada mundial Z.
+     * @param userData Contexto opaco del usuario.
+     * @return Altura Y del suelo en (x, z).
+     */
+    using GroundHeightCallback = float(*)(float x, float z, void* userData);
+
+    /**
      * @brief Habilita o deshabilita el zoom mediante el stick izquierdo.
      * @param enabled true para habilitar; false para deshabilitar.
      */
     void SetLeftStickZoomEnabled(bool enabled) noexcept { m_leftStickZoom = enabled; }
+
+    /**
+     * @brief Habilita o deshabilita el zoom mediante los gatillos ZL/ZR.
+     * @param enabled true para permitir zoom con gatillos; false cuando el juego los usa para pedales o disparo.
+     */
+    void SetTriggerZoomEnabled(bool enabled) noexcept { m_triggerZoom = enabled; }
+
+    /**
+     * @brief Indica si el zoom con gatillos ZL/ZR está habilitado.
+     * @return true si está habilitado.
+     */
+    [[nodiscard]] bool IsTriggerZoomEnabled() const noexcept { return m_triggerZoom; }
+
+    /**
+     * @brief Configura el modo de seguimiento suave del rumbo del objetivo con órbita libre y auto-recentrado.
+     * @param targetYawDeg Rumbo objetivo (Yaw) en grados.
+     * @param recenterDelaySec Segundos de inactividad del stick derecho antes de recentrar.
+     * @param followStiffness Rigidez exponencial de retorno hacia el rumbo objetivo.
+     */
+    void SetFollowHeading(float targetYawDeg, float recenterDelaySec = 1.5f, float followStiffness = 4.0f) noexcept {
+        m_followHeadingEnabled = true;
+        m_followTargetYaw = targetYawDeg;
+        m_recenterDelaySec = std::max(0.0f, recenterDelaySec);
+        m_followStiffness = std::max(0.1f, followStiffness);
+    }
+
+    /** @brief Desactiva el modo de seguimiento automático de rumbo. */
+    void ClearFollowHeading() noexcept { m_followHeadingEnabled = false; }
+
+    /** @brief Solicita un recentrado inmediato hacia el rumbo objetivo en el siguiente frame. */
+    void RequestRecenterNow() noexcept { m_recenterTimer = m_recenterDelaySec; }
+
+    /**
+     * @brief Registra un callback de altura de terreno para el Spring-Arm.
+     * @param fn Función de consulta de altura Y(x, z) o nullptr para usar solo `m_minGroundY`.
+     * @param userData Puntero de contexto opaco pasado al callback.
+     */
+    void SetGroundHeightCallback(GroundHeightCallback fn, void* userData = nullptr) noexcept {
+        m_groundHeightCb = fn;
+        m_groundHeightCtx = userData;
+    }
+
+    /**
+     * @brief Desplaza atómicamente la posición objetivo y de cámara (Floating Origin).
+     * @param delta Vector de desplazamiento aplicado al origen del mundo.
+     */
+    void ShiftOrigin(const Point3D& delta) noexcept {
+        m_target = m_target + delta;
+        m_camPos = m_camPos + delta;
+    }
 
     /**
      * @brief Habilita o deshabilita la detección de colisiones del brazo Spring-Arm.
@@ -228,6 +287,18 @@ private:
     float m_pitch{14.0f};
     float m_distance{8.8f};
     bool m_leftStickZoom{true};
+    bool m_triggerZoom{true};
+
+    // Follow-heading with free orbit & auto-recenter
+    bool m_followHeadingEnabled{false};
+    float m_followTargetYaw{0.0f};
+    float m_recenterDelaySec{1.5f};
+    float m_recenterTimer{0.0f};
+    float m_followStiffness{4.0f};
+
+    // Optional terrain height callback for Spring-Arm anti-clipping
+    GroundHeightCallback m_groundHeightCb{nullptr};
+    void* m_groundHeightCtx{nullptr};
 
     // Spring-Arm collision state
     bool m_collisionEnabled{false};

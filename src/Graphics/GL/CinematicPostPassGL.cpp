@@ -23,7 +23,7 @@ constexpr const char* kCinAtmoFogFS = R"(
 in vec2 vUV;
 uniform sampler2D uSceneHDR;
 uniform sampler2D uDepthTex;
-uniform vec4 uFogData[9];
+uniform vec4 uFogData[11];
 out vec4 fragColor;
 
 void main() {
@@ -46,9 +46,23 @@ void main() {
     float dist = distSq * invDist;
     vec3 viewDir = toFrag * invDist;
 
-    float fogDist = max(dist - uFogData[5].w, 0.0);
-    float heightFactor = exp(-max(worldPos.y - uFogData[6].w, 0.0) * max(uFogData[7].w, 0.0));
-    float fogAmt = (1.0 - exp(-fogDist * max(uFogData[4].w, 0.0))) * clamp(heightFactor, 0.05, 1.0);
+    float fogAmt = 0.0;
+    float aerialExt = uFogData[9].x;
+    float mistDens = uFogData[9].w;
+    if (aerialExt > 0.00001 || mistDens > 0.00001) {
+        float aerialDist = max(dist - uFogData[9].y, 0.0);
+        float scaleH = max(uFogData[9].z, 50.0);
+        float aerialH = exp(-max(worldPos.y, 0.0) / scaleH);
+        float aerialAmt = 1.0 - exp(-aerialDist * max(aerialExt, 0.0) * aerialH);
+
+        float mistH = exp(-max(worldPos.y - uFogData[8].w, 0.0) * max(uFogData[10].x, 0.0));
+        float mistAmt = (1.0 - exp(-dist * max(mistDens, 0.0))) * mistH;
+        fogAmt = 1.0 - (1.0 - clamp(aerialAmt, 0.0, 1.0)) * (1.0 - clamp(mistAmt, 0.0, 1.0));
+    } else {
+        float fogDist = max(dist - uFogData[5].w, 0.0);
+        float heightFactor = exp(-max(worldPos.y - uFogData[6].w, 0.0) * max(uFogData[7].w, 0.0));
+        fogAmt = (1.0 - exp(-fogDist * max(uFogData[4].w, 0.0))) * clamp(heightFactor, 0.05, 1.0);
+    }
     fogAmt = clamp(fogAmt, 0.0, clamp(uFogData[8].y, 0.0, 1.0));
 
     float sunDot = max(dot(viewDir, normalize(uFogData[7].xyz)), 0.0);
@@ -170,11 +184,21 @@ void main() {
     }
 
     vec3 c0 = clamp(texture(uSceneHDR, vUV).rgb, vec3(0.0), vec3(8.0));
-    vec3 c1 = clamp(texture(uSceneHDR, clamp(vUV - vel * 0.45, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 c2 = clamp(texture(uSceneHDR, clamp(vUV - vel * 0.18, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 c3 = clamp(texture(uSceneHDR, clamp(vUV + vel * 0.18, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 c4 = clamp(texture(uSceneHDR, clamp(vUV + vel * 0.45, 0.002, 0.998)).rgb, vec3(0.0), vec3(8.0));
-    vec3 acc = c0 * 0.36 + (c2 + c3) * 0.20 + (c1 + c4) * 0.12;
+    vec2 uv1 = clamp(vUV - vel * 0.45, 0.002, 0.998);
+    vec2 uv2 = clamp(vUV - vel * 0.18, 0.002, 0.998);
+    vec2 uv3 = clamp(vUV + vel * 0.18, 0.002, 0.998);
+    vec2 uv4 = clamp(vUV + vel * 0.45, 0.002, 0.998);
+    float dTol = 0.006 + (1.0 - depth) * 0.02;
+    float w1 = 0.12 * clamp(1.0 - abs(texture(uDepthTex, uv1).r - depth) / dTol, 0.0, 1.0);
+    float w2 = 0.20 * clamp(1.0 - abs(texture(uDepthTex, uv2).r - depth) / dTol, 0.0, 1.0);
+    float w3 = 0.20 * clamp(1.0 - abs(texture(uDepthTex, uv3).r - depth) / dTol, 0.0, 1.0);
+    float w4 = 0.12 * clamp(1.0 - abs(texture(uDepthTex, uv4).r - depth) / dTol, 0.0, 1.0);
+    float wSum = 0.36 + w1 + w2 + w3 + w4;
+    vec3 acc = (c0 * 0.36
+              + clamp(texture(uSceneHDR, uv1).rgb, vec3(0.0), vec3(8.0)) * w1
+              + clamp(texture(uSceneHDR, uv2).rgb, vec3(0.0), vec3(8.0)) * w2
+              + clamp(texture(uSceneHDR, uv3).rgb, vec3(0.0), vec3(8.0)) * w3
+              + clamp(texture(uSceneHDR, uv4).rgb, vec3(0.0), vec3(8.0)) * w4) / max(wSum, 0.001);
     fragColor = vec4(acc, 1.0);
 }
 )";
@@ -477,7 +501,7 @@ const GX2Texture* CinematicPostPassGX2::Execute(const GX2Texture* sceneHdrTex,
     if (runAtmoFog) {
         RenderTargetGX2& dstRT = pickDestRT();
         if (dstRT.BeginPass(0.0f, 0.0f, 0.0f, 1.0f)) {
-            float fogData[36]{};
+            float fogData[44]{};
             std::memcpy(&fogData[0], params.invViewProj.m, 16u * sizeof(float));
             fogData[16] = params.fogCamPos.x;
             fogData[17] = params.fogCamPos.y;
@@ -498,10 +522,18 @@ const GX2Texture* CinematicPostPassGX2::Execute(const GX2Texture* sceneHdrTex,
             fogData[32] = params.fogSunScatter;
             fogData[33] = params.fogMaxOpacity;
             fogData[34] = 1.0f; // ndcYSign GL (UV y=1 arriba -> ndc=+1)
-            fogData[35] = 0.0f;
+            fogData[35] = params.mistBaseHeight;
+            fogData[36] = params.aerialExtinction;
+            fogData[37] = params.aerialStartDist;
+            fogData[38] = params.aerialScaleHeight;
+            fogData[39] = params.mistDensity;
+            fogData[40] = params.mistFalloff;
+            fogData[41] = 0.0f;
+            fogData[42] = 0.0f;
+            fogData[43] = 0.0f;
 
             gl.UseProgram(m_atmoFogProgram);
-            gl.Uniform4fv(m_atmoFogDataLoc, 9, fogData);
+            gl.Uniform4fv(m_atmoFogDataLoc, 11, fogData);
             gl.Uniform1i(m_atmoFogSceneLoc, 0);
             gl.Uniform1i(m_atmoFogDepthLoc, 1);
 

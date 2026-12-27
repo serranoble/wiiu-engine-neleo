@@ -509,6 +509,12 @@ void PostProcessHDRGX2::EndHDRScenePassAndCompose(const PostProcessHDRSettings& 
     cinParams.fogHeightFalloff      = settings.fogHeightFalloff;
     cinParams.fogSunScatter         = settings.fogSunScatter;
     cinParams.fogMaxOpacity         = settings.fogMaxOpacity;
+    cinParams.aerialExtinction      = settings.aerialExtinction;
+    cinParams.aerialStartDist       = settings.aerialStartDist;
+    cinParams.aerialScaleHeight     = settings.aerialScaleHeight;
+    cinParams.mistDensity           = settings.mistDensity;
+    cinParams.mistBaseHeight        = settings.mistBaseHeight;
+    cinParams.mistFalloff           = settings.mistFalloff;
 
     const GX2Texture* activeHdrTex = m_cinematicPass.Execute(
         m_hdrRT.GetColorTexture(),

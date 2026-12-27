@@ -81,9 +81,11 @@ struct AudioConfig {
  * @brief Parámetros de periféricos, hápticos y vibración.
  */
 struct ControlsConfig {
-    bool rumbleEnabled{true};      ///< Habilita la vibración háptica de mandos.
-    float rumbleIntensity{1.0f};   ///< Intensidad de vibración (0.3f, 0.7f o 1.0f).
-    float deadzoneRadius{0.18f};   ///< Radio de zona muerta de sticks analógicos.
+    bool rumbleEnabled{true};                ///< Habilita la vibración háptica de mandos.
+    float rumbleIntensity{1.0f};             ///< Intensidad de vibración (0.3f, 0.7f o 1.0f).
+    float deadzoneRadius{0.18f};             ///< Radio de zona muerta de sticks analógicos.
+    bool allowGlobalPauseShortcut{true};     ///< Permite pausar globalmente con botón Plus/Start.
+    bool allowResourceMonitorShortcut{true}; ///< Permite alternar el OSD de telemetría con Minus/Tab.
 };
 
 /**

@@ -1,4 +1,5 @@
 #include "Scene/GameScene3D.hpp"
+#include "Core/ECS/Components/TransformComponent.hpp"
 #include "Core/Window.hpp"
 #include "Graphics/DecalSystem.hpp"
 #include "Graphics/Render2D.hpp"
@@ -86,7 +87,29 @@ void GameScene3D::Update(float dt) {
 
 Matrix4x4 GameScene3D::GetProjectionMatrix() const noexcept {
     // Matriz de proyección en perspectiva calculada en radianes
-    return Matrix4x4::Perspective(m_fovYRad, m_aspectRatio, m_nearPlane, m_farPlane);
+    Matrix4x4 proj = Matrix4x4::Perspective(m_fovYRad, m_aspectRatio, m_nearPlane, m_farPlane);
+    if (m_reversedZ && m_farPlane > m_nearPlane) {
+        const float span = m_farPlane - m_nearPlane;
+        // Mapea profundidad Z a [1.0 (near) .. 0.0 (far)] manteniendo f = cot(fovY/2)
+        proj.m[10] = m_nearPlane / span;
+        proj.m[14] = (m_nearPlane * m_farPlane) / span;
+    }
+    return proj;
+}
+
+void GameScene3D::ShiftWorldOrigin(const Point3D& delta) noexcept {
+    // 1. Desplazar todas las entidades ECS con TransformComponent
+    m_ecsWorld.ForEach<TransformComponent>([&delta](Entity, TransformComponent& tf) noexcept {
+        tf.position = tf.position + delta;
+        tf.isDirty = true;
+    });
+
+    // 2. Desplazar cámara orbital y cámara libre si está activa
+    m_orbitCamera.ShiftOrigin(delta);
+
+    // 3. Sincronizar posición de cámara de niebla atmosférica e invalidar Motion Blur por salto de origen
+    m_postSettings.fogCamPos = m_postSettings.fogCamPos + delta;
+    m_hasPrevViewProj = false;
 }
 
 Matrix4x4 GameScene3D::GetViewProjectionMatrix() const noexcept {
